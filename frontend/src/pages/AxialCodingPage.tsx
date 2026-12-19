@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../api/client';
 import type { FailureModeData } from '../types';
+import { BUTTON_PRIMARY, CARD, FIELD, INSET, cx } from '../components/ui/primitives';
 
 interface Props {
   benchmarkId: number | null;
@@ -84,7 +85,7 @@ export const AxialCodingPage: React.FC<Props> = ({ benchmarkId }) => {
 
   return (
     <div className="space-y-4 text-xs">
-      <div className="bg-slate-900 border border-slate-800 rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
+      <div className={cx(CARD, 'p-4 flex flex-wrap items-center justify-between gap-3')}>
         <div>
           <h2 className="text-sm font-semibold">4. Axial Coding Studio — Emergent Failure Taxonomy</h2>
           <p className="text-slate-400">
@@ -95,7 +96,7 @@ export const AxialCodingPage: React.FC<Props> = ({ benchmarkId }) => {
           <span className="px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-700 font-mono">
             Labeled: {stats.total} · Unclustered Fails: {stats.unclustered}
           </span>
-          <button onClick={handleSuggest} className="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-medium">
+          <button onClick={handleSuggest} className={BUTTON_PRIMARY}>
             Suggest Clusters from Notes
           </button>
         </div>
@@ -108,7 +109,7 @@ export const AxialCodingPage: React.FC<Props> = ({ benchmarkId }) => {
           <div className="text-sm font-semibold text-sky-300">Proposed Clusters (Human-in-the-Loop Review)</div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {suggestions.map(s => (
-              <div key={s.code} className="p-3 rounded-lg bg-slate-950 border border-slate-800 space-y-2">
+              <div key={s.code} className={cx(INSET, 'space-y-2')}>
                 <div className="flex items-center justify-between">
                   <span className="font-semibold">{s.name}</span>
                   <span className="font-mono text-slate-400">{s.matching_review_ids.length} trace(s)</span>
@@ -137,7 +138,7 @@ export const AxialCodingPage: React.FC<Props> = ({ benchmarkId }) => {
           <h3 className="text-sm font-semibold">Emergent Failure Modes ({modes.length})</h3>
           <div className="space-y-2">
             {modes.map(m => (
-              <div key={m.id} className="p-3 rounded-lg bg-slate-950 border border-slate-800 flex items-start justify-between gap-2">
+              <div key={m.id} className={cx(INSET, 'flex items-start justify-between gap-2')}>
                 <div className="space-y-0.5">
                   <div className="flex items-center gap-2">
                     <span className="font-semibold">{m.name}</span>
@@ -158,7 +159,7 @@ export const AxialCodingPage: React.FC<Props> = ({ benchmarkId }) => {
 
           <div className="pt-3 border-t border-slate-800 space-y-2">
             <div className="font-semibold">Create Custom Failure Mode</div>
-            <input value={name} onChange={e => setName(e.target.value)} placeholder="Failure mode name (e.g. Miscounts return shots)" className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5" />
+            <input value={name} onChange={e => setName(e.target.value)} placeholder="Failure mode name (e.g. Miscounts return shots)" className={FIELD} />
             <div className="flex gap-2">
               <input value={code} onChange={e => setCode(e.target.value)} placeholder="CODE (optional)" className="w-36 rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 font-mono" />
               <select value={severity} onChange={e => setSeverity(e.target.value as any)} className="flex-1 rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5">
@@ -166,7 +167,7 @@ export const AxialCodingPage: React.FC<Props> = ({ benchmarkId }) => {
                 <option value="tolerable">Tolerable (tracked separately)</option>
               </select>
             </div>
-            <textarea rows={2} value={definition} onChange={e => setDefinition(e.target.value)} placeholder="Clear binary Pass/Fail definition..." className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5" />
+            <textarea rows={2} value={definition} onChange={e => setDefinition(e.target.value)} placeholder="Clear binary Pass/Fail definition..." className={FIELD} />
             <button onClick={handleAddMode} className="w-full py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-medium">
               Add Failure Mode
             </button>
@@ -183,7 +184,7 @@ export const AxialCodingPage: React.FC<Props> = ({ benchmarkId }) => {
           ) : (
             <div className="space-y-2.5 max-h-[600px] overflow-y-auto pr-1">
               {notes.map(n => (
-                <div key={n.review_id} className="p-3 rounded-lg bg-slate-950 border border-slate-800 space-y-2">
+                <div key={n.review_id} className={cx(INSET, 'space-y-2')}>
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
                       <span className="font-semibold">{n.blind_alias}</span>

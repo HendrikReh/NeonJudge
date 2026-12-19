@@ -1,0 +1,64 @@
+import { useEffect, useRef } from 'react';
+import type { ResponseReviewData } from '../../types';
+
+interface Handlers {
+  activeReview: ResponseReviewData | null;
+  queue: ResponseReviewData[];
+  onVerdict: (rev: ResponseReviewData, verdict: 'pass' | 'fail') => void;
+  onActivate: (reviewId: number) => void;
+  onBoardView: (view: 'before' | 'after') => void;
+  onToggleArrows: () => void;
+  onToggleHome: () => void;
+  onOpenRank: () => void;
+  onEscape: () => void;
+  focusNote: (reviewId: number) => void;
+}
+
+/**
+ * Keyboard-first grading flow (Hamel: P/F/N/E keep the reviewer in flow).
+ * P/F verdict · N/→ next · ← previous · E journal · B/A board view · V arrows · O orientation · R rank · Esc close.
+ */
+export function useReviewShortcuts(h: Handlers) {
+  const pendingFocusNoteId = useRef<number | null>(null);
+
+  useEffect(() => {
+    const step = (delta: number) => {
+      if (!h.queue.length) return;
+      const idx = h.queue.findIndex(r => r.review_id === h.activeReview?.review_id);
+      h.onActivate(h.queue[(idx + delta + h.queue.length) % h.queue.length].review_id);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement)?.tagName || '';
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      const k = e.key.toLowerCase();
+      if (k === 'p' && h.activeReview) h.onVerdict(h.activeReview, 'pass');
+      else if (k === 'f' && h.activeReview) h.onVerdict(h.activeReview, 'fail');
+      else if (k === 'b') h.onBoardView('before');
+      else if (k === 'a') h.onBoardView('after');
+      else if (k === 'v') h.onToggleArrows();
+      else if (k === 'o') h.onToggleHome();
+      else if (k === 'r') h.onOpenRank();
+      else if (k === 'n' || e.key === 'ArrowRight') step(1);
+      else if (e.key === 'ArrowLeft') step(-1);
+      else if (k === 'e' && h.activeReview) {
+        // Focus on keyup so the "e" itself is not typed into the journal.
+        e.preventDefault();
+        e.stopPropagation();
+        pendingFocusNoteId.current = h.activeReview.review_id;
+      } else if (e.key === 'Escape') h.onEscape();
+    };
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() === 'e' && pendingFocusNoteId.current !== null) {
+        const targetId = pendingFocusNoteId.current;
+        pendingFocusNoteId.current = null;
+        h.focusNote(targetId);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('keyup', onKeyUp);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('keyup', onKeyUp);
+    };
+  }, [h.activeReview, h.queue]);
+}

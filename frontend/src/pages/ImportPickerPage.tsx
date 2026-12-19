@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { api } from '../api/client';
 import { BackgammonBoardSVG } from '../components/board/BackgammonBoardSVG';
 import type { BenchmarkSummary, MatchSummary, PositionData } from '../types';
+import { BUTTON_PRIMARY, CARD, FIELD, cx } from '../components/ui/primitives';
 
 const ARCHETYPES = [
   'Opening',
@@ -162,7 +163,7 @@ export const ImportPickerPage: React.FC<Props> = ({
   return (
     <div className="space-y-4">
       {/* Top Bar: Upload + Target Eval Set */}
-      <div className="bg-slate-900 border border-slate-800 rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
+      <div className={cx(CARD, 'p-4 flex flex-wrap items-center justify-between gap-3')}>
         <div>
           <h2 className="text-sm font-semibold">1. Match Import &amp; Curated Move Picker</h2>
           <p className="text-xs text-slate-400">
@@ -170,7 +171,7 @@ export const ImportPickerPage: React.FC<Props> = ({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2 text-xs">
-          <label className="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-medium cursor-pointer transition">
+          <label className={cx(BUTTON_PRIMARY, 'cursor-pointer transition')}>
             {uploading ? 'Parsing...' : 'Upload Match (.xg / .sgf / .mat / .bgf)'}
             <input type="file" accept=".xg,.sgf,.mat,.bgf" className="hidden" onChange={handleUpload} />
           </label>
@@ -201,7 +202,7 @@ export const ImportPickerPage: React.FC<Props> = ({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
         {/* Left: Matches + Filtered Position List */}
         <div className="lg:col-span-5 space-y-3">
-          <div className="bg-slate-900 border border-slate-800 rounded-xl p-3 space-y-2.5 text-xs">
+          <div className={cx(CARD, 'p-3 space-y-2.5 text-xs')}>
             <div className="flex items-center justify-between gap-2">
               <span className="font-semibold">Imported Matches ({matches.length})</span>
               <select
@@ -239,7 +240,7 @@ export const ImportPickerPage: React.FC<Props> = ({
             </div>
           </div>
 
-          <div className="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden max-h-[540px] overflow-y-auto">
+          <div className={cx(CARD, 'overflow-hidden max-h-[540px] overflow-y-auto')}>
             {positions.length === 0 ? (
               <div className="p-6 text-center text-xs text-slate-400">
                 No positions match current filters. Upload a match or click "Seed Demo Workspace" in the top bar.
@@ -283,7 +284,7 @@ export const ImportPickerPage: React.FC<Props> = ({
         <div className="lg:col-span-7 space-y-3">
           {selectedPos ? (
             <>
-              <div className="bg-slate-900 border border-slate-800 rounded-xl p-3 space-y-2.5">
+              <div className={cx(CARD, 'p-3 space-y-2.5')}>
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                   <div className="font-semibold">
                     Game {selectedPos.game_num}, Move {selectedPos.move_num} — Roll <span className="font-mono text-sky-300">{selectedPos.dice}</span> · Recorded: <span className="font-mono">{selectedPos.recorded_move}</span>
@@ -310,7 +311,7 @@ export const ImportPickerPage: React.FC<Props> = ({
               </div>
 
               {/* Bookmark into Eval Set Card */}
-              <div className="bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-3 text-xs">
+              <div className={cx(CARD, 'p-4 space-y-3 text-xs')}>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h3 className="text-sm font-semibold">Bookmark Position into Curated Eval Set</h3>
                   <div className="flex items-center gap-1.5">
@@ -340,14 +341,14 @@ export const ImportPickerPage: React.FC<Props> = ({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="text-slate-400 block mb-1">Question Framing</label>
-                    <select value={framing} onChange={e => setFraming(e.target.value as any)} className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5">
+                    <select value={framing} onChange={e => setFraming(e.target.value as any)} className={FIELD}>
                       <option value="contrast">Contrast: Why Best Move beats Alternative</option>
                       <option value="single_best">Single: Why Target Move is correct</option>
                     </select>
                   </div>
                   <div>
                     <label className="text-slate-400 block mb-1">Dataset Split (for TPR/TNR Validation)</label>
-                    <select value={split} onChange={e => setSplit(e.target.value as any)} className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5">
+                    <select value={split} onChange={e => setSplit(e.target.value as any)} className={FIELD}>
                       <option value="train">train (10–20%: few-shot / prompt examples)</option>
                       <option value="dev">dev (40–45%: judge tuning &amp; iteration)</option>
                       <option value="test">test (40–45%: untouched final check)</option>
@@ -399,7 +400,7 @@ export const ImportPickerPage: React.FC<Props> = ({
               </div>
             </>
           ) : (
-            <div className="bg-slate-900 border border-slate-800 rounded-xl p-10 text-center text-xs text-slate-400">
+            <div className={cx(CARD, 'p-10 text-center text-xs text-slate-400')}>
               Select a position on the left to inspect its board and bookmark it into an Eval Set.
             </div>
           )}
