@@ -317,3 +317,22 @@ def test_moves_for_a_different_roll_are_checked_against_that_roll():
     # A ghost checker stays illegal on any roll.
     ghost = "Play 8/5* 7/5. With a 6-1 you would play 9/3."
     assert "9/3" in _illegal_tokens(run_code_checks(b, (3, 2), "8/5* 7/5", ghost))
+
+
+def test_moves_legal_only_after_the_target_need_a_later_turn_or_this_roll():
+    """NeonJudge-xn1.19: the after-board fallback no longer accepts player moves of any distance."""
+    b = _golden_board()
+    # 13/7 is legal after 8/5* 7/5 but six pips cannot be made with this 3-2.
+    wrong = "Play 8/5* 7/5, or 13/7 instead."
+    assert "13/7" in _illegal_tokens(run_code_checks(b, (3, 2), "8/5* 7/5", wrong))
+    # The same move as a plan for a later turn or a hypothetical roll is not an error of this roll.
+    for plan in (
+        "Play 8/5* 7/5. Next turn you can bring 13/7 down.",
+        "Play 8/5* 7/5. A 6 gives you 13/7 to cover.",
+        "Play 8/5* 7/5, and 13/7 becomes a builder.",
+    ):
+        assert _illegal_tokens(run_code_checks(b, (3, 2), "8/5* 7/5", plan)) == [], plan
+    # Continuing from a point the target play landed on, by a distance this roll can make.
+    assert _illegal_tokens(run_code_checks(b, (3, 2), "8/5* 7/5", "Play 8/5* 7/5, then 5/3.")) == []
+    # ... but not by a distance it cannot make.
+    assert "5/1" in _illegal_tokens(run_code_checks(b, (3, 2), "8/5* 7/5", "Play 8/5* 7/5, then 5/1."))

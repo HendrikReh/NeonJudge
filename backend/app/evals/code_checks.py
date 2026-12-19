@@ -80,6 +80,44 @@ _ROLL_RE = re.compile(
 _SENTENCE_END_RE = re.compile(r"[.!?\n;]")
 
 
+# A later turn or a hypothetical roll: "next turn you can cover with 6/1", "a 4 gives you 8/4",
+# "- **4:** 7/3 twice", "6/3 and 6/2 become hitting shots", "with 9/4 made". These only ever exempt
+# a step that is legal once the target play is made.
+_FUTURE_RE = re.compile(
+    r"(?i)\b(?:next\s+(?:turn|roll|move|time)s?|later(?:\s+on)?|future|following\s+(?:turn|roll)s?|"
+    r"subsequent(?:ly)?|afterwards?|eventually|(?:will|would|could|can|might)\s+(?:later|then|soon)|"
+    r"threat(?:en|ens)?\s+to|plan(?:s|ning)?\s+to|aim(?:s|ing)?\s+to|shots?|builders?|becomes?|made)\b"
+)
+_DIE_NUMBER_RE = re.compile(
+    r"(?i)(?:\b(?:a|an|any|with\s+a|with\s+an|rolls?\s+(?:of\s+)?a?)\s+(?:[1-6]|ace|deuce|trey|four|five|six)s?\b"
+    r"|^[\s>*_-]*[1-6]s?[*_]*\s*:)"
+)
+
+
+def _reachable_distances(dice: Tuple[int, int]) -> set:
+    d1, d2 = dice
+    if not (1 <= d1 <= 6 and 1 <= d2 <= 6):
+        return set()
+    return {d1, d1 * 2, d1 * 3, d1 * 4} if d1 == d2 else {d1, d2, d1 + d2}
+
+
+def _is_continuation(
+    board: BoardState, after_board: BoardState, dice: Tuple[int, int], from_pt: int, to_pt: int, sentence: str
+) -> bool:
+    """
+    A step that is legal only once the target play is made counts as its continuation when the sentence
+    talks about a later turn, or when it moves on from a point the target play landed on by a distance
+    this roll can make. Other after-board-only steps (e.g. 13/7 on a 3-2) are wrong for the current roll.
+    """
+    if not validate_move_step(after_board, from_pt, to_pt, dice=None)["valid"]:
+        return False
+    if _FUTURE_RE.search(sentence) or _DIE_NUMBER_RE.search(sentence) or _other_rolls(sentence, dice):
+        return True
+    landed = 1 <= from_pt <= 24 and after_board.points[from_pt] > max(0, board.points[from_pt])
+    distance = from_pt - to_pt if to_pt > 0 else None
+    return landed and distance in _reachable_distances(dice)
+
+
 def _sentence_around(text: str, start: int, end: int) -> Tuple[str, str]:
     """(clause before the token, whole sentence containing it)."""
     left = max((m.end() for m in _SENTENCE_END_RE.finditer(text, 0, start)), default=0)
@@ -280,8 +318,8 @@ def classify_move_tokens(
                 res = validate_move_step(board, from_pt, to_pt, dice=dice)
                 if res["valid"]:
                     status, reason = "legal", f"Legal move {label}{'* (hits blot)' if hit else ''}."
-                # Valid on the *after_board* (the LLM refers to a chained continuation)
-                elif validate_move_step(after_board, from_pt, to_pt, dice=None)["valid"]:
+                # Legal only after the target play: a later-turn plan or a chained continuation of it
+                elif _is_continuation(board, after_board, dice, from_pt, to_pt, _sentence_around(text, m.start(), m.end())[1]):
                     status, reason = "continuation", f"Legal as a continuation after the target play ({label})."
                 else:
                     clause_before, sentence = _sentence_around(text, m.start(), m.end())
