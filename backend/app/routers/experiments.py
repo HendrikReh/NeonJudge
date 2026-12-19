@@ -14,7 +14,14 @@ from ..db.database import get_db
 from ..db.models import BenchmarkItem, ExperimentRun
 from ..db.schemas import ExperimentLaunchRequest, ProviderSettingsUpdate
 from ..runners.omlx import discover_omlx_models
-from ..runners.orchestrator import cancel_run, create_runs, is_processing, process_runs, requeue_run, run_samples
+from ..runners.orchestrator import (
+    cancel_run,
+    create_runs,
+    is_processing,
+    process_runs,
+    requeue_run,
+    run_samples,
+)
 
 router = APIRouter(prefix="/api/experiments", tags=["experiments"])
 
@@ -95,7 +102,10 @@ def run_experiments(req: ExperimentLaunchRequest, background: BackgroundTasks, d
     """Queue the matrix and return at once; progress is polled from GET /runs."""
     if not req.models:
         raise HTTPException(status_code=400, detail="Select at least one model")
-    runs = create_runs(db, req)
+    try:
+        runs = create_runs(db, req)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     background.add_task(process_runs, _session_factory(db), [r.id for r in runs])
     total = _item_counts(db, {req.benchmark_id})[req.benchmark_id]
     return {"runs_created": len(runs), "runs": [_serialize_run(r, total) for r in runs]}

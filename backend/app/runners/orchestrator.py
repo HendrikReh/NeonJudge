@@ -23,7 +23,8 @@ from ..db.models import BenchmarkItem, ExperimentRun, LLMResponse
 from ..db.schemas import ExperimentLaunchRequest, ModelSpec
 from ..engine.board import BoardState
 from ..evals.code_checks import run_code_checks
-from ..prompts.templates import build_checkerplay_prompt
+from ..evals.move_choice import score_move_choice
+from ..prompts.templates import CHOOSE_MOVE, CHOOSE_MOVE_EXCLUDED_REPS, build_checkerplay_prompt
 from .base import LLMCallResult
 from .mock_provider import call_mock_model
 from .registry import call_provider
@@ -73,10 +74,13 @@ async def _invoke_provider(
     away_opp: int,
     prompt_mode: str,
     board_rep: str,
+    framing_mode: str = "contrast",
 ) -> LLMCallResult:
     prov = model.provider.lower()
     if prov == "mock":
+        # The offline simulator scripts its archetypes from the answer key; real providers only see the prompt.
         return await call_mock_model(
+            framing_mode=framing_mode,
             model_id=model.model_id,
             board=board,
             dice=dice,
@@ -129,8 +133,20 @@ def _model_spec(run: ExperimentRun) -> ModelSpec:
     )
 
 
+def validate_launch(req: ExperimentLaunchRequest) -> None:
+    """Blind move selection must not leak the answer: position-only prompts, no target-drawing board format."""
+    if req.framing_mode != CHOOSE_MOVE:
+        return
+    if set(req.prompt_modes) != {"position_only"}:
+        raise ValueError("choose_move runs are position_only: engine analysis would reveal the best play")
+    leaking = sorted(set(req.board_reps) & set(CHOOSE_MOVE_EXCLUDED_REPS))
+    if leaking:
+        raise ValueError(f"choose_move cannot use {', '.join(leaking)}: that board format shows the target play")
+
+
 def create_runs(db: Session, req: ExperimentLaunchRequest) -> List[ExperimentRun]:
     """One `queued` run per (model, prompt_mode, board_rep)."""
+    validate_launch(req)
     runs: List[ExperimentRun] = []
     for model in req.models:
         for prompt_mode in req.prompt_modes:
@@ -196,7 +212,10 @@ async def _process_item(
         contrast_move = item.contrast_move
         if not contrast_move and len(candidates) >= 2:
             contrast_move = next((c["move"] for c in candidates if c["move"] != target_move), None)
-        framing = json.loads(run.params_json or "{}").get("framing_override") or item.framing_mode
+        override = json.loads(run.params_json or "{}").get("framing_override")
+        framing = override or item.framing_mode
+        if framing == CHOOSE_MOVE and override != CHOOSE_MOVE:
+            framing = "contrast"  # blind move selection is a launch setting, where validate_launch checks it
         prompt_mode, board_rep = run.prompt_mode, run.board_rep
         rendered = build_checkerplay_prompt(
             board=board,
@@ -231,11 +250,17 @@ async def _process_item(
         away_opp=away_opp,
         prompt_mode=prompt_mode,
         board_rep=board_rep,
+        framing_mode=framing,
     )
     if result is None:  # cancelled while waiting for a provider slot
         return False
+    move_choice = None
+    checked_target: str | None = target_move
+    if framing == CHOOSE_MOVE:
+        move_choice = score_move_choice(board, dice, candidates, result.response_text)
+        checked_target = move_choice["chosen"]  # the explanation is checked against the model's own play
     # Every generated response passes the deterministic code checks before it is saved.
-    code_eval = run_code_checks(board=board, dice=dice, target_move=target_move, response_text=result.response_text)
+    code_eval = run_code_checks(board=board, dice=dice, target_move=checked_target, response_text=result.response_text)
 
     with session_factory() as db:
         db.add(
@@ -256,6 +281,7 @@ async def _process_item(
                 thinking_tokens=result.thinking_tokens,
                 cost_usd=result.cost_usd,
                 error_message=result.error_message,
+                move_choice_json=json.dumps(move_choice) if move_choice is not None else None,
             )
         )
         db.commit()

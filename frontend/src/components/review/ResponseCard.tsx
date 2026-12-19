@@ -1,5 +1,5 @@
 import React from 'react';
-import type { FailureModeData, HoverInspect, ResponseReviewData } from '../../types';
+import type { FailureModeData, HoverInspect, MoveChoice, ResponseReviewData } from '../../types';
 import { tokenizeBackgammonProse } from '../board/moveTokenParser';
 import { LOCKED_HINT } from './BoardPanel';
 
@@ -70,6 +70,7 @@ export const ResponseCard: React.FC<Props> = ({
           >
             Code Evals: {rev.code_eval_passed ? 'PASS' : `FAIL (${rev.code_eval?.failed_count || 1})`}
           </span>
+          {rev.move_choice && <MoveChoiceBadge choice={rev.move_choice} />}
           {rev.revealed && (
             <span className="font-mono text-slate-400">
               {rev.prompt_mode} · {rev.board_rep} · {rev.tokens_per_sec} tok/s · ${rev.cost_usd?.toFixed(3)}
@@ -206,6 +207,35 @@ export const ResponseCard: React.FC<Props> = ({
         </div>
       </div>
     </article>
+  );
+};
+
+/** The play a blind move-selection response committed to, and its engine equity loss. */
+const MoveChoiceBadge: React.FC<{ choice: MoveChoice }> = ({ choice }) => {
+  const loss = choice.equity_loss;
+  const tone =
+    choice.status === 'best'
+      ? 'bg-emerald-950 text-emerald-300 border-emerald-800'
+      : choice.status === 'illegal' || choice.status === 'missing' || choice.blunder
+      ? 'bg-rose-950 text-rose-300 border-rose-800'
+      : 'bg-amber-950 text-amber-300 border-amber-800';
+  const detail =
+    choice.status === 'best'
+      ? 'best play'
+      : choice.status === 'illegal'
+      ? 'illegal'
+      : choice.status === 'missing'
+      ? 'no MOVE: line'
+      : loss === null
+      ? 'not scored'
+      : `${choice.lower_bound ? '≥ ' : ''}−${loss.toFixed(3)}${choice.rank ? ` (#${choice.rank})` : ' (unlisted)'}`;
+  return (
+    <span
+      className={`px-2 py-0.5 rounded font-mono font-semibold border ${tone}`}
+      title="Blind move selection: the play on the MOVE: line and its equity loss against the engine's best play"
+    >
+      Move: {choice.chosen ?? '—'} · {detail}
+    </span>
   );
 };
 

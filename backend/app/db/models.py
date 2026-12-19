@@ -165,6 +165,8 @@ class LLMResponse(Base):
     thinking_tokens: Mapped[int] = mapped_column(Integer, default=0)
     cost_usd: Mapped[float] = mapped_column(Float, default=0.0)
     error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # choose_move runs only: the chosen play scored by equity loss (evals/move_choice.py).
+    move_choice_json: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=_utcnow)
 
     run: Mapped["ExperimentRun"] = relationship(back_populates="responses")

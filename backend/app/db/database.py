@@ -41,7 +41,7 @@ def init_db() -> None:
 
 # Columns added after a table first shipped: create_all() never alters existing tables.
 _ADDED_COLUMNS = {
-    "llm_responses": {"sample_index": "INTEGER NOT NULL DEFAULT 0"},
+    "llm_responses": {"sample_index": "INTEGER NOT NULL DEFAULT 0", "move_choice_json": "TEXT"},
 }
 
 

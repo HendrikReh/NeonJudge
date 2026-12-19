@@ -339,11 +339,14 @@ def hover_spans(board: BoardState, dice: Tuple[int, int], target_move: str, text
 def run_code_checks(
     board: BoardState,
     dice: Tuple[int, int],
-    target_move: str,
+    target_move: Optional[str],
     response_text: str,
 ) -> dict:
     """
-    Run deterministic backgammon code-based assertions on an LLM response:
+    Run deterministic backgammon code-based assertions on an LLM response.
+    `target_move` is the play the response should explain; in `choose_move` runs it is the model's own
+    chosen play, and None when the response committed to no move.
+
     1. CODE_NO_ILLEGAL_MOVE: No move token in the response violates board occupancy,
        bar entry, opponent-blocked points, bear-off rules, or dice distance.
     2. CODE_NO_GHOST_CHECKER: Specifically flags moving from an empty point.
@@ -357,12 +360,12 @@ def run_code_checks(
     """
     text = response_text or ""
     is_empty = not text.strip()
-    after_board, _ = apply_move_notation(board, target_move)
+    after_board, _ = apply_move_notation(board, target_move or "")
 
     if is_empty:
         empty_details = {
             "CODE_NON_EMPTY": "Empty response (no visible answer emitted).",
-            "CODE_TARGET_MENTIONED": f"Did not explicitly reference `{target_move}` (empty response).",
+            "CODE_TARGET_MENTIONED": f"Did not explicitly reference `{target_move or 'a move'}` (empty response).",
         }
         return _summary([
             _check(cid, False, empty_details.get(cid, "Cannot verify: empty response."))
@@ -378,7 +381,13 @@ def run_code_checks(
                 (ghost_checkers if st["status"] == "ghost" else illegal_moves).append(entry)
 
     # 3. Target move coverage (board-equivalent notation, not substring match)
-    target_ok = _mentions_target_play(board, target_move, text)
+    target_ok = target_move is not None and _mentions_target_play(board, target_move, text)
+    if target_move is None:
+        target_detail = "No `MOVE:` line naming a chosen play."
+    elif target_ok:
+        target_detail = f"Mentions target play `{target_move}`."
+    else:
+        target_detail = f"Did not explicitly reference `{target_move}`."
 
     # 4. Explicit pip count consistency
     valid_pips = {
@@ -419,7 +428,7 @@ def run_code_checks(
         _check(
             "CODE_TARGET_MENTIONED",
             target_ok,
-            f"Mentions target play `{target_move}`." if target_ok else f"Did not explicitly reference `{target_move}`.",
+            target_detail,
         ),
         _check(
             "CODE_PIP_MATH_OK",

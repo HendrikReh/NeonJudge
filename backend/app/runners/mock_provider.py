@@ -17,6 +17,33 @@ async def call_mock_model(
     away_opp: int,
     prompt_mode: str,
     board_rep: str,
+    framing_mode: str = "contrast",
+) -> LLMCallResult:
+    """
+    In `choose_move` runs each archetype first commits to a play on a `MOVE:` line (grandmaster and
+    concise coach find the engine's best play, the local quant picks the second-best candidate) and then
+    explains that play.
+    """
+    if framing_mode == "choose_move":
+        mid = model_id.lower()
+        weak = "local" in mid or "quant" in mid or "halluc" in mid
+        choice = contrast_move if weak and contrast_move else target_move
+        result = await _explain(model_id, board, dice, choice, None, away_player, away_opp, prompt_mode, board_rep)
+        result.response_text = f"MOVE: {choice}\n\n{result.response_text}"
+        return result
+    return await _explain(model_id, board, dice, target_move, contrast_move, away_player, away_opp, prompt_mode, board_rep)
+
+
+async def _explain(
+    model_id: str,
+    board: BoardState,
+    dice: tuple[int, int],
+    target_move: str,
+    contrast_move: str | None,
+    away_player: int,
+    away_opp: int,
+    prompt_mode: str,
+    board_rep: str,
 ) -> LLMCallResult:
     """
     Generate realistic domain-specific mock explanations reflecting distinct model archetypes:

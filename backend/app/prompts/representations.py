@@ -75,7 +75,7 @@ def render_board_representation(
     dice: Tuple[int, int],
     match_label: str,
     cube_label: str,
-    target_move: str,
+    target_move: Optional[str],
     board_rep: str = "structured_xgid",
     renders_dir: Optional[Path] = None,
 ) -> Tuple[str, Optional[str]]:
@@ -87,6 +87,7 @@ def render_board_representation(
     - `before_after_diff`: Explicit Before and After checker states + hit/blot deltas
     - `vision_png`: Renders a PNG board with numbered arrows + concise text metadata
     Returns (text_block, optional_image_path_str).
+    `target_move=None` (blind move selection) draws no arrows; `before_after_diff` needs a target.
     """
     xgid_footer = (
         f"Reference XGID: {xgid} "
@@ -111,6 +112,8 @@ def render_board_representation(
         )
 
     if board_rep == "before_after_diff":
+        if target_move is None:
+            raise ValueError("before_after_diff shows the target play and cannot be used for blind move selection")
         after_board, steps = apply_move_notation(board, target_move)
         you_blots_after = [pt for pt in range(1, 25) if after_board.points[pt] == 1]
         hits = [s.to_pt for s in steps if s.hit]
@@ -127,7 +130,7 @@ def render_board_representation(
         )
 
     if board_rep == "vision_png":
-        _, steps = apply_move_notation(board, target_move)
+        steps = apply_move_notation(board, target_move)[1] if target_move else []
         out_dir = renders_dir or settings.renders_dir
         png_path = render_board_png(
             board=board,
@@ -136,8 +139,9 @@ def render_board_representation(
             match_label=match_label,
             arrows=steps,
         )
+        arrows_txt = f", and blue arrows showing {target_move}" if target_move else ""
         return (
-            f"A rendered image of the board (with Blue = You moving 24 -> 1, Ivory = Opponent, and blue arrows showing {target_move}) is attached.\n"
+            f"A rendered image of the board (with Blue = You moving 24 -> 1, Ivory = Opponent{arrows_txt}) is attached.\n"
             f"Pip Count (Before): You {board.you_pips} vs Opponent {board.opp_pips} (Diff: {board.pip_diff:+d}).\n"
             f"{xgid_footer}",
             str(png_path),
