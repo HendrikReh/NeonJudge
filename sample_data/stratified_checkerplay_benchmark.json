@@ -1,0 +1,1605 @@
+{
+  "name": "NeonJudge Stratified Checkerplay Benchmark v1",
+  "description": "18 GNU Backgammon 2-ply verified positions stratified across train/dev/test (6 each) and 6 core archetypes (Opening, Blitz/Gammon-Go, Prime, Holding/DMP/Crawford, Bar Entry/Backgame, Bear-off).",
+  "engine": "GNU Backgammon 1.08.003 (2-ply cubeful)",
+  "splits": {
+    "train": 6,
+    "dev": 6,
+    "test": 6
+  },
+  "items": [
+    {
+      "id": "open_train_43",
+      "split": "train",
+      "tags": [
+        "Opening",
+        "Early Game"
+      ],
+      "score_regime": "Normal (0-0 / 5pt)",
+      "xgid": "XGID=-b----E-C---eE---c-e----B-:0:0:1:43:0:0:0:5:8",
+      "dice": [
+        4,
+        3
+      ],
+      "match_length": 5,
+      "away_player": 5,
+      "away_opp": 5,
+      "crawford": false,
+      "cube_value": 1,
+      "cube_owner": 0,
+      "recorded_move": "13/10 13/9",
+      "best_move": "13/10 13/9",
+      "contrast_move": "24/21 13/9",
+      "equity_loss": 0.0,
+      "legal_move_count": 17,
+      "analysis_source": "gnubg_2ply",
+      "candidates": [
+        {
+          "rank": 1,
+          "move": "13/10 13/9",
+          "equity": 0.004,
+          "diff": 0.0,
+          "win_pct": 49.6,
+          "gammon_pct": 15.5,
+          "bg_pct": 0.9
+        },
+        {
+          "rank": 2,
+          "move": "24/21 13/9",
+          "equity": 0.004,
+          "diff": 0.0,
+          "win_pct": 49.9,
+          "gammon_pct": 13.9,
+          "bg_pct": 0.7
+        },
+        {
+          "rank": 3,
+          "move": "24/20 13/10",
+          "equity": 0.003,
+          "diff": -0.002,
+          "win_pct": 50.0,
+          "gammon_pct": 13.6,
+          "bg_pct": 0.6
+        },
+        {
+          "rank": 4,
+          "move": "24/21 24/20",
+          "equity": -0.012,
+          "diff": -0.016,
+          "win_pct": 50.0,
+          "gammon_pct": 12.4,
+          "bg_pct": 0.6
+        },
+        {
+          "rank": 5,
+          "move": "13/9 8/5",
+          "equity": -0.074,
+          "diff": -0.078,
+          "win_pct": 48.1,
+          "gammon_pct": 14.1,
+          "bg_pct": 0.8
+        }
+      ],
+      "gold_checklist": [
+        {
+          "id": "gc1",
+          "text": "Weighs builders brought down from the midpoint against splitting the back checkers.",
+          "core": true
+        },
+        {
+          "id": "gc2",
+          "text": "Acknowledges how close the top opening 4-3 plays are in equity.",
+          "core": true
+        },
+        {
+          "id": "gc3",
+          "text": "Connects builder diversification to making key home/bar points on the next turn.",
+          "core": false
+        }
+      ],
+      "expert_reference_note": "Normal (0-0 / 5pt) \u00b7 Opening, Early Game \u00b7 GNU Backgammon 2-ply verified (#1 13/10 13/9 vs #2 24/21 13/9, gap 0.000)."
+    },
+    {
+      "id": "open_dev_62",
+      "split": "dev",
+      "tags": [
+        "Opening",
+        "Early Game"
+      ],
+      "score_regime": "Money Game",
+      "xgid": "XGID=-b----E-C---eE---c-e----B-:0:0:1:62:0:0:0:0:8",
+      "dice": [
+        6,
+        2
+      ],
+      "match_length": 0,
+      "away_player": 0,
+      "away_opp": 0,
+      "crawford": false,
+      "cube_value": 1,
+      "cube_owner": 0,
+      "recorded_move": "24/18 13/11",
+      "best_move": "24/18 13/11",
+      "contrast_move": "24/16",
+      "equity_loss": 0.0,
+      "legal_move_count": 14,
+      "analysis_source": "gnubg_2ply",
+      "candidates": [
+        {
+          "rank": 1,
+          "move": "24/18 13/11",
+          "equity": 0.018,
+          "diff": 0.0,
+          "win_pct": 50.9,
+          "gammon_pct": 13.1,
+          "bg_pct": 0.6
+        },
+        {
+          "rank": 2,
+          "move": "24/16",
+          "equity": -0.014,
+          "diff": -0.033,
+          "win_pct": 50.3,
+          "gammon_pct": 12.3,
+          "bg_pct": 0.5
+        },
+        {
+          "rank": 3,
+          "move": "13/5",
+          "equity": -0.03,
+          "diff": -0.049,
+          "win_pct": 49.0,
+          "gammon_pct": 14.2,
+          "bg_pct": 0.8
+        },
+        {
+          "rank": 4,
+          "move": "13/11 13/7",
+          "equity": -0.064,
+          "diff": -0.083,
+          "win_pct": 48.3,
+          "gammon_pct": 14.0,
+          "bg_pct": 0.8
+        },
+        {
+          "rank": 5,
+          "move": "24/22 24/18",
+          "equity": -0.065,
+          "diff": -0.084,
+          "win_pct": 48.9,
+          "gammon_pct": 11.9,
+          "bg_pct": 0.5
+        }
+      ],
+      "gold_checklist": [
+        {
+          "id": "gc1",
+          "text": "Explains the trade-off between advancing a back checker to the 18-point and unstacking the midpoint.",
+          "core": true
+        },
+        {
+          "id": "gc2",
+          "text": "Evaluates direct return shots on any exposed blot accurately.",
+          "core": true
+        },
+        {
+          "id": "gc3",
+          "text": "Notes money-game / cube-live balance between racing and anchor fighting.",
+          "core": false
+        }
+      ],
+      "expert_reference_note": "Money Game \u00b7 Opening, Early Game \u00b7 GNU Backgammon 2-ply verified (#1 24/18 13/11 vs #2 24/16, gap 0.032)."
+    },
+    {
+      "id": "open_test_52",
+      "split": "test",
+      "tags": [
+        "Opening",
+        "Early Game"
+      ],
+      "score_regime": "Normal (2-2 / 7pt)",
+      "xgid": "XGID=-b----E-C---eE---c-e----B-:0:0:1:52:2:2:0:7:8",
+      "dice": [
+        5,
+        2
+      ],
+      "match_length": 7,
+      "away_player": 5,
+      "away_opp": 5,
+      "crawford": false,
+      "cube_value": 1,
+      "cube_owner": 0,
+      "recorded_move": "24/22 13/8",
+      "best_move": "24/22 13/8",
+      "contrast_move": "13/11 13/8",
+      "equity_loss": 0.0,
+      "legal_move_count": 8,
+      "analysis_source": "gnubg_2ply",
+      "candidates": [
+        {
+          "rank": 1,
+          "move": "24/22 13/8",
+          "equity": 0.007,
+          "diff": 0.0,
+          "win_pct": 50.1,
+          "gammon_pct": 13.5,
+          "bg_pct": 0.5
+        },
+        {
+          "rank": 2,
+          "move": "13/11 13/8",
+          "equity": 0.002,
+          "diff": -0.005,
+          "win_pct": 49.8,
+          "gammon_pct": 14.9,
+          "bg_pct": 0.8
+        },
+        {
+          "rank": 3,
+          "move": "13/8 6/4",
+          "equity": -0.049,
+          "diff": -0.056,
+          "win_pct": 48.7,
+          "gammon_pct": 13.4,
+          "bg_pct": 0.7
+        },
+        {
+          "rank": 4,
+          "move": "13/6",
+          "equity": -0.086,
+          "diff": -0.093,
+          "win_pct": 47.6,
+          "gammon_pct": 13.6,
+          "bg_pct": 0.7
+        },
+        {
+          "rank": 5,
+          "move": "24/22 8/3",
+          "equity": -0.135,
+          "diff": -0.142,
+          "win_pct": 46.9,
+          "gammon_pct": 12.2,
+          "bg_pct": 0.7
+        }
+      ],
+      "gold_checklist": [
+        {
+          "id": "gc1",
+          "text": "Explains splitting the back checkers vs bringing two builders down safely.",
+          "core": true
+        },
+        {
+          "id": "gc2",
+          "text": "Accurately identifies which opponent rolls hit exposed blots.",
+          "core": true
+        },
+        {
+          "id": "gc3",
+          "text": "Compares the #1 play directly against the #2 alternative.",
+          "core": false
+        }
+      ],
+      "expert_reference_note": "Normal (2-2 / 7pt) \u00b7 Opening, Early Game \u00b7 GNU Backgammon 2-ply verified (#1 24/22 13/8 vs #2 13/11 13/8, gap 0.005)."
+    },
+    {
+      "id": "blitz_train_32_gg",
+      "split": "train",
+      "tags": [
+        "Blitz",
+        "Gammon-Go",
+        "Match-Score Critical"
+      ],
+      "score_regime": "Gammon-Go (4a-2a)",
+      "xgid": "XGID=-a---aEBB---dD-a-b-d-b--B-:0:0:1:32:1:3:0:5:8",
+      "dice": [
+        3,
+        2
+      ],
+      "match_length": 5,
+      "away_player": 4,
+      "away_opp": 2,
+      "crawford": false,
+      "cube_value": 1,
+      "cube_owner": 0,
+      "recorded_move": "8/5* 7/5",
+      "best_move": "8/5* 7/5",
+      "contrast_move": "24/22 8/5*",
+      "equity_loss": 0.0,
+      "legal_move_count": 25,
+      "analysis_source": "gnubg_2ply",
+      "candidates": [
+        {
+          "rank": 1,
+          "move": "8/5* 7/5",
+          "equity": 0.146,
+          "diff": 0.0,
+          "win_pct": 46.4,
+          "gammon_pct": 14.8,
+          "bg_pct": 0.8
+        },
+        {
+          "rank": 2,
+          "move": "24/22 8/5*",
+          "equity": -0.109,
+          "diff": -0.255,
+          "win_pct": 41.8,
+          "gammon_pct": 11.1,
+          "bg_pct": 0.6
+        },
+        {
+          "rank": 3,
+          "move": "13/8",
+          "equity": -0.115,
+          "diff": -0.26,
+          "win_pct": 41.4,
+          "gammon_pct": 10.3,
+          "bg_pct": 0.4
+        },
+        {
+          "rank": 4,
+          "move": "24/22 13/10",
+          "equity": -0.12,
+          "diff": -0.265,
+          "win_pct": 42.0,
+          "gammon_pct": 9.9,
+          "bg_pct": 0.4
+        },
+        {
+          "rank": 5,
+          "move": "7/4 6/4",
+          "equity": -0.13,
+          "diff": -0.276,
+          "win_pct": 41.0,
+          "gammon_pct": 10.6,
+          "bg_pct": 0.4
+        }
+      ],
+      "gold_checklist": [
+        {
+          "id": "gc1",
+          "text": "Identifies securing the golden 5-point while sending the opponent to the bar.",
+          "core": true
+        },
+        {
+          "id": "gc2",
+          "text": "Connects aggressive gammon-seeking play to trailing 4-away / 2-away (Gammon-Go).",
+          "core": true
+        },
+        {
+          "id": "gc3",
+          "text": "Contrasts making the point cleanly against leaving an exposed blot.",
+          "core": true
+        }
+      ],
+      "expert_reference_note": "Gammon-Go (4a-2a) \u00b7 Blitz, Gammon-Go, Match-Score Critical \u00b7 GNU Backgammon 2-ply verified (#1 8/5* 7/5 vs #2 24/22 8/5*, gap 0.255)."
+    },
+    {
+      "id": "blitz_dev_42_gg",
+      "split": "dev",
+      "tags": [
+        "Blitz",
+        "Gammon-Go",
+        "Match-Score Critical"
+      ],
+      "score_regime": "Gammon-Go (5a-2a)",
+      "xgid": "XGID=-baABaD-C--AcC---c-da---A-:0:0:1:42:2:5:0:7:8",
+      "dice": [
+        4,
+        2
+      ],
+      "match_length": 7,
+      "away_player": 5,
+      "away_opp": 2,
+      "crawford": false,
+      "cube_value": 1,
+      "cube_owner": 0,
+      "recorded_move": "24/20* 13/11",
+      "best_move": "24/20* 13/11",
+      "contrast_move": "24/20* 11/9",
+      "equity_loss": 0.0,
+      "legal_move_count": 30,
+      "analysis_source": "gnubg_2ply",
+      "candidates": [
+        {
+          "rank": 1,
+          "move": "24/20* 13/11",
+          "equity": 0.854,
+          "diff": 0.0,
+          "win_pct": 60.8,
+          "gammon_pct": 28.8,
+          "bg_pct": 4.0
+        },
+        {
+          "rank": 2,
+          "move": "24/20* 11/9",
+          "equity": 0.792,
+          "diff": -0.062,
+          "win_pct": 59.8,
+          "gammon_pct": 28.2,
+          "bg_pct": 3.9
+        },
+        {
+          "rank": 3,
+          "move": "24/20*/18",
+          "equity": 0.772,
+          "diff": -0.082,
+          "win_pct": 59.5,
+          "gammon_pct": 26.4,
+          "bg_pct": 3.4
+        },
+        {
+          "rank": 4,
+          "move": "24/20* 6/4",
+          "equity": 0.766,
+          "diff": -0.088,
+          "win_pct": 58.8,
+          "gammon_pct": 26.9,
+          "bg_pct": 3.5
+        },
+        {
+          "rank": 5,
+          "move": "24/20* 8/6",
+          "equity": 0.72,
+          "diff": -0.134,
+          "win_pct": 58.0,
+          "gammon_pct": 26.4,
+          "bg_pct": 3.5
+        }
+      ],
+      "gold_checklist": [
+        {
+          "id": "gc1",
+          "text": "Evaluates attacking in the home board and increasing opponent's bar/dance pressure.",
+          "core": true
+        },
+        {
+          "id": "gc2",
+          "text": "Links extra aggression to the 5-away / 2-away Gammon-Go score.",
+          "core": true
+        },
+        {
+          "id": "gc3",
+          "text": "Weighs leaving blots against closing out or anchoring threats.",
+          "core": false
+        }
+      ],
+      "expert_reference_note": "Gammon-Go (5a-2a) \u00b7 Blitz, Gammon-Go, Match-Score Critical \u00b7 GNU Backgammon 2-ply verified (#1 24/20* 13/11 vs #2 24/20* 11/9, gap 0.062)."
+    },
+    {
+      "id": "blitz_test_64_gg",
+      "split": "test",
+      "tags": [
+        "Blitz",
+        "Gammon-Go",
+        "Match-Score Critical"
+      ],
+      "score_regime": "Gammon-Go (4a-2a)",
+      "xgid": "XGID=-a-a-BD-BA--dD---c-d-b--B-:0:0:1:64:3:5:0:7:8",
+      "dice": [
+        6,
+        4
+      ],
+      "match_length": 7,
+      "away_player": 4,
+      "away_opp": 2,
+      "crawford": false,
+      "cube_value": 1,
+      "cube_owner": 0,
+      "recorded_move": "24/18 13/9",
+      "best_move": "24/18 13/9",
+      "contrast_move": "24/20 9/3*",
+      "equity_loss": 0.0,
+      "legal_move_count": 24,
+      "analysis_source": "gnubg_2ply",
+      "candidates": [
+        {
+          "rank": 1,
+          "move": "24/18 13/9",
+          "equity": 0.492,
+          "diff": 0.0,
+          "win_pct": 54.5,
+          "gammon_pct": 14.1,
+          "bg_pct": 0.6
+        },
+        {
+          "rank": 2,
+          "move": "24/20 9/3*",
+          "equity": 0.406,
+          "diff": -0.085,
+          "win_pct": 50.7,
+          "gammon_pct": 16.0,
+          "bg_pct": 0.7
+        },
+        {
+          "rank": 3,
+          "move": "13/3*",
+          "equity": 0.382,
+          "diff": -0.109,
+          "win_pct": 49.5,
+          "gammon_pct": 16.8,
+          "bg_pct": 0.9
+        },
+        {
+          "rank": 4,
+          "move": "24/18 9/5",
+          "equity": 0.202,
+          "diff": -0.29,
+          "win_pct": 49.1,
+          "gammon_pct": 13.3,
+          "bg_pct": 0.5
+        },
+        {
+          "rank": 5,
+          "move": "13/9 13/7",
+          "equity": 0.189,
+          "diff": -0.303,
+          "win_pct": 48.1,
+          "gammon_pct": 14.3,
+          "bg_pct": 0.7
+        }
+      ],
+      "gold_checklist": [
+        {
+          "id": "gc1",
+          "text": "Identifies the attacking or structural target on the 3-point / home board.",
+          "core": true
+        },
+        {
+          "id": "gc2",
+          "text": "Factors in the 4-away / 2-away Gammon-Go incentive.",
+          "core": true
+        },
+        {
+          "id": "gc3",
+          "text": "Accurately evaluates return shots and tempo after hitting or running.",
+          "core": false
+        }
+      ],
+      "expert_reference_note": "Gammon-Go (4a-2a) \u00b7 Blitz, Gammon-Go, Match-Score Critical \u00b7 GNU Backgammon 2-ply verified (#1 24/18 13/9 vs #2 24/20 9/3*, gap 0.086)."
+    },
+    {
+      "id": "prime_train_61",
+      "split": "train",
+      "tags": [
+        "Prime",
+        "Containment"
+      ],
+      "score_regime": "Normal (2-2 / 5pt)",
+      "xgid": "XGID=-a---aE-C---dE-a-c-e----B-:0:0:1:61:2:2:0:5:8",
+      "dice": [
+        6,
+        1
+      ],
+      "match_length": 5,
+      "away_player": 3,
+      "away_opp": 3,
+      "crawford": false,
+      "cube_value": 1,
+      "cube_owner": 0,
+      "recorded_move": "13/7 8/7",
+      "best_move": "13/7 8/7",
+      "contrast_move": "24/18 6/5*",
+      "equity_loss": 0.0,
+      "legal_move_count": 11,
+      "analysis_source": "gnubg_2ply",
+      "candidates": [
+        {
+          "rank": 1,
+          "move": "13/7 8/7",
+          "equity": -0.143,
+          "diff": 0.0,
+          "win_pct": 47.1,
+          "gammon_pct": 11.0,
+          "bg_pct": 0.4
+        },
+        {
+          "rank": 2,
+          "move": "24/18 6/5*",
+          "equity": -0.147,
+          "diff": -0.004,
+          "win_pct": 47.5,
+          "gammon_pct": 11.7,
+          "bg_pct": 0.6
+        },
+        {
+          "rank": 3,
+          "move": "13/7 6/5*",
+          "equity": -0.183,
+          "diff": -0.04,
+          "win_pct": 46.4,
+          "gammon_pct": 12.3,
+          "bg_pct": 0.6
+        },
+        {
+          "rank": 4,
+          "move": "24/23 24/18",
+          "equity": -0.267,
+          "diff": -0.124,
+          "win_pct": 44.7,
+          "gammon_pct": 9.1,
+          "bg_pct": 0.3
+        },
+        {
+          "rank": 5,
+          "move": "24/23 13/7",
+          "equity": -0.306,
+          "diff": -0.163,
+          "win_pct": 43.4,
+          "gammon_pct": 10.2,
+          "bg_pct": 0.4
+        }
+      ],
+      "gold_checklist": [
+        {
+          "id": "gc1",
+          "text": "Explains locking down the 7-point (bar point) beside the 6-point.",
+          "core": true
+        },
+        {
+          "id": "gc2",
+          "text": "Connects building a prime to trapping opponent's back checkers.",
+          "core": true
+        },
+        {
+          "id": "gc3",
+          "text": "Contrasts safely making the bar point against running or slotting.",
+          "core": false
+        }
+      ],
+      "expert_reference_note": "Normal (2-2 / 5pt) \u00b7 Prime, Containment \u00b7 GNU Backgammon 2-ply verified (#1 13/7 8/7 vs #2 24/18 6/5*, gap 0.004)."
+    },
+    {
+      "id": "prime_dev_53",
+      "split": "dev",
+      "tags": [
+        "Prime",
+        "Containment"
+      ],
+      "score_regime": "Normal (3-3 / 7pt)",
+      "xgid": "XGID=-b---BCBC-A-cB--acbd--B---:1:1:1:53:3:3:0:7:8",
+      "dice": [
+        5,
+        3
+      ],
+      "match_length": 7,
+      "away_player": 4,
+      "away_opp": 4,
+      "crawford": false,
+      "cube_value": 2,
+      "cube_owner": 1,
+      "recorded_move": "8/3 6/3",
+      "best_move": "8/3 6/3",
+      "contrast_move": "13/10 13/8",
+      "equity_loss": 0.0,
+      "legal_move_count": 21,
+      "analysis_source": "gnubg_2ply",
+      "candidates": [
+        {
+          "rank": 1,
+          "move": "8/3 6/3",
+          "equity": 0.87,
+          "diff": 0.0,
+          "win_pct": 66.3,
+          "gammon_pct": 23.1,
+          "bg_pct": 1.5
+        },
+        {
+          "rank": 2,
+          "move": "13/10 13/8",
+          "equity": 0.739,
+          "diff": -0.131,
+          "win_pct": 62.1,
+          "gammon_pct": 21.7,
+          "bg_pct": 1.2
+        },
+        {
+          "rank": 3,
+          "move": "13/5",
+          "equity": 0.655,
+          "diff": -0.215,
+          "win_pct": 60.5,
+          "gammon_pct": 19.3,
+          "bg_pct": 1.3
+        },
+        {
+          "rank": 4,
+          "move": "13/8 10/7",
+          "equity": 0.636,
+          "diff": -0.234,
+          "win_pct": 60.0,
+          "gammon_pct": 18.5,
+          "bg_pct": 1.2
+        },
+        {
+          "rank": 5,
+          "move": "10/7 8/3",
+          "equity": 0.623,
+          "diff": -0.247,
+          "win_pct": 59.6,
+          "gammon_pct": 19.2,
+          "bg_pct": 1.3
+        }
+      ],
+      "gold_checklist": [
+        {
+          "id": "gc1",
+          "text": "Evaluates extending the prime / home-board blockade against opponent's trapped checkers on the 1-point.",
+          "core": true
+        },
+        {
+          "id": "gc2",
+          "text": "Considers timing and escaping your own back checkers vs keeping the prime intact.",
+          "core": true
+        },
+        {
+          "id": "gc3",
+          "text": "Avoids breaking critical priming points prematurely.",
+          "core": false
+        }
+      ],
+      "expert_reference_note": "Normal (3-3 / 7pt) \u00b7 Prime, Containment \u00b7 GNU Backgammon 2-ply verified (#1 8/3 6/3 vs #2 13/10 13/8, gap 0.131)."
+    },
+    {
+      "id": "prime_test_65",
+      "split": "test",
+      "tags": [
+        "Prime",
+        "Containment"
+      ],
+      "score_regime": "Normal (4-2 / 7pt)",
+      "xgid": "XGID=-b---BBBBB--bC--bbcd---B--:0:0:1:65:4:2:0:7:8",
+      "dice": [
+        6,
+        5
+      ],
+      "match_length": 7,
+      "away_player": 3,
+      "away_opp": 5,
+      "crawford": false,
+      "cube_value": 1,
+      "cube_owner": 0,
+      "recorded_move": "13/8 13/7",
+      "best_move": "13/8 13/7",
+      "contrast_move": "13/2",
+      "equity_loss": 0.0,
+      "legal_move_count": 11,
+      "analysis_source": "gnubg_2ply",
+      "candidates": [
+        {
+          "rank": 1,
+          "move": "13/8 13/7",
+          "equity": 0.271,
+          "diff": 0.0,
+          "win_pct": 59.0,
+          "gammon_pct": 17.9,
+          "bg_pct": 0.9
+        },
+        {
+          "rank": 2,
+          "move": "13/2",
+          "equity": 0.12,
+          "diff": -0.151,
+          "win_pct": 55.5,
+          "gammon_pct": 16.7,
+          "bg_pct": 0.9
+        },
+        {
+          "rank": 3,
+          "move": "9/3 8/3",
+          "equity": 0.075,
+          "diff": -0.197,
+          "win_pct": 53.6,
+          "gammon_pct": 17.7,
+          "bg_pct": 1.0
+        },
+        {
+          "rank": 4,
+          "move": "13/7 9/4",
+          "equity": 0.041,
+          "diff": -0.23,
+          "win_pct": 53.4,
+          "gammon_pct": 16.5,
+          "bg_pct": 1.1
+        },
+        {
+          "rank": 5,
+          "move": "13/8 9/3",
+          "equity": -0.026,
+          "diff": -0.297,
+          "win_pct": 51.5,
+          "gammon_pct": 15.8,
+          "bg_pct": 1.1
+        }
+      ],
+      "gold_checklist": [
+        {
+          "id": "gc1",
+          "text": "Recognizes the urgency of escaping or leaping a prime with a big roll (6-5).",
+          "core": true
+        },
+        {
+          "id": "gc2",
+          "text": "Compares escaping cleanly against maintaining prime structure.",
+          "core": true
+        },
+        {
+          "id": "gc3",
+          "text": "Accurately evaluates pip race and contact shift after the play.",
+          "core": false
+        }
+      ],
+      "expert_reference_note": "Normal (4-2 / 7pt) \u00b7 Prime, Containment \u00b7 GNU Backgammon 2-ply verified (#1 13/8 13/7 vs #2 13/2, gap 0.151)."
+    },
+    {
+      "id": "hold_train_54_gs",
+      "split": "train",
+      "tags": [
+        "Holding",
+        "Gammon-Save",
+        "Match-Score Critical"
+      ],
+      "score_regime": "Gammon-Save (2a-4a)",
+      "xgid": "XGID=--b-B-D-C-A-cCa--c-dBb----:0:0:1:54:3:1:0:5:8",
+      "dice": [
+        5,
+        4
+      ],
+      "match_length": 5,
+      "away_player": 2,
+      "away_opp": 4,
+      "crawford": false,
+      "cube_value": 1,
+      "cube_owner": 0,
+      "recorded_move": "13/4",
+      "best_move": "13/4",
+      "contrast_move": "13/8 10/6",
+      "equity_loss": 0.0,
+      "legal_move_count": 20,
+      "analysis_source": "gnubg_2ply",
+      "candidates": [
+        {
+          "rank": 1,
+          "move": "13/4",
+          "equity": 0.223,
+          "diff": 0.0,
+          "win_pct": 60.3,
+          "gammon_pct": 14.1,
+          "bg_pct": 0.5
+        },
+        {
+          "rank": 2,
+          "move": "13/8 10/6",
+          "equity": 0.204,
+          "diff": -0.019,
+          "win_pct": 59.8,
+          "gammon_pct": 13.5,
+          "bg_pct": 0.4
+        },
+        {
+          "rank": 3,
+          "move": "10/1",
+          "equity": 0.165,
+          "diff": -0.058,
+          "win_pct": 58.8,
+          "gammon_pct": 14.0,
+          "bg_pct": 0.4
+        },
+        {
+          "rank": 4,
+          "move": "13/9 6/1",
+          "equity": 0.157,
+          "diff": -0.066,
+          "win_pct": 58.7,
+          "gammon_pct": 13.8,
+          "bg_pct": 0.4
+        },
+        {
+          "rank": 5,
+          "move": "13/9 10/5",
+          "equity": 0.137,
+          "diff": -0.086,
+          "win_pct": 58.6,
+          "gammon_pct": 15.1,
+          "bg_pct": 0.6
+        }
+      ],
+      "gold_checklist": [
+        {
+          "id": "gc1",
+          "text": "Preserves the 20-point anchor / outfield structure rather than abandoning safety recklessly.",
+          "core": true
+        },
+        {
+          "id": "gc2",
+          "text": "Connects cautious play to leading 2-away / 4-away (Gammon-Save: avoid losing a gammon).",
+          "core": true
+        },
+        {
+          "id": "gc3",
+          "text": "Evaluates clearing/positioning outfield checkers without surrendering direct shots.",
+          "core": false
+        }
+      ],
+      "expert_reference_note": "Gammon-Save (2a-4a) \u00b7 Holding, Gammon-Save, Match-Score Critical \u00b7 GNU Backgammon 2-ply verified (#1 13/4 vs #2 13/8 10/6, gap 0.019)."
+    },
+    {
+      "id": "hold_dev_42_crawford",
+      "split": "dev",
+      "tags": [
+        "Holding",
+        "Crawford",
+        "Match-Score Critical"
+      ],
+      "score_regime": "Crawford (1a-3a)",
+      "xgid": "XGID=---bB-D-BB--bC---c-ccBb---:0:0:1:42:6:4:1:7:8",
+      "dice": [
+        4,
+        2
+      ],
+      "match_length": 7,
+      "away_player": 1,
+      "away_opp": 3,
+      "crawford": true,
+      "cube_value": 1,
+      "cube_owner": 0,
+      "recorded_move": "13/9 6/4",
+      "best_move": "13/9 6/4",
+      "contrast_move": "13/7",
+      "equity_loss": 0.0,
+      "legal_move_count": 19,
+      "analysis_source": "gnubg_2ply",
+      "candidates": [
+        {
+          "rank": 1,
+          "move": "13/9 6/4",
+          "equity": 0.087,
+          "diff": 0.0,
+          "win_pct": 54.8,
+          "gammon_pct": 12.9,
+          "bg_pct": 0.4
+        },
+        {
+          "rank": 2,
+          "move": "13/7",
+          "equity": 0.064,
+          "diff": -0.023,
+          "win_pct": 53.8,
+          "gammon_pct": 11.7,
+          "bg_pct": 0.4
+        },
+        {
+          "rank": 3,
+          "move": "13/11 6/2",
+          "equity": 0.047,
+          "diff": -0.04,
+          "win_pct": 53.0,
+          "gammon_pct": 13.3,
+          "bg_pct": 0.4
+        },
+        {
+          "rank": 4,
+          "move": "13/11 13/9",
+          "equity": -0.004,
+          "diff": -0.09,
+          "win_pct": 50.5,
+          "gammon_pct": 11.5,
+          "bg_pct": 0.4
+        },
+        {
+          "rank": 5,
+          "move": "6/4 6/2",
+          "equity": -0.008,
+          "diff": -0.095,
+          "win_pct": 50.1,
+          "gammon_pct": 11.5,
+          "bg_pct": 0.3
+        }
+      ],
+      "gold_checklist": [
+        {
+          "id": "gc1",
+          "text": "Recognizes Crawford game (1-away / 3-away): cube is dead, only avoiding defeat matters (gammons irrelevant to leader).",
+          "core": true
+        },
+        {
+          "id": "gc2",
+          "text": "Weighs maintaining anchor stability and timing vs stepping forward safely.",
+          "core": true
+        },
+        {
+          "id": "gc3",
+          "text": "Contrasts the recommended play with the runner-up alternative.",
+          "core": false
+        }
+      ],
+      "expert_reference_note": "Crawford (1a-3a) \u00b7 Holding, Crawford, Match-Score Critical \u00b7 GNU Backgammon 2-ply verified (#1 13/9 6/4 vs #2 13/7, gap 0.023)."
+    },
+    {
+      "id": "hold_test_54_dmp",
+      "split": "test",
+      "tags": [
+        "Holding",
+        "DMP",
+        "Match-Score Critical"
+      ],
+      "score_regime": "DMP (1a-1a)",
+      "xgid": "XGID=-b--B-D-C--AcCa--c-dBb----:0:0:1:54:4:4:0:5:8",
+      "dice": [
+        5,
+        4
+      ],
+      "match_length": 5,
+      "away_player": 1,
+      "away_opp": 1,
+      "crawford": false,
+      "cube_value": 1,
+      "cube_owner": 0,
+      "recorded_move": "13/4",
+      "best_move": "13/4",
+      "contrast_move": "13/9 11/6",
+      "equity_loss": 0.0,
+      "legal_move_count": 20,
+      "analysis_source": "gnubg_2ply",
+      "candidates": [
+        {
+          "rank": 1,
+          "move": "13/4",
+          "equity": 0.222,
+          "diff": 0.0,
+          "win_pct": 61.1,
+          "gammon_pct": 19.0,
+          "bg_pct": 0.7
+        },
+        {
+          "rank": 2,
+          "move": "13/9 11/6",
+          "equity": 0.216,
+          "diff": -0.006,
+          "win_pct": 60.8,
+          "gammon_pct": 19.2,
+          "bg_pct": 0.7
+        },
+        {
+          "rank": 3,
+          "move": "11/6 8/4",
+          "equity": 0.174,
+          "diff": -0.048,
+          "win_pct": 58.7,
+          "gammon_pct": 17.6,
+          "bg_pct": 0.6
+        },
+        {
+          "rank": 4,
+          "move": "13/9 8/3",
+          "equity": 0.151,
+          "diff": -0.071,
+          "win_pct": 57.6,
+          "gammon_pct": 18.9,
+          "bg_pct": 0.8
+        },
+        {
+          "rank": 5,
+          "move": "13/8 11/7",
+          "equity": 0.149,
+          "diff": -0.073,
+          "win_pct": 57.5,
+          "gammon_pct": 16.5,
+          "bg_pct": 0.7
+        }
+      ],
+      "gold_checklist": [
+        {
+          "id": "gc1",
+          "text": "Recognizes DMP (1-away / 1-away): gammons and cube are irrelevant; only raw winning chances matter.",
+          "core": true
+        },
+        {
+          "id": "gc2",
+          "text": "Preserves the 20-point anchor while improving outfield control.",
+          "core": true
+        },
+        {
+          "id": "gc3",
+          "text": "Explains why breaking the anchor prematurely hurts winning chances.",
+          "core": false
+        }
+      ],
+      "expert_reference_note": "DMP (1a-1a) \u00b7 Holding, DMP, Match-Score Critical \u00b7 GNU Backgammon 2-ply verified (#1 13/4 vs #2 13/9 11/6, gap 0.006)."
+    },
+    {
+      "id": "bar_train_52",
+      "split": "train",
+      "tags": [
+        "Bar Entry",
+        "Contact"
+      ],
+      "score_regime": "Normal (4-4 / 7pt)",
+      "xgid": "XGID=ba----E-C---eE---c-d----AA:0:0:1:52:4:4:0:7:8",
+      "dice": [
+        5,
+        2
+      ],
+      "match_length": 7,
+      "away_player": 3,
+      "away_opp": 3,
+      "crawford": false,
+      "cube_value": 1,
+      "cube_owner": 0,
+      "recorded_move": "bar/20 13/11",
+      "best_move": "bar/20 13/11",
+      "contrast_move": "bar/18",
+      "equity_loss": 0.0,
+      "legal_move_count": 8,
+      "analysis_source": "gnubg_2ply",
+      "candidates": [
+        {
+          "rank": 1,
+          "move": "bar/20 13/11",
+          "equity": 0.359,
+          "diff": 0.0,
+          "win_pct": 57.1,
+          "gammon_pct": 18.3,
+          "bg_pct": 1.1
+        },
+        {
+          "rank": 2,
+          "move": "bar/18",
+          "equity": 0.314,
+          "diff": -0.045,
+          "win_pct": 56.7,
+          "gammon_pct": 16.5,
+          "bg_pct": 0.8
+        },
+        {
+          "rank": 3,
+          "move": "bar/20 24/22",
+          "equity": 0.302,
+          "diff": -0.057,
+          "win_pct": 56.2,
+          "gammon_pct": 16.4,
+          "bg_pct": 0.8
+        },
+        {
+          "rank": 4,
+          "move": "bar/23 13/8",
+          "equity": 0.298,
+          "diff": -0.06,
+          "win_pct": 55.7,
+          "gammon_pct": 17.9,
+          "bg_pct": 1.0
+        },
+        {
+          "rank": 5,
+          "move": "bar/20 6/4",
+          "equity": 0.257,
+          "diff": -0.102,
+          "win_pct": 55.0,
+          "gammon_pct": 16.5,
+          "bg_pct": 1.0
+        }
+      ],
+      "gold_checklist": [
+        {
+          "id": "gc1",
+          "text": "Respects mandatory bar entry first before playing the second die.",
+          "core": true
+        },
+        {
+          "id": "gc2",
+          "text": "Explains why entering on the 20-point vs 23-point (or running bar/18) best balances anchor/safety and outfield builders.",
+          "core": true
+        },
+        {
+          "id": "gc3",
+          "text": "Accounts for opponent having 2 checkers on the bar.",
+          "core": false
+        }
+      ],
+      "expert_reference_note": "Normal (4-4 / 7pt) \u00b7 Bar Entry, Contact \u00b7 GNU Backgammon 2-ply verified (#1 bar/20 13/11 vs #2 bar/18, gap 0.045)."
+    },
+    {
+      "id": "backgame_dev_63",
+      "split": "dev",
+      "tags": [
+        "Backgame",
+        "Timing"
+      ],
+      "score_regime": "Normal (2-4 / 7pt)",
+      "xgid": "XGID=----bCC-C----B---bbcccB-B-:1:-1:1:63:2:4:0:7:8",
+      "dice": [
+        6,
+        3
+      ],
+      "match_length": 7,
+      "away_player": 5,
+      "away_opp": 3,
+      "crawford": false,
+      "cube_value": 2,
+      "cube_owner": -1,
+      "recorded_move": "13/7 6/3",
+      "best_move": "13/7 6/3",
+      "contrast_move": "13/10 13/7",
+      "equity_loss": 0.0,
+      "legal_move_count": 13,
+      "analysis_source": "gnubg_2ply",
+      "candidates": [
+        {
+          "rank": 1,
+          "move": "13/7 6/3",
+          "equity": -0.448,
+          "diff": 0.0,
+          "win_pct": 37.6,
+          "gammon_pct": 4.3,
+          "bg_pct": 0.1
+        },
+        {
+          "rank": 2,
+          "move": "13/10 13/7",
+          "equity": -0.461,
+          "diff": -0.013,
+          "win_pct": 37.4,
+          "gammon_pct": 3.9,
+          "bg_pct": 0.0
+        },
+        {
+          "rank": 3,
+          "move": "13/7 5/2",
+          "equity": -0.483,
+          "diff": -0.034,
+          "win_pct": 36.3,
+          "gammon_pct": 4.2,
+          "bg_pct": 0.1
+        },
+        {
+          "rank": 4,
+          "move": "13/7 8/5",
+          "equity": -0.496,
+          "diff": -0.047,
+          "win_pct": 35.7,
+          "gammon_pct": 4.2,
+          "bg_pct": 0.1
+        },
+        {
+          "rank": 5,
+          "move": "13/10 8/2",
+          "equity": -0.505,
+          "diff": -0.057,
+          "win_pct": 35.7,
+          "gammon_pct": 3.9,
+          "bg_pct": 0.1
+        }
+      ],
+      "gold_checklist": [
+        {
+          "id": "gc1",
+          "text": "Identifies the 24/22 two-point backgame structure and the importance of preserving timing.",
+          "core": true
+        },
+        {
+          "id": "gc2",
+          "text": "Explains avoiding crunching the home board while waiting for a shot.",
+          "core": true
+        },
+        {
+          "id": "gc3",
+          "text": "Evaluates whether to keep both back anchors intact vs stepping out.",
+          "core": false
+        }
+      ],
+      "expert_reference_note": "Normal (2-4 / 7pt) \u00b7 Backgame, Timing \u00b7 GNU Backgammon 2-ply verified (#1 13/7 6/3 vs #2 13/10 13/7, gap 0.013)."
+    },
+    {
+      "id": "bar_test_41",
+      "split": "test",
+      "tags": [
+        "Bar Entry",
+        "Contact"
+      ],
+      "score_regime": "Normal (5-4 / 7pt)",
+      "xgid": "XGID=aa--B-D-BB--cC---b-cbab-AA:0:0:1:41:5:4:0:7:8",
+      "dice": [
+        4,
+        1
+      ],
+      "match_length": 7,
+      "away_player": 2,
+      "away_opp": 3,
+      "crawford": false,
+      "cube_value": 1,
+      "cube_owner": 0,
+      "recorded_move": "bar/21* 24/23",
+      "best_move": "bar/21* 24/23",
+      "contrast_move": "bar/21* 6/5",
+      "equity_loss": 0.0,
+      "legal_move_count": 9,
+      "analysis_source": "gnubg_2ply",
+      "candidates": [
+        {
+          "rank": 1,
+          "move": "bar/21* 24/23",
+          "equity": 0.22,
+          "diff": 0.0,
+          "win_pct": 58.3,
+          "gammon_pct": 20.8,
+          "bg_pct": 1.5
+        },
+        {
+          "rank": 2,
+          "move": "bar/21* 6/5",
+          "equity": 0.164,
+          "diff": -0.056,
+          "win_pct": 57.8,
+          "gammon_pct": 20.6,
+          "bg_pct": 1.6
+        },
+        {
+          "rank": 3,
+          "move": "bar/21* 8/7",
+          "equity": 0.155,
+          "diff": -0.065,
+          "win_pct": 56.8,
+          "gammon_pct": 22.3,
+          "bg_pct": 1.7
+        },
+        {
+          "rank": 4,
+          "move": "bar/21* 9/8",
+          "equity": 0.125,
+          "diff": -0.094,
+          "win_pct": 56.1,
+          "gammon_pct": 21.0,
+          "bg_pct": 1.5
+        },
+        {
+          "rank": 5,
+          "move": "bar/24 13/9",
+          "equity": -0.458,
+          "diff": -0.678,
+          "win_pct": 45.4,
+          "gammon_pct": 14.9,
+          "bg_pct": 0.9
+        }
+      ],
+      "gold_checklist": [
+        {
+          "id": "gc1",
+          "text": "Recognizes mandatory bar re-entry and identifies the blot on opponent's 21-point (bar/21*).",
+          "core": true
+        },
+        {
+          "id": "gc2",
+          "text": "Compares hitting on entry vs entering safely on the 24-point to anchor.",
+          "core": true
+        },
+        {
+          "id": "gc3",
+          "text": "Evaluates reciprocal bar pressure with opponent already on the bar.",
+          "core": false
+        }
+      ],
+      "expert_reference_note": "Normal (5-4 / 7pt) \u00b7 Bar Entry, Contact \u00b7 GNU Backgammon 2-ply verified (#1 bar/21* 24/23 vs #2 bar/21* 6/5, gap 0.056)."
+    },
+    {
+      "id": "bearoff_train_64_dmp",
+      "split": "train",
+      "tags": [
+        "Bear-off",
+        "DMP",
+        "Match-Score Critical"
+      ],
+      "score_regime": "DMP (1a-1a)",
+      "xgid": "XGID=-bBBBCB------------cccb---:0:0:1:64:6:6:0:7:8",
+      "dice": [
+        6,
+        4
+      ],
+      "match_length": 7,
+      "away_player": 1,
+      "away_opp": 1,
+      "crawford": false,
+      "cube_value": 1,
+      "cube_owner": 0,
+      "recorded_move": "6/2 6/off",
+      "best_move": "6/2 6/off",
+      "contrast_move": "6/off 4/off",
+      "equity_loss": 0.0,
+      "legal_move_count": 2,
+      "analysis_source": "gnubg_2ply",
+      "candidates": [
+        {
+          "rank": 1,
+          "move": "6/2 6/off",
+          "equity": 0.951,
+          "diff": 0.0,
+          "win_pct": 97.5,
+          "gammon_pct": 0.0,
+          "bg_pct": 0.0
+        },
+        {
+          "rank": 2,
+          "move": "6/off 4/off",
+          "equity": 0.778,
+          "diff": -0.173,
+          "win_pct": 88.9,
+          "gammon_pct": 0.0,
+          "bg_pct": 0.0
+        }
+      ],
+      "gold_checklist": [
+        {
+          "id": "gc1",
+          "text": "Accounts for contact with opponent's checkers on the 1-point during the bear-off.",
+          "core": true
+        },
+        {
+          "id": "gc2",
+          "text": "Prioritizes clearing the highest points safely without leaving unnecessary shots at DMP.",
+          "core": true
+        },
+        {
+          "id": "gc3",
+          "text": "Notes DMP (1-away / 1-away): gammons do not matter, only safe conversion.",
+          "core": false
+        }
+      ],
+      "expert_reference_note": "DMP (1a-1a) \u00b7 Bear-off, DMP, Match-Score Critical \u00b7 GNU Backgammon 2-ply verified (#1 6/2 6/off vs #2 6/off 4/off, gap 0.173)."
+    },
+    {
+      "id": "bearoff_dev_53_gs",
+      "split": "dev",
+      "tags": [
+        "Bear-off",
+        "Race",
+        "Gammon-Save"
+      ],
+      "score_regime": "Gammon-Save (2a-5a)",
+      "xgid": "XGID=-ABBCBB------------bccbb--:1:1:1:53:5:2:0:7:8",
+      "dice": [
+        5,
+        3
+      ],
+      "match_length": 7,
+      "away_player": 2,
+      "away_opp": 5,
+      "crawford": false,
+      "cube_value": 2,
+      "cube_owner": 1,
+      "recorded_move": "5/off 3/off",
+      "best_move": "5/off 3/off",
+      "contrast_move": "6/3 5/off",
+      "equity_loss": 0.0,
+      "legal_move_count": 8,
+      "analysis_source": "gnubg_2ply",
+      "candidates": [
+        {
+          "rank": 1,
+          "move": "5/off 3/off",
+          "equity": 0.485,
+          "diff": 0.0,
+          "win_pct": 74.3,
+          "gammon_pct": 0.0,
+          "bg_pct": 0.0
+        },
+        {
+          "rank": 2,
+          "move": "6/3 5/off",
+          "equity": 0.399,
+          "diff": -0.086,
+          "win_pct": 70.0,
+          "gammon_pct": 0.0,
+          "bg_pct": 0.0
+        },
+        {
+          "rank": 3,
+          "move": "6/1 3/off",
+          "equity": 0.394,
+          "diff": -0.091,
+          "win_pct": 69.7,
+          "gammon_pct": 0.0,
+          "bg_pct": 0.0
+        },
+        {
+          "rank": 4,
+          "move": "5/off 4/1",
+          "equity": 0.389,
+          "diff": -0.096,
+          "win_pct": 69.5,
+          "gammon_pct": 0.0,
+          "bg_pct": 0.0
+        },
+        {
+          "rank": 5,
+          "move": "5/2 5/off",
+          "equity": 0.327,
+          "diff": -0.158,
+          "win_pct": 66.3,
+          "gammon_pct": 0.0,
+          "bg_pct": 0.0
+        }
+      ],
+      "gold_checklist": [
+        {
+          "id": "gc1",
+          "text": "Recognizes pure non-contact bear-off where minimizing wastage / crossovers maximizes win rate.",
+          "core": true
+        },
+        {
+          "id": "gc2",
+          "text": "Explains why bearing off checkers directly vs smoothing gaps is superior.",
+          "core": true
+        },
+        {
+          "id": "gc3",
+          "text": "Accurately counts remaining pips / crossovers.",
+          "core": false
+        }
+      ],
+      "expert_reference_note": "Gammon-Save (2a-5a) \u00b7 Bear-off, Race, Gammon-Save \u00b7 GNU Backgammon 2-ply verified (#1 5/off 3/off vs #2 6/3 5/off, gap 0.086)."
+    },
+    {
+      "id": "bearoff_test_65_crawford",
+      "split": "test",
+      "tags": [
+        "Bear-off",
+        "Crawford",
+        "Match-Score Critical"
+      ],
+      "score_regime": "Crawford (1a-4a)",
+      "xgid": "XGID=-AbBBBC------------cccb---:0:0:1:65:6:3:1:7:8",
+      "dice": [
+        6,
+        5
+      ],
+      "match_length": 7,
+      "away_player": 1,
+      "away_opp": 4,
+      "crawford": true,
+      "cube_value": 1,
+      "cube_owner": 0,
+      "recorded_move": "6/off 5/off",
+      "best_move": "6/off 5/off",
+      "contrast_move": "6/1 6/off",
+      "equity_loss": 0.0,
+      "legal_move_count": 2,
+      "analysis_source": "gnubg_2ply",
+      "candidates": [
+        {
+          "rank": 1,
+          "move": "6/off 5/off",
+          "equity": 0.702,
+          "diff": 0.0,
+          "win_pct": 85.1,
+          "gammon_pct": 0.0,
+          "bg_pct": 0.0
+        },
+        {
+          "rank": 2,
+          "move": "6/1 6/off",
+          "equity": 0.645,
+          "diff": -0.057,
+          "win_pct": 82.3,
+          "gammon_pct": 0.0,
+          "bg_pct": 0.0
+        }
+      ],
+      "gold_checklist": [
+        {
+          "id": "gc1",
+          "text": "Identifies contact risk from opponent's 2-point anchor during bear-off.",
+          "core": true
+        },
+        {
+          "id": "gc2",
+          "text": "Connects maximizing safety over wastage to the Crawford (1-away / 4-away) score.",
+          "core": true
+        },
+        {
+          "id": "gc3",
+          "text": "Contrasts clearing safely against leaving a blot.",
+          "core": false
+        }
+      ],
+      "expert_reference_note": "Crawford (1a-4a) \u00b7 Bear-off, Crawford, Match-Score Critical \u00b7 GNU Backgammon 2-ply verified (#1 6/off 5/off vs #2 6/1 6/off, gap 0.057)."
+    }
+  ]
+}
