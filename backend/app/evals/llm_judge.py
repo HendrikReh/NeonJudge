@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import json
 import re
-from typing import Dict, List, Optional, Tuple
+from typing import List, Optional, Tuple
 
 from sqlalchemy.orm import Session
 
@@ -28,14 +28,11 @@ from ..db.models import (
 )
 from ..db.schemas import LLMJudgeRunRequest
 from ..engine.board import BoardState
+from .metrics import ConfusionMatrices, normalize_split
 from ..prompts.representations import _format_point_list
 from ..prompts.templates import format_match_label
 from ..runners.base import LLMCallResult
 from ..runners.registry import call_provider
-
-
-def _pct(num: int, den: int) -> float:
-    return round((num / den) * 100.0, 1) if den > 0 else 0.0
 
 
 def build_default_judge_prompt(failure_mode: Optional[FailureMode] = None) -> str:
@@ -333,7 +330,7 @@ async def execute_llm_judge_run(db: Session, req: LLMJudgeRunRequest) -> LLMJudg
     had_error = False
     for rev in session.reviews:
         item = rev.response.benchmark_item
-        split = item.dataset_split if item.dataset_split in ("train", "dev", "test") else "dev"
+        split = normalize_split(item.dataset_split)
         if split not in allowed_splits:
             continue
         if req.labeled_only and rev.verdict is None:
@@ -379,14 +376,8 @@ def compute_judge_validation(judge_run: LLMJudgeRun, failure_mode: Optional[Fail
       1. `judge_validation`: standalone LLM judge vs human ground truth
       2. `combined_validation`: deterministic code checks + LLM judge (overall fail) vs human verdict
     """
-    def _empty_buckets() -> Dict[str, dict]:
-        return {
-            sp: {"tp": 0, "fp": 0, "tn": 0, "fn": 0, "disagreements": []}
-            for sp in ("all", "train", "dev", "test")
-        }
-
-    judge_cm = _empty_buckets()
-    combined_cm = _empty_buckets()
+    judge_cm = ConfusionMatrices()
+    combined_cm = ConfusionMatrices()
     verdict_rows: List[dict] = []
 
     for jv in judge_run.verdicts:
@@ -394,7 +385,7 @@ def compute_judge_validation(judge_run: LLMJudgeRun, failure_mode: Optional[Fail
         resp = jv.response
         run = resp.run
         item = resp.benchmark_item
-        split = item.dataset_split if item.dataset_split in ("train", "dev", "test") else "dev"
+        split = normalize_split(item.dataset_split)
 
         human_err = _human_error_label(rev, judge_run.failure_mode_id)
         judge_err = (jv.verdict == "fail") if jv.verdict in ("pass", "fail") else None
@@ -418,66 +409,29 @@ def compute_judge_validation(judge_run: LLMJudgeRun, failure_mode: Optional[Fail
         })
 
         if human_err is not None and judge_err is not None:
-            for sp in ("all", split):
-                cm = judge_cm[sp]
-                if human_err and judge_err:
-                    cm["tp"] += 1
-                elif not human_err and judge_err:
-                    cm["fp"] += 1
-                    cm["disagreements"].append({
-                        "type": "FP",
-                        "review_id": rev.id,
-                        "model_id": run.model_id,
-                        "dataset_split": split,
-                        "human_verdict": "fail" if human_err else "pass",
-                        "judge_verdict": jv.verdict,
-                        "judge_reasoning": jv.reasoning,
-                        "open_coding_note": rev.open_coding_note,
-                    })
-                elif not human_err and not judge_err:
-                    cm["tn"] += 1
-                elif human_err and not judge_err:
-                    cm["fn"] += 1
-                    cm["disagreements"].append({
-                        "type": "FN",
-                        "review_id": rev.id,
-                        "model_id": run.model_id,
-                        "dataset_split": split,
-                        "human_verdict": "fail" if human_err else "pass",
-                        "judge_verdict": jv.verdict,
-                        "judge_reasoning": jv.reasoning,
-                        "open_coding_note": rev.open_coding_note,
-                    })
+            judge_cm.add(
+                split,
+                actual_error=human_err,
+                predicted_error=judge_err,
+                disagreement=lambda kind, rev=rev, run=run, jv=jv, split=split, human_err=human_err: {
+                    "type": kind,
+                    "review_id": rev.id,
+                    "model_id": run.model_id,
+                    "dataset_split": split,
+                    "human_verdict": "fail" if human_err else "pass",
+                    "judge_verdict": jv.verdict,
+                    "judge_reasoning": jv.reasoning,
+                    "open_coding_note": rev.open_coding_note,
+                },
+            )
 
         # Combined (Code Evals + LLM Judge) evaluated against overall human verdict
         if rev.verdict is not None and judge_err is not None:
-            overall_human_fail = rev.verdict == "fail"
-            combined_fail = (not bool(resp.code_eval_passed)) or judge_err
-            for sp in ("all", split):
-                cm = combined_cm[sp]
-                if overall_human_fail and combined_fail:
-                    cm["tp"] += 1
-                elif not overall_human_fail and combined_fail:
-                    cm["fp"] += 1
-                elif not overall_human_fail and not combined_fail:
-                    cm["tn"] += 1
-                elif overall_human_fail and not combined_fail:
-                    cm["fn"] += 1
-
-    def _finalize(buckets: Dict[str, dict]) -> dict:
-        out = {}
-        for sp, cm in buckets.items():
-            tp, fp, tn, fn = cm["tp"], cm["fp"], cm["tn"], cm["fn"]
-            out[sp] = {
-                "tp": tp,
-                "fp": fp,
-                "tn": tn,
-                "fn": fn,
-                "tpr": _pct(tp, tp + fn) if (tp + fn) > 0 else None,
-                "tnr": _pct(tn, tn + fp) if (tn + fp) > 0 else None,
-                "disagreements": cm["disagreements"][:20],
-            }
-        return out
+            combined_cm.add(
+                split,
+                actual_error=rev.verdict == "fail",
+                predicted_error=(not bool(resp.code_eval_passed)) or judge_err,
+            )
 
     return {
         "id": judge_run.id,
@@ -497,8 +451,8 @@ def compute_judge_validation(judge_run: LLMJudgeRun, failure_mode: Optional[Fail
         "total_judged": len(judge_run.verdicts),
         "error_count": sum(1 for v in judge_run.verdicts if v.error_message),
         "total_cost_usd": round(sum(float(v.cost_usd or 0.0) for v in judge_run.verdicts), 4),
-        "validation": _finalize(judge_cm),
-        "combined_validation": _finalize(combined_cm),
+        "validation": judge_cm.finalize(),
+        "combined_validation": combined_cm.finalize(),
         "verdicts": verdict_rows,
     }
 

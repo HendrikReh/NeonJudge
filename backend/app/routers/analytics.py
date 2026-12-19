@@ -17,12 +17,9 @@ from sqlalchemy.orm import Session
 
 from ..db.database import get_db
 from ..db.models import FailureMode, ReviewSession
+from ..evals.metrics import ConfusionMatrices, normalize_split, pct
 
 router = APIRouter(prefix="/api/analytics", tags=["analytics"])
-
-
-def _pct(num: int, den: int) -> float:
-    return round((num / den) * 100.0, 1) if den > 0 else 0.0
 
 
 def compute_session_analytics(session: ReviewSession, db: Session) -> dict:
@@ -44,12 +41,8 @@ def compute_session_analytics(session: ReviewSession, db: Session) -> dict:
     code_check_stats: Dict[str, dict] = {}
     non_model_issues = 0
 
-    # TPR / TNR Confusion Matrix by split ('all', 'train', 'dev', 'test')
-    # Positive = Error present (Human verdict == 'fail', Code Eval == failed)
-    confusion_by_split: Dict[str, dict] = {
-        sp: {"tp": 0, "fp": 0, "tn": 0, "fn": 0, "disagreements": []}
-        for sp in ("all", "train", "dev", "test")
-    }
+    # Code evals as a predictor of human FAIL, per split (Positive = error present)
+    code_cm = ConfusionMatrices()
 
     def ensure_bucket(container: dict, key, meta: dict) -> dict:
         if key not in container:
@@ -74,7 +67,7 @@ def compute_session_analytics(session: ReviewSession, db: Session) -> dict:
         resp = rev.response
         run = resp.run
         item = resp.benchmark_item
-        split = item.dataset_split if item.dataset_split in ("train", "dev", "test") else "dev"
+        split = normalize_split(item.dataset_split)
         checklist = json.loads(item.gold_checklist_json or "[]")
         checked = json.loads(rev.checked_concepts_json or "[]")
         fm_ids: List[int] = json.loads(rev.failure_mode_ids_json or "[]")
@@ -154,50 +147,33 @@ def compute_session_analytics(session: ReviewSession, db: Session) -> dict:
 
         # TPR / TNR Confusion Matrix (Code Eval predicting Human Fail)
         if is_labeled:
-            human_fail = rev.verdict == "fail"
-            code_fail = not code_ok
-            for sp in ("all", split):
-                cm = confusion_by_split[sp]
-                if human_fail and code_fail:
-                    cm["tp"] += 1
-                elif not human_fail and code_fail:
-                    cm["fp"] += 1
-                    cm["disagreements"].append({
-                        "type": "FP",
-                        "review_id": rev.id,
-                        "model_id": run.model_id,
-                        "blind_alias": rev.blind_alias,
-                        "human_verdict": rev.verdict,
-                        "code_eval_passed": code_ok,
-                        "open_coding_note": rev.open_coding_note,
-                        "dataset_split": split,
-                    })
-                elif not human_fail and not code_fail:
-                    cm["tn"] += 1
-                elif human_fail and not code_fail:
-                    cm["fn"] += 1
-                    cm["disagreements"].append({
-                        "type": "FN",
-                        "review_id": rev.id,
-                        "model_id": run.model_id,
-                        "blind_alias": rev.blind_alias,
-                        "human_verdict": rev.verdict,
-                        "code_eval_passed": code_ok,
-                        "open_coding_note": rev.open_coding_note,
-                        "dataset_split": split,
-                    })
+            code_cm.add(
+                split,
+                actual_error=rev.verdict == "fail",
+                predicted_error=not code_ok,
+                disagreement=lambda kind, rev=rev, run=run, code_ok=code_ok, split=split: {
+                    "type": kind,
+                    "review_id": rev.id,
+                    "model_id": run.model_id,
+                    "blind_alias": rev.blind_alias,
+                    "human_verdict": rev.verdict,
+                    "code_eval_passed": code_ok,
+                    "open_coding_note": rev.open_coding_note,
+                    "dataset_split": split,
+                },
+            )
 
     def finalize_bucket(b: dict) -> dict:
         den_lbl = b["labeled"]
         den_tot = b["total"]
         return {
             **{k: v for k, v in b.items() if k not in ("tps_sum", "latency_sum", "cost_sum")},
-            "human_pass_rate": _pct(b["human_pass"], den_lbl),
-            "code_eval_pass_rate": _pct(b["code_pass"], den_tot),
-            "blocker_pass_all_rate": _pct(b["blocker_pass_all"], den_lbl),
-            "full_pass_all_rate": _pct(b["full_pass_all"], den_lbl),
-            "concepts_hit_pct": _pct(b["concepts_hit"], b["concepts_total"]),
-            "win_rate": _pct(b["wins"], den_tot),
+            "human_pass_rate": pct(b["human_pass"], den_lbl),
+            "code_eval_pass_rate": pct(b["code_pass"], den_tot),
+            "blocker_pass_all_rate": pct(b["blocker_pass_all"], den_lbl),
+            "full_pass_all_rate": pct(b["full_pass_all"], den_lbl),
+            "concepts_hit_pct": pct(b["concepts_hit"], b["concepts_total"]),
+            "win_rate": pct(b["wins"], den_tot),
             "avg_tps": round(b["tps_sum"] / max(1, den_tot), 1),
             "avg_latency_ms": round(b["latency_sum"] / max(1, den_tot)),
             "total_cost_usd": round(b["cost_sum"], 4),
@@ -227,19 +203,6 @@ def compute_session_analytics(session: ReviewSession, db: Session) -> dict:
         key=lambda x: -x["count"],
     )
 
-    tpr_tnr = {}
-    for sp, cm in confusion_by_split.items():
-        tp, fp, tn, fn = cm["tp"], cm["fp"], cm["tn"], cm["fn"]
-        tpr_tnr[sp] = {
-            "tp": tp,
-            "fp": fp,
-            "tn": tn,
-            "fn": fn,
-            "tpr": _pct(tp, tp + fn) if (tp + fn) > 0 else None,
-            "tnr": _pct(tn, tn + fp) if (tn + fp) > 0 else None,
-            "disagreements": cm["disagreements"][:20],
-        }
-
     archetype_matrix = [
         {
             "archetype": tag,
@@ -257,13 +220,13 @@ def compute_session_analytics(session: ReviewSession, db: Session) -> dict:
         "non_model_issue_count": non_model_issues,
         "leaderboard": leaderboard,
         "code_check_breakdown": [
-            {**v, "pass_rate": _pct(v["passed"], v["total"])} for v in code_check_stats.values()
+            {**v, "pass_rate": pct(v["passed"], v["total"])} for v in code_check_stats.values()
         ],
         "failure_pareto": failure_pareto,
         "representation_ablation": [finalize_bucket(b) for b in rep_buckets.values()],
         "prompt_mode_ablation": [finalize_bucket(b) for b in prompt_mode_buckets.values()],
         "archetype_matrix": archetype_matrix,
-        "evaluator_validation": tpr_tnr,
+        "evaluator_validation": code_cm.finalize(),
     }
 
 
