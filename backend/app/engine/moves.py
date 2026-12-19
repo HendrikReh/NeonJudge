@@ -175,34 +175,41 @@ def parse_move_notation(notation: str) -> List[Tuple[int, int]]:
     return steps
 
 
+def _apply_pair(curr: BoardState, from_pt: int, to_pt: int) -> Optional[MoveStep]:
+    """Move one checker in place (hitting a lone opponent blot); None if there is nothing to move."""
+    if from_pt < 1 or from_pt > 25 or curr.points[from_pt] <= 0:
+        return None
+    if to_pt == 0:
+        curr.points[from_pt] -= 1
+        return MoveStep(from_pt=from_pt, to_pt=0, hit=False)
+    if to_pt < 1 or to_pt > 24:
+        return None
+    hit = False
+    curr.points[from_pt] -= 1
+    if curr.points[to_pt] == -1:
+        curr.points[to_pt] = 0
+        curr.points[0] -= 1
+        hit = True
+    curr.points[to_pt] += 1
+    return MoveStep(from_pt=from_pt, to_pt=to_pt, hit=hit)
+
+
 def apply_move_notation(board: BoardState, notation: str) -> Tuple[BoardState, List[MoveStep]]:
     """
     Apply a move notation string to `board` and return (resulting_board, MoveStep[]).
     Handles both single-die steps and combined multi-die steps (e.g., `13/8` on 3-2).
     """
-    raw_pairs = parse_move_notation(notation)
     curr = board.clone()
-    applied_steps: List[MoveStep] = []
+    applied = (_apply_pair(curr, f, t) for f, t in parse_move_notation(notation))
+    return curr, [s for s in applied if s is not None]
 
-    for from_pt, to_pt in raw_pairs:
-        if from_pt < 1 or from_pt > 25 or curr.points[from_pt] <= 0:
-            continue
-        if to_pt == 0:
-            curr.points[from_pt] -= 1
-            applied_steps.append(MoveStep(from_pt=from_pt, to_pt=0, hit=False))
-            continue
-        if to_pt < 1 or to_pt > 24:
-            continue
-        hit = False
-        curr.points[from_pt] -= 1
-        if curr.points[to_pt] == -1:
-            curr.points[to_pt] = 0
-            curr.points[0] -= 1
-            hit = True
-        curr.points[to_pt] += 1
-        applied_steps.append(MoveStep(from_pt=from_pt, to_pt=to_pt, hit=hit))
 
-    return curr, applied_steps
+def apply_steps(board: BoardState, steps: List[dict]) -> BoardState:
+    """Replay stored step dicts ({"from", "to", ...}) on `board` and return the resulting board."""
+    curr = board.clone()
+    for st in steps:
+        _apply_pair(curr, int(st["from"]), int(st["to"]))
+    return curr
 
 
 def validate_move_step(board: BoardState, from_pt: int, to_pt: int, dice: Optional[Tuple[int, int]] = None) -> dict:

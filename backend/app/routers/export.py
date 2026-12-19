@@ -11,6 +11,8 @@ from fastapi.responses import PlainTextResponse
 from sqlalchemy.orm import Session
 
 from ..blinding import require_identities_visible
+from ..engine.analysis import compact_candidates, expand_candidates
+from ..engine.board import BoardState
 from ..db.database import get_db
 from ..db.models import Benchmark, BenchmarkItem, FailureMode, Match, Position, ReviewSession
 from ..db.schemas import BundleImportRequest
@@ -53,7 +55,9 @@ def export_session_json(session_id: int, db: Session = Depends(get_db)):
                     "cube_owner": it.position.cube_owner,
                     "recorded_move": it.position.recorded_move,
                     "best_move": it.position.best_move,
-                    "candidates": json.loads(it.position.candidates_json or "[]"),
+                    "candidates": expand_candidates(
+                        it.position.board_state, json.loads(it.position.candidates_json or "[]")
+                    ),
                     "framing_mode": it.framing_mode,
                     "dataset_split": it.dataset_split,
                     "target_move": it.target_move,
@@ -288,7 +292,9 @@ def import_benchmark_bundle(req: BundleImportRequest, db: Session = Depends(get_
             cube_owner=int(it.get("cube_owner", 0)),
             recorded_move=it.get("recorded_move", "Cannot move"),
             best_move=it.get("best_move"),
-            candidates_json=json.dumps(it.get("candidates", [])),
+            candidates_json=json.dumps(
+                compact_candidates(BoardState.from_dict(it["board"]), it.get("candidates", []))
+            ),
             analysis_source="bundle",
         )
         db.add(pos)

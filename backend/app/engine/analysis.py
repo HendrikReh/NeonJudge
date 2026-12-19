@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from typing import List, Optional, Sequence
 
 from .board import BoardState
-from .moves import MoveStep, apply_move_notation
+from .moves import MoveStep, apply_move_notation, apply_steps
 
 
 def normalize_zero(val: float) -> float:
@@ -43,6 +43,44 @@ class CandidateMoveData:
             "resulting_board": self.resulting_board,
             "steps": self.steps,
         }
+
+
+def _replay(board: BoardState, c: dict) -> BoardState:
+    steps = c.get("steps")
+    return apply_steps(board, steps) if steps else apply_move_notation(board, c.get("move") or "")[0]
+
+
+def compact_candidates(board: BoardState, candidates: List[dict]) -> List[dict]:
+    """
+    Candidate dicts as stored in `positions.candidates_json`. `resulting_board` (a full board dict
+    per candidate) is dropped when replaying the candidate's steps on `board` reproduces it, and
+    kept as its 26 `after_points` otherwise (e.g. engine data whose steps do not replay exactly).
+    """
+    out = []
+    for c in candidates:
+        rb = c.get("resulting_board")
+        compact = {k: v for k, v in c.items() if k != "resulting_board"}
+        if rb is not None and _replay(board, c).points != list(rb["points"]):
+            compact["after_points"] = list(rb["points"])
+        out.append(compact)
+    return out
+
+
+def expand_candidates(board: BoardState, candidates: List[dict]) -> List[dict]:
+    """Stored candidates with `resulting_board` rebuilt: from `after_points`, else by replaying the steps."""
+    out = []
+    for c in candidates:
+        if "after_points" in c:
+            after = BoardState(list(c["after_points"]))
+        elif c.get("resulting_board") and not c.get("steps"):
+            after = BoardState.from_dict(c["resulting_board"])
+        else:
+            after = _replay(board, c)
+        expanded = {k: v for k, v in c.items() if k not in ("resulting_board", "steps", "after_points")}
+        expanded["resulting_board"] = after.to_dict()
+        expanded["steps"] = c.get("steps") or []
+        out.append(expanded)
+    return out
 
 
 def make_candidate(

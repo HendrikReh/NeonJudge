@@ -8,7 +8,7 @@ from pathlib import Path
 from sqlalchemy.orm import Session
 
 from .db.models import Benchmark, BenchmarkItem, FailureMode, Match, Position
-from .engine.analysis import candidate_from_notation
+from .engine.analysis import candidate_from_notation, compact_candidates
 from .engine.moves import generate_legal_moves
 from .engine.xgid import decode_xgid
 
@@ -118,7 +118,7 @@ def seed_stratified_benchmark(db: Session, fixture_path: Path | None = None) -> 
             best_move=item["best_move"],
             equity_loss=item.get("equity_loss", 0.0),
             legal_move_count=len(legal),
-            candidates_json=json.dumps(cands_enriched),
+            candidates_json=json.dumps(compact_candidates(board, cands_enriched)),
             analysis_source=item.get("analysis_source", "gnubg_2ply"),
         )
         db.add(pos)

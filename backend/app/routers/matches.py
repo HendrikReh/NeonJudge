@@ -12,6 +12,8 @@ from ..db.database import get_db
 from ..db.models import Match, Position
 from ..db.schemas import ValidateMoveRequest
 from ..engine.gnubg_cli import analyze_position_with_gnubg, is_gnubg_available
+from ..engine.analysis import compact_candidates, expand_candidates
+from ..engine.board import BoardState
 from ..engine.moves import apply_move_notation, validate_move_step
 from ..parsers.registry import parse_match_file
 
@@ -20,7 +22,7 @@ router = APIRouter(prefix="/api/matches", tags=["matches"])
 
 def _serialize_position(p: Position) -> dict:
     board_dict = json.loads(p.board_json)
-    candidates = json.loads(p.candidates_json or "[]")
+    candidates = expand_candidates(BoardState.from_dict(board_dict), json.loads(p.candidates_json or "[]"))
     top_gap = None
     if len(candidates) >= 2 and candidates[0].get("equity") is not None and candidates[1].get("equity") is not None:
         top_gap = round(abs(float(candidates[0]["equity"]) - float(candidates[1]["equity"])), 3)
@@ -94,7 +96,7 @@ async def import_match(file: UploadFile = File(...), db: Session = Depends(get_d
                 best_move=pos.best_move,
                 equity_loss=pos.equity_loss,
                 legal_move_count=pos.legal_move_count,
-                candidates_json=json.dumps([c.to_dict() for c in pos.candidates]),
+                candidates_json=json.dumps(compact_candidates(pos.board, [c.to_dict() for c in pos.candidates])),
                 analysis_source=pos.analysis_source,
             )
         )
@@ -175,7 +177,7 @@ def analyze_position_gnubg(position_id: int, ply: int = Query(default=2, ge=0, l
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail=str(exc))
 
-    pos.candidates_json = json.dumps(candidates)
+    pos.candidates_json = json.dumps(compact_candidates(board, candidates))
     pos.analysis_source = f"gnubg_{ply}ply"
     if candidates:
         pos.best_move = candidates[0]["move"]

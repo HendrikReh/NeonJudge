@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from .db.models import Benchmark, BenchmarkItem, FailureMode, Match, Position
 from .db.schemas import ExperimentLaunchRequest, ModelSpec, ReviewSessionCreate
 from .engine.board import BoardState
-from .engine.analysis import candidate_from_notation
+from .engine.analysis import candidate_from_notation, compact_candidates
 from .engine.moves import generate_legal_moves
 from .engine.xgid import encode_xgid
 from .routers.reviews import create_review_session
@@ -186,7 +186,7 @@ async def seed_demo_workspace(db: Session) -> dict:
             best_move=sp["best"],
             equity_loss=sp["loss"],
             legal_move_count=len(legal),
-            candidates_json=json.dumps(cands_json),
+            candidates_json=json.dumps(compact_candidates(board, cands_json)),
             analysis_source="xg",
         )
         db.add(pos)
