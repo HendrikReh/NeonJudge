@@ -18,6 +18,14 @@ SYSTEM_PROMPT = (
 )
 
 
+def format_match_label(match_length: int, away_player: int, away_opp: int, crawford: bool) -> str:
+    """Match/score context line shown to models and judges, e.g. `13-pt match | 10-away / 1-away (Crawford)`."""
+    if match_length <= 0:
+        return "Money game"
+    craw_txt = " (Crawford)" if crawford else ""
+    return f"{match_length}-pt match | {away_player}-away / {away_opp}-away{craw_txt}"
+
+
 @dataclass
 class RenderedPrompt:
     system_prompt: str
@@ -44,11 +52,7 @@ def build_checkerplay_prompt(
     framing_mode: str = "contrast",
     renders_dir: Optional[Path] = None,
 ) -> RenderedPrompt:
-    if match_length > 0:
-        craw_txt = " (Crawford)" if crawford else ""
-        match_label = f"{match_length}-pt match | {away_player}-away / {away_opp}-away{craw_txt}"
-    else:
-        match_label = "Money game"
+    match_label = format_match_label(match_length, away_player, away_opp, crawford)
 
     cube_owner_txt = "Centered" if cube_owner == 0 else ("Owned by You" if cube_owner > 0 else "Owned by Opponent")
     cube_label = f"{cube_value} ({cube_owner_txt})"
