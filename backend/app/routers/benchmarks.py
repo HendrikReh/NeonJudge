@@ -31,6 +31,38 @@ def _serialize_item(item: BenchmarkItem) -> dict:
     }
 
 
+def _serialize_export_input(item: BenchmarkItem) -> dict:
+    pos_data = _serialize_position(item.position)
+    dice_pair = item.position.dice_pair or (0, 0)
+    candidates = pos_data["candidates"]
+    target = item.resolved_target
+    contrast = item.contrast_move
+    if not contrast and len(candidates) >= 2:
+        contrast = next((c["move"] for c in candidates if c["move"] != target), None)
+    return {
+        "benchmark_item_id": item.id,
+        "dataset_split": item.dataset_split,
+        "framing_mode": item.framing_mode,
+        "xgid": pos_data["xgid"],
+        "dice": [dice_pair[0], dice_pair[1]],
+        "match_length": pos_data["match_length"],
+        "away_player": pos_data["away_player"],
+        "away_opp": pos_data["away_opp"],
+        "crawford": pos_data["crawford"],
+        "cube_value": pos_data["cube_value"],
+        "cube_owner": pos_data["cube_owner"],
+        "target_move": target,
+        "contrast_move": contrast,
+        "recorded_move": pos_data["recorded_move"],
+        "best_move": pos_data["best_move"],
+        "equity_loss": pos_data["equity_loss"],
+        "archetype_tags": json.loads(item.archetype_tags_json or "[]"),
+        "gold_checklist": json.loads(item.gold_checklist_json or "[]"),
+        "board": pos_data["board"],
+        "candidates": candidates,
+    }
+
+
 @router.get("")
 def list_benchmarks(db: Session = Depends(get_db)):
     rows = db.query(Benchmark).order_by(Benchmark.created_at.desc()).all()
@@ -79,6 +111,28 @@ def get_benchmark(benchmark_id: int, db: Session = Depends(get_db)):
         "description": bm.description,
         "created_at": bm.created_at.isoformat(),
         "items": [_serialize_item(it) for it in bm.items],
+    }
+
+
+@router.get("/{benchmark_id}/export-inputs")
+def export_benchmark_inputs(benchmark_id: int, db: Session = Depends(get_db)):
+    """Export canonical benchmark position inputs for external systems (e.g. NeonDojo)."""
+    bm = db.query(Benchmark).filter(Benchmark.id == benchmark_id).first()
+    if not bm:
+        raise HTTPException(status_code=404, detail="Benchmark not found")
+    items = (
+        db.query(BenchmarkItem)
+        .filter(BenchmarkItem.benchmark_id == benchmark_id)
+        .order_by(BenchmarkItem.id.asc())
+        .all()
+    )
+    return {
+        "schema_version": "1.0",
+        "benchmark_id": bm.id,
+        "benchmark_name": bm.name,
+        "description": bm.description,
+        "item_count": len(items),
+        "items": [_serialize_export_input(it) for it in items],
     }
 
 

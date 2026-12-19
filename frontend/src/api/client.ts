@@ -70,6 +70,8 @@ export const api = {
     ),
   getBenchmark: (id: number) =>
     request<{ id: number; name: string; description: string; items: BenchmarkItemData[] }>(`/api/benchmarks/${id}`),
+  exportBenchmarkInputs: (id: number) =>
+    request<Record<string, unknown>>(`/api/benchmarks/${id}/export-inputs`),
   addBenchmarkItem: (benchmarkId: number, payload: Record<string, unknown>) =>
     request<BenchmarkItemData>(`/api/benchmarks/${benchmarkId}/items`, {
       method: 'POST',
@@ -107,6 +109,12 @@ export const api = {
   /** Queues the matrix and returns at once; poll listRuns for progress. */
   runExperiments: (payload: Record<string, unknown>) =>
     request<{ runs_created: number; runs: ExperimentRunSummary[] }>('/api/experiments/run', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+  importExternalTraces: (payload: Record<string, unknown>) =>
+    request<{ imported_traces: number; run: ExperimentRunSummary }>('/api/experiments/import-traces', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
