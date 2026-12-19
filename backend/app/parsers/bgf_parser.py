@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import gzip
+import json
 import xml.etree.ElementTree as ET
 import zlib
 from typing import List, Optional
@@ -12,6 +13,25 @@ from ..engine.moves import apply_move_notation, generate_legal_moves
 from ..engine.xgid import decode_xgid, encode_xgid
 from .base import CandidateMoveData, ImportedMatch, ImportedPosition
 from .mat_parser import parse_mat_bytes
+from .xg_parser import _parse_xg_json_export
+
+
+def _normalize_zero(val: float) -> float:
+    return 0.0 if val == 0 else val
+
+
+def _is_bgblitz_smile_binary(data: bytes) -> bool:
+    """Detect native BGBlitz Smile binary JSON containers (JSON header line + gzip/zlib Smile payload)."""
+    nl = data.find(b"\n")
+    if nl <= 0 or nl > 4096:
+        return False
+    first_line = data[:nl].strip()
+    if not (first_line.startswith(b"{") and first_line.endswith(b"}")):
+        return False
+    rest = data[nl + 1 :]
+    if rest[:2] in (b"\x1f\x8b", b"\x78\x9c", b"\x78\xda", b"\x78\x01") or rest[:3] == b":)\n":
+        return True
+    return False
 
 
 def _maybe_decompress(data: bytes) -> bytes:
@@ -29,8 +49,23 @@ def parse_bgf_bytes(data: bytes, filename: str = "match.bgf") -> ImportedMatch:
     - Parses BGBlitz XML match trees (including embedded `<evaluation>` / `<candidate>` elements)
     - Falls back to Jellyfish-style text move replay if the `.bgf` file is plain-text match log
     """
+    if _is_bgblitz_smile_binary(data):
+        raise ValueError(
+            "Native BGBlitz Smile-binary .bgf detected. Export the match from BGBlitz as .mat/.sgf/.xg "
+            "(or convert to JSON via bgf2json) for import into NeonJudge."
+        )
+
     raw = _maybe_decompress(data)
     text = raw.decode("utf-8", errors="replace").strip()
+
+    if text.startswith("{"):
+        parsed_json = _parse_xg_json_export(json.loads(text), filename)
+        parsed_json.format = "bgf"
+        parsed_json.raw_metadata["parser"] = "bgf_json_parser"
+        for pos in parsed_json.positions:
+            if pos.analysis_source == "xg":
+                pos.analysis_source = "bgblitz"
+        return parsed_json
 
     if text.startswith("<"):
         root = ET.fromstring(text)
@@ -56,13 +91,27 @@ def parse_bgf_bytes(data: bytes, filename: str = "match.bgf") -> ImportedMatch:
 
                 if xgid_attr:
                     xp = decode_xgid(xgid_attr)
-                    curr_board = xp.board
+                    curr_board = xp.board.swap_sides() if xp.turn == -1 else xp.board
                     dice = xp.dice
                     cube_val = xp.cube_value
-                    cube_owner = xp.cube_owner
-                    xgid_str = xgid_attr
-                    away_p = max(0, (xp.match_length or match_length) - xp.score_player) if (xp.match_length or match_length) > 0 else 0
-                    away_o = max(0, (xp.match_length or match_length) - xp.score_opp) if (xp.match_length or match_length) > 0 else 0
+                    cube_owner = -xp.cube_owner if xp.turn == -1 else xp.cube_owner
+                    p_sc = xp.score_opp if xp.turn == -1 else xp.score_player
+                    o_sc = xp.score_player if xp.turn == -1 else xp.score_opp
+                    eff_ml = xp.match_length or match_length
+                    xgid_str = encode_xgid(
+                        board=curr_board,
+                        cube_value=cube_val,
+                        cube_owner=cube_owner,
+                        turn=1,
+                        dice=dice,
+                        score_player=p_sc,
+                        score_opp=o_sc,
+                        crawford=xp.crawford,
+                        match_length=eff_ml,
+                        max_cube=xp.max_cube,
+                    )
+                    away_p = max(0, eff_ml - p_sc) if eff_ml > 0 else 0
+                    away_o = max(0, eff_ml - o_sc) if eff_ml > 0 else 0
                 else:
                     curr_board = board_a.swap_sides() if is_p2 else board_a.clone()
                     dice_str = mv_el.attrib.get("dice", "00").replace("-", "")
@@ -124,10 +173,15 @@ def parse_bgf_bytes(data: bytes, filename: str = "match.bgf") -> ImportedMatch:
                     for idx, c in enumerate(cands, start=1):
                         c.rank = idx
                         if best_eq is not None and c.equity is not None:
-                            c.diff = round(c.equity - best_eq, 3)
+                            c.diff = _normalize_zero(round(c.equity - best_eq, 3))
                     matched = next((c for c in cands if c.move == recorded), None)
+                    if matched is None:
+                        matched = next(
+                            (c for c in cands if c.resulting_board.get("points") == after_board.points),
+                            None,
+                        )
                     if matched and matched.diff is not None:
-                        equity_loss = round(abs(matched.diff), 3)
+                        equity_loss = _normalize_zero(round(abs(matched.diff), 3))
                 else:
                     cands = [
                         CandidateMoveData(
