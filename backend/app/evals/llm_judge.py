@@ -19,7 +19,6 @@ from typing import Dict, List, Optional, Tuple
 
 from sqlalchemy.orm import Session
 
-from ..config import settings
 from ..db.models import (
     FailureMode,
     LLMJudgeRun,
@@ -31,8 +30,7 @@ from ..db.schemas import LLMJudgeRunRequest
 from ..engine.board import BoardState
 from ..prompts.representations import _format_point_list
 from ..runners.base import LLMCallResult
-from ..runners.hyperscalers import call_anthropic, call_gemini
-from ..runners.omlx import call_openai_compatible
+from ..runners.registry import call_provider
 
 
 def _pct(num: int, den: int) -> float:
@@ -287,59 +285,15 @@ async def _invoke_judge_model(
     prov = req.judge_provider.lower()
     if prov == "mock":
         return _run_mock_judge(rev, failure_mode)
-    if prov == "omlx":
-        return await call_openai_compatible(
-            base_url=settings.omlx_base_url,
-            api_key=settings.omlx_api_key,
-            provider="omlx",
-            model_id=req.judge_model_id,
-            system_prompt=system_prompt,
-            user_prompt=user_prompt,
-            temperature=req.temperature,
-            max_tokens=req.max_tokens,
-            enable_thinking=req.enable_thinking,
-        )
-    if prov == "openai":
-        return await call_openai_compatible(
-            base_url=settings.openai_base_url,
-            api_key=settings.openai_api_key,
-            provider="openai",
-            model_id=req.judge_model_id,
-            system_prompt=system_prompt,
-            user_prompt=user_prompt,
-            temperature=req.temperature,
-            max_tokens=req.max_tokens,
-        )
-    if prov == "openrouter":
-        return await call_openai_compatible(
-            base_url="https://openrouter.ai/api/v1",
-            api_key=settings.openrouter_api_key,
-            provider="openrouter",
-            model_id=req.judge_model_id,
-            system_prompt=system_prompt,
-            user_prompt=user_prompt,
-            temperature=req.temperature,
-            max_tokens=req.max_tokens,
-        )
-    if prov == "anthropic":
-        return await call_anthropic(
-            api_key=settings.anthropic_api_key,
-            model_id=req.judge_model_id,
-            system_prompt=system_prompt,
-            user_prompt=user_prompt,
-            temperature=req.temperature,
-            max_tokens=req.max_tokens,
-        )
-    if prov == "gemini":
-        return await call_gemini(
-            api_key=settings.gemini_api_key,
-            model_id=req.judge_model_id,
-            system_prompt=system_prompt,
-            user_prompt=user_prompt,
-            temperature=req.temperature,
-            max_tokens=req.max_tokens,
-        )
-    return LLMCallResult(response_text="", error_message=f"Unsupported judge provider: {req.judge_provider}")
+    return await call_provider(
+        provider=req.judge_provider,
+        model_id=req.judge_model_id,
+        system_prompt=system_prompt,
+        user_prompt=user_prompt,
+        temperature=req.temperature,
+        max_tokens=req.max_tokens,
+        enable_thinking=req.enable_thinking,
+    )
 
 
 async def execute_llm_judge_run(db: Session, req: LLMJudgeRunRequest) -> LLMJudgeRun:

@@ -8,9 +8,9 @@ from sqlalchemy.orm import sessionmaker
 
 from app.db.database import Base, get_db
 from app.db.models import ReviewSession
-from app.evals import llm_judge
 from app.evals.llm_judge import parse_judge_json, select_train_few_shot_examples
 from app.main import app
+from app.runners import registry
 from app.runners.base import LLMCallResult
 
 
@@ -213,7 +213,8 @@ def test_omlx_judge_confusion_matrix_tpr_tnr_and_disagreements(tmp_path, monkeyp
                 cost_usd=0.0,
             )
 
-        monkeypatch.setattr(llm_judge, "call_openai_compatible", fake_openai_compatible)
+        # The judge reaches oMLX through the shared provider registry.
+        monkeypatch.setattr(registry, "call_openai_compatible", fake_openai_compatible)
 
         resp = client.post(
             "/api/judges/run",
