@@ -280,17 +280,21 @@ def classify_move_tokens(
 
     for m in MOVE_TOKEN_RE.finditer(text):
         raw_tok = m.group(1)
-        # Skip obvious fractions like "15/36" or "4/36" (denominator > 24)
+        # Skip obvious fractions like "15/36" or bolded "**20/36**" (denominator > 24)
         parts = raw_tok.split("/")
-        if len(parts) == 2 and parts[0].isdigit() and parts[1].isdigit():
-            a, b = int(parts[0]), int(parts[1])
-            if a > 25 or b > 25:
-                continue
-            # Skip explicit probability/fraction ratios like "1/2", "3/4", "2/5"
-            if a < b and b in (2, 3, 4, 5, 6, 8, 10, 12, 16, 20, 36):
-                continue
+        if len(parts) == 2:
+            p0, p1 = parts[0].rstrip("*"), parts[1].rstrip("*")
+            if p0.isdigit() and p1.isdigit():
+                a, b = int(p0), int(p1)
+                if a > 25 or b > 25:
+                    continue
+                # Skip explicit probability/fraction ratios like "1/2", "3/4", "2/5"
+                if a < b and b in (2, 3, 4, 5, 6, 8, 10, 12, 16, 20, 36):
+                    continue
 
         steps = parse_move_notation(raw_tok)
+        if not steps:
+            continue
         # Skip slash-separated point lists in prose (e.g. "4/6/8/11/13", "21/19/17/15", "22/21/20/19")
         # A real chained move strictly descends, has <= 4 hops on doubles (each == d1) or <= 2 hops on non-doubles (matching {d1, d2}).
         if len(parts) >= 3:
@@ -359,6 +363,8 @@ def hover_spans(board: BoardState, dice: Tuple[int, int], target_move: str, text
     out = []
     for span in classify_move_tokens(board, dice, text, after_board):
         steps = span["steps"]
+        if not steps:
+            continue
         bad = next((st for st in steps if st["status"] in ("ghost", "illegal")), None)
         shown = bad or steps[0]
         out.append({
