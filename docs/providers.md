@@ -10,6 +10,15 @@ NeonJudge connects directly to any OpenAI-compatible **oMLX** server running on 
 2. In **2. Experiment Runner**, enter your oMLX base URL and click **Discover** (`GET /v1/models`).
 3. Click any discovered model to add it to the matrix. NeonJudge records `tokens/sec`, wall-clock latency, separated `<think>` / `reasoning_content` traces, and `$0` local inference cost.
 
+## Running the Matrix in the Background
+
+**Run Experiment(s)** queues one run per model × prompt mode × board representation and returns at once; the **Experiment Runs** table polls progress (`responses / items`) while runs are `queued` or `running`.
+
+- **Concurrency:** calls run in parallel up to a per-provider limit — 1 for local oMLX (one model serves one request at a time), 3 for cloud providers — shared across all runs.
+- **Retries:** transient provider errors (HTTP 429, 5xx, timeouts, dropped connections) are retried up to 3 times with exponential backoff; permanent errors such as a bad API key are stored on the response at once.
+- **Cancel** stops new calls for a run; calls already in flight still store their response.
+- **Resume** re-queues a `cancelled`, `interrupted` or `failed` run and generates only the items that have no response yet. Runs a stopped server left `queued` or `running` are marked `interrupted` at the next start.
+
 ## Hyperscaler APIs & Built-In Mock Provider
 
 - **OpenAI / OpenRouter:** Standard OpenAI-compatible chat completions + vision image attachments.

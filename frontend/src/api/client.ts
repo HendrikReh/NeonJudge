@@ -1,6 +1,7 @@
 import type {
   BenchmarkItemData,
   BenchmarkSummary,
+  ExperimentRunSummary,
   FailureModeData,
   InlineAnnotationData,
   MatchSummary,
@@ -101,28 +102,19 @@ export const api = {
     request<{ reachable: boolean; base_url: string; models: string[]; error: string | null }>(
       `/api/experiments/omlx/models${baseUrl ? `?base_url=${encodeURIComponent(baseUrl)}` : ''}`
     ),
+  /** Queues the matrix and returns at once; poll listRuns for progress. */
   runExperiments: (payload: Record<string, unknown>) =>
-    request<{ runs_created: number; runs: unknown[] }>('/api/experiments/run', {
+    request<{ runs_created: number; runs: ExperimentRunSummary[] }>('/api/experiments/run', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     }),
   listRuns: (benchmarkId?: number) =>
-    request<
-      Array<{
-        id: number;
-        benchmark_id: number;
-        model_provider: string;
-        model_id: string;
-        prompt_mode: string;
-        board_rep: string;
-        status: string;
-        response_count: number;
-        code_eval_pass_count: number;
-        avg_tps: number;
-        total_cost_usd: number;
-      }>
-    >(`/api/experiments/runs${benchmarkId ? `?benchmark_id=${benchmarkId}` : ''}`),
+    request<ExperimentRunSummary[]>(`/api/experiments/runs${benchmarkId ? `?benchmark_id=${benchmarkId}` : ''}`),
+  cancelRun: (runId: number) =>
+    request<ExperimentRunSummary>(`/api/experiments/runs/${runId}/cancel`, { method: 'POST' }),
+  resumeRun: (runId: number) =>
+    request<ExperimentRunSummary>(`/api/experiments/runs/${runId}/resume`, { method: 'POST' }),
 
   // Reviews (Blinded Open Coding & Binary Pass/Fail)
   listSessions: (benchmarkId?: number) =>

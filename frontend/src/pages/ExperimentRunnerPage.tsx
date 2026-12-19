@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../api/client';
-import type { BenchmarkSummary } from '../types';
+import type { BenchmarkSummary, ExperimentRunStatus, ExperimentRunSummary } from '../types';
 import { BUTTON_SECONDARY, CARD, FIELD, cx } from '../components/ui/primitives';
 
 interface Props {
@@ -47,8 +47,8 @@ export const ExperimentRunnerPage: React.FC<Props> = ({
   const [maxTokens, setMaxTokens] = useState<number>(4096);
   const [enableThinking, setEnableThinking] = useState<'default' | 'off' | 'on'>('default');
 
-  const [runs, setRuns] = useState<any[]>([]);
-  const [running, setRunning] = useState(false);
+  const [runs, setRuns] = useState<ExperimentRunSummary[]>([]);
+  const [launching, setLaunching] = useState(false);
   const [sessionName, setSessionName] = useState('Open Coding Session');
   const [revealPolicy, setRevealPolicy] = useState<'per_position' | 'strict_blind'>('per_position');
   const [msg, setMsg] = useState('');
@@ -69,6 +69,23 @@ export const ExperimentRunnerPage: React.FC<Props> = ({
   useEffect(() => {
     loadRuns().catch(() => {});
   }, [activeBenchmarkId]);
+
+  // Runs execute in the background: poll while any is queued or running.
+  const hasActiveRuns = runs.some(r => ACTIVE.includes(r.status));
+  useEffect(() => {
+    if (!hasActiveRuns) return;
+    const timer = window.setInterval(() => loadRuns().catch(() => {}), 1500);
+    return () => window.clearInterval(timer);
+  }, [hasActiveRuns, activeBenchmarkId]);
+
+  const handleRunAction = async (action: () => Promise<unknown>) => {
+    try {
+      await action();
+    } catch (err) {
+      setMsg(err instanceof Error ? err.message : String(err));
+    }
+    await loadRuns().catch(() => {});
+  };
 
   const handleDiscoverOmlx = async () => {
     setMsg('Discovering local oMLX models...');
@@ -113,8 +130,7 @@ export const ExperimentRunnerPage: React.FC<Props> = ({
       setMsg('Select an Eval Set first.');
       return;
     }
-    setRunning(true);
-    setMsg('Running experiment matrix and deterministic code-based evaluators...');
+    setLaunching(true);
     try {
       const thinkingFlag = enableThinking === 'default' ? null : enableThinking === 'on';
       const res = await api.runExperiments({
@@ -124,11 +140,11 @@ export const ExperimentRunnerPage: React.FC<Props> = ({
         board_reps: boardReps,
       });
       await loadRuns();
-      setMsg(`Completed ${res.runs_created} experiment run(s) with automatic deterministic code checks!`);
+      setMsg(`Queued ${res.runs_created} experiment run(s). They run in the background; every response passes the deterministic code checks.`);
     } catch (err) {
       setMsg(`Run error: ${err instanceof Error ? err.message : String(err)}`);
     } finally {
-      setRunning(false);
+      setLaunching(false);
     }
   };
 
@@ -319,17 +335,17 @@ export const ExperimentRunnerPage: React.FC<Props> = ({
                 </label>
               </div>
               <button
-                disabled={running || selectedModels.length === 0 || promptModes.length === 0 || boardReps.length === 0}
+                disabled={launching || selectedModels.length === 0 || promptModes.length === 0 || boardReps.length === 0}
                 onClick={handleRunMatrix}
                 className="px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 disabled:opacity-45 text-white font-semibold"
               >
-                {running ? 'Running Matrix...' : `Run ${selectedModels.length * promptModes.length * boardReps.length} Experiment(s)`}
+                {launching ? 'Queuing Matrix...' : `Run ${selectedModels.length * promptModes.length * boardReps.length} Experiment(s)`}
               </button>
             </div>
           </div>
 
           <div className={cx(CARD, 'overflow-hidden')}>
-            <div className="px-4 py-2.5 border-b border-slate-800 font-semibold">Completed Experiment Runs ({runs.length})</div>
+            <div className="px-4 py-2.5 border-b border-slate-800 font-semibold">Experiment Runs ({runs.length})</div>
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>
@@ -348,6 +364,7 @@ export const ExperimentRunnerPage: React.FC<Props> = ({
                         <div>
                           {r.model_provider}: <span className="text-slate-100">{r.model_id}</span>
                         </div>
+                        <RunProgress run={r} onAction={handleRunAction} />
                         {r.error_count > 0 && (
                           <div className="text-[11px] text-rose-400 truncate max-w-[340px]" title={r.first_error || ''}>
                             {r.error_count} error(s): {r.first_error}
@@ -377,6 +394,53 @@ export const ExperimentRunnerPage: React.FC<Props> = ({
           </div>
         </div>
       </div>
+    </div>
+  );
+};
+
+const ACTIVE: ExperimentRunStatus[] = ['queued', 'running'];
+const RESUMABLE: ExperimentRunStatus[] = ['cancelled', 'interrupted', 'failed'];
+const STATUS_STYLE: Record<ExperimentRunStatus, string> = {
+  queued: 'text-slate-400',
+  running: 'text-sky-300',
+  completed: 'text-emerald-400',
+  completed_with_errors: 'text-amber-300',
+  cancelled: 'text-slate-400',
+  interrupted: 'text-amber-300',
+  failed: 'text-rose-400',
+};
+
+/** Status, a progress bar while active, and Cancel / Resume for a background run. */
+const RunProgress: React.FC<{
+  run: ExperimentRunSummary;
+  onAction: (action: () => Promise<unknown>) => void;
+}> = ({ run, onAction }) => {
+  const pct = run.total_items ? Math.round((100 * run.response_count) / run.total_items) : 0;
+  const active = ACTIVE.includes(run.status);
+  return (
+    <div className="max-w-[340px] text-[11px] space-y-1">
+      <div className="flex items-center gap-2">
+        <span className={STATUS_STYLE[run.status] ?? 'text-slate-400'}>{run.status.replace(/_/g, ' ')}</span>
+        <span className="text-slate-400">
+          {run.response_count}/{run.total_items}
+        </span>
+      </div>
+      {(active || RESUMABLE.includes(run.status)) && (
+        <div className="flex items-center gap-2">
+          <div className="h-1.5 flex-1 rounded-full bg-slate-800 overflow-hidden">
+            <div className="h-full bg-sky-500 transition-all" style={{ width: `${pct}%` }} />
+          </div>
+          {active ? (
+            <button onClick={() => onAction(() => api.cancelRun(run.id))} className="text-rose-300 hover:text-rose-200">
+              Cancel
+            </button>
+          ) : (
+            <button onClick={() => onAction(() => api.resumeRun(run.id))} className="text-sky-300 hover:text-sky-200">
+              Resume
+            </button>
+          )}
+        </div>
+      )}
     </div>
   );
 };
