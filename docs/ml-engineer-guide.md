@@ -144,3 +144,56 @@ curl -sS -X POST http://127.0.0.1:8001/api/judges/run \
 curl -sS http://127.0.0.1:8001/api/export/session/4/csv -o session_4.csv
 curl -sS http://127.0.0.1:8001/api/export/session/4/narrative.md -o session_4_report.md
 ```
+
+---
+
+## 6. Evaluating External Production Systems (`NeonDojo` → `NeonJudge`)
+
+Following the **single source of truth** principle, production prompt templates and deterministic position-facts builders (exact pip counts, race deltas, blot/prime/anchor/bearing-off flags) belong in the **application under test** (e.g., `NeonDojo`), while **NeonJudge** stays focused on benchmarking, deterministic code evaluators, blinded Open → Axial Coding, and Pass-All analytics.
+
+### Round-Trip Workflow (API or Experiment Runner UI)
+
+1. **Export benchmark inputs** from NeonJudge (`GET /api/benchmarks/{benchmark_id}/export-inputs` or **Export Inputs (.json)** in `2. Experiment Runner`):
+   ```bash
+   curl -sS http://127.0.0.1:8001/api/benchmarks/5/export-inputs -o benchmark_5_inputs.json
+   ```
+   Each item includes `benchmark_item_id`, `dataset_split`, `framing_mode`, `xgid`, `dice` (`[d1, d2]`), match score/cube fields, `target_move`, `contrast_move`, `board`, and engine `candidates`.
+2. **Generate traces in `NeonDojo`** using `NeonDojo`'s exact production prompt builder, deterministic facts injection, and model settings (e.g., local oMLX `Qwen4` or Claude).
+3. **Import finished traces back into NeonJudge** (`POST /api/experiments/import-traces` or **Import Traces (.json)** in `2. Experiment Runner`):
+   ```bash
+   curl -sS -X POST http://127.0.0.1:8001/api/experiments/import-traces \
+     -H "Content-Type: application/json" \
+     -d '{
+       "benchmark_id": 5,
+       "source_app": "neondojo",
+       "model_provider": "omlx",
+       "model_id": "Qwen4-35B-A3B-4bit",
+       "effort": "low",
+       "prompt_label": "neondojo-facts-v1",
+       "prompt_mode": "engine_grounded",
+       "board_rep": "neondojo_facts",
+       "framing_mode": "item_default",
+       "metadata": {"facts_builder": "v1"},
+       "traces": [
+         {
+           "benchmark_item_id": 73,
+           "sample_index": 0,
+           "rendered_prompt_text": "...",
+           "response_text": "...",
+           "thinking_trace": null,
+           "latency_ms": 1820,
+           "tokens_per_sec": 84.2,
+           "input_tokens": 640,
+           "output_tokens": 210,
+           "thinking_tokens": 900,
+           "cost_usd": 0.0
+         }
+       ]
+     }'
+   ```
+
+### Contract Guarantees
+
+- **Flexible matching:** Each trace matches a `BenchmarkItem` by `benchmark_item_id` (recommended) or by `xgid` (including automatic canonicalization of `turn=-1` XGIDs). Unmatched items or duplicate `(benchmark_item_id, sample_index)` entries fail fast with `HTTP 422`.
+- **Identical scoring pipeline:** Every imported trace runs through `run_code_checks` (`CODE_NON_EMPTY`, `CODE_NO_ILLEGAL_MOVE`, `CODE_NO_GHOST_CHECKER`, `CODE_TARGET_MENTIONED`, `CODE_PIP_MATH_OK`, `CODE_PIP_DIRECTION_OK`), `<think>` tag extraction, and — for `framing_mode: "choose_move"` — `score_move_choice` equity-loss scoring (enforcing `prompt_mode: "position_only"`).
+- **Full Studio integration:** `prompt_label` (e.g., `neondojo-facts-v1` vs. `neondojo-facts-v2`) and `effort` group natively in Experiment Runs, Blinded Open Coding Review (with strict server-side blinding), Pass-All Leaderboards, Prompt Version Ablation, LLM-as-Judge, and Narrative/CSV/JSON exports.

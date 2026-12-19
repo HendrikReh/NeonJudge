@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { api } from '../api/client';
 import type { BenchmarkSummary, ExperimentRunStatus, ExperimentRunSummary, PromptTemplateData } from '../types';
 import { BUTTON_SECONDARY, CARD, FIELD, SegmentedControl, cx } from '../components/ui/primitives';
@@ -62,6 +62,8 @@ export const ExperimentRunnerPage: React.FC<Props> = ({
 
   const [runs, setRuns] = useState<ExperimentRunSummary[]>([]);
   const [launching, setLaunching] = useState(false);
+  const [importingTraces, setImportingTraces] = useState(false);
+  const traceFileInputRef = useRef<HTMLInputElement | null>(null);
   const [sessionName, setSessionName] = useState('Open Coding Session');
   const [revealPolicy, setRevealPolicy] = useState<'per_position' | 'strict_blind'>('per_position');
   const [msg, setMsg] = useState('');
@@ -176,6 +178,60 @@ export const ExperimentRunnerPage: React.FC<Props> = ({
     onSessionCreated(s.id);
   };
 
+  const handleExportBenchmarkInputs = async () => {
+    if (!activeBenchmarkId) {
+      setMsg('Select an Eval Set first.');
+      return;
+    }
+    try {
+      const manifest = await api.exportBenchmarkInputs(activeBenchmarkId);
+      const blob = new Blob([JSON.stringify(manifest, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `benchmark_${activeBenchmarkId}_inputs.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      setMsg(`Exported benchmark #${activeBenchmarkId} inputs (${manifest.item_count ?? 0} positions) for external runs.`);
+    } catch (err) {
+      setMsg(`Export error: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  };
+
+  const handleImportExternalTraces = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setImportingTraces(true);
+    try {
+      const raw = await file.text();
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        throw new Error('Expected a JSON object with model_id and traces[].');
+      }
+      const payload: Record<string, unknown> = { ...parsed };
+      if (payload.benchmark_id == null) {
+        if (!activeBenchmarkId) {
+          throw new Error('Select an Eval Set first or include benchmark_id in the JSON file.');
+        }
+        payload.benchmark_id = activeBenchmarkId;
+      }
+      const res = await api.importExternalTraces(payload);
+      await loadRuns();
+      const label = res.run.prompt_label && res.run.prompt_label !== 'built-in' ? ` (${res.run.prompt_label})` : '';
+      setMsg(
+        `Imported ${res.imported_traces} external trace(s) from ${res.run.source_app || res.run.model_provider}${label}: ` +
+          `${res.run.code_eval_pass_count}/${res.run.response_count} passed deterministic code checks.`
+      );
+    } catch (err) {
+      setMsg(`Trace import error: ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      setImportingTraces(false);
+      if (traceFileInputRef.current) traceFileInputRef.current.value = '';
+    }
+  };
+
   return (
     <div className="space-y-4 text-xs">
       <div className={cx(CARD, 'p-4 flex flex-wrap items-center justify-between gap-3')}>
@@ -243,6 +299,39 @@ export const ExperimentRunnerPage: React.FC<Props> = ({
               <button onClick={handleSaveProviders} className={cx(BUTTON_SECONDARY, 'font-medium')}>
                 Save Provider Config
               </button>
+            </div>
+          </div>
+
+          {/* External System Traces (NeonDojo -> NeonJudge) */}
+          <div className={cx(CARD, 'p-4 space-y-2.5')}>
+            <h3 className="text-sm font-semibold">External System Traces (NeonDojo → NeonJudge)</h3>
+            <p className="text-slate-400">
+              Export canonical benchmark positions for <span className="font-mono text-slate-300">NeonDojo</span> (or any external pipeline), then import its finished traces so NeonJudge runs all deterministic code checks and blinded reviews.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                disabled={!activeBenchmarkId}
+                onClick={handleExportBenchmarkInputs}
+                className={cx(BUTTON_SECONDARY, 'flex-1 font-medium disabled:opacity-45')}
+              >
+                Export Inputs (.json)
+              </button>
+              <button
+                type="button"
+                disabled={importingTraces || !activeBenchmarkId}
+                onClick={() => traceFileInputRef.current?.click()}
+                className="flex-1 px-3 py-1.5 rounded-lg bg-violet-700 hover:bg-violet-600 disabled:opacity-45 text-white font-medium"
+              >
+                {importingTraces ? 'Importing...' : 'Import Traces (.json)'}
+              </button>
+              <input
+                ref={traceFileInputRef}
+                type="file"
+                accept="application/json,.json"
+                onChange={handleImportExternalTraces}
+                className="hidden"
+              />
             </div>
           </div>
 
@@ -468,8 +557,15 @@ export const ExperimentRunnerPage: React.FC<Props> = ({
                   {runs.map(r => (
                     <tr key={r.id} className="border-b border-slate-800/70">
                       <td className="py-2 px-3 font-mono">
-                        <div>
-                          {r.model_provider}: <span className="text-slate-100">{r.model_label}</span>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span>
+                            {r.model_provider}: <span className="text-slate-100">{r.model_label}</span>
+                          </span>
+                          {r.imported && (
+                            <span className="px-1.5 py-0.5 rounded bg-violet-950/70 border border-violet-700/60 text-[10px] text-violet-200">
+                              imported
+                            </span>
+                          )}
                         </div>
                         <RunProgress run={r} onAction={handleRunAction} />
                         {r.error_count > 0 && (

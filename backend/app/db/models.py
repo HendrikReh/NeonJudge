@@ -160,7 +160,10 @@ class ExperimentRun(Base):
     @property
     def prompt_label(self) -> str:
         snap = self.prompt_snapshot
-        return f"{snap['name']} v{snap['version']}" if snap else "built-in"
+        if snap:
+            return f"{snap['name']} v{snap['version']}"
+        custom = (json.loads(self.params_json or "{}").get("prompt_label") or "").strip()
+        return custom or "built-in"
 
 
 class PromptTemplate(Base):

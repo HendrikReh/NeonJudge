@@ -251,6 +251,8 @@ export interface ExperimentRunSummary {
   prompt_mode: string;
   board_rep: string;
   framing_mode: string;
+  source_app?: string | null;
+  imported?: boolean;
   status: ExperimentRunStatus;
   created_at: string;
   total_items: number;

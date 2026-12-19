@@ -96,6 +96,36 @@ class ExperimentLaunchRequest(BaseModel):
     n_samples: int = Field(default=1, ge=1, le=10)
 
 
+class ExternalTraceItem(BaseModel):
+    benchmark_item_id: Optional[int] = None
+    xgid: Optional[str] = None
+    sample_index: int = Field(default=0, ge=0)
+    rendered_prompt_text: str = ""
+    response_text: str = ""
+    thinking_trace: Optional[str] = None
+    latency_ms: int = Field(default=0, ge=0)
+    tokens_per_sec: float = Field(default=0.0, ge=0.0)
+    input_tokens: int = Field(default=0, ge=0)
+    output_tokens: int = Field(default=0, ge=0)
+    thinking_tokens: int = Field(default=0, ge=0)
+    cost_usd: float = Field(default=0.0, ge=0.0)
+    error_message: Optional[str] = None
+
+
+class ExternalTraceImportRequest(BaseModel):
+    benchmark_id: int
+    source_app: str = Field(default="neondojo", min_length=1, max_length=64)
+    model_provider: Optional[str] = Field(default=None, max_length=64)
+    model_id: str = Field(..., min_length=1, max_length=160)
+    effort: Optional[Literal["low", "medium", "high", "xhigh", "max"]] = None
+    prompt_label: Optional[str] = Field(default=None, max_length=120)
+    prompt_mode: str = Field(default="engine_grounded", min_length=1, max_length=32)
+    board_rep: str = Field(default="external_custom", min_length=1, max_length=64)
+    framing_mode: str = Field(default="item_default", min_length=1, max_length=32)
+    metadata: dict[str, Any] = Field(default_factory=dict)
+    traces: List[ExternalTraceItem] = Field(..., min_length=1)
+
+
 class ProviderSettingsUpdate(BaseModel):
     omlx_base_url: Optional[str] = None
     omlx_api_key: Optional[str] = None
