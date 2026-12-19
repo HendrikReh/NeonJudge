@@ -11,11 +11,15 @@ from ..engine.xgid import encode_xgid
 from .base import CandidateMoveData, ImportedMatch, ImportedPosition
 
 
+def _normalize_zero(val: float) -> float:
+    return 0.0 if val == 0 else val
+
+
 def _sgf_char_to_point(ch: str, is_white: bool) -> int:
     """
-    Convert GNU Backgammon SGF point letter to player-on-roll coordinates (24->1, 25=bar, 0=off).
+    Convert GNU Backgammon SGF (`GM[6]`) point letter to player-on-roll coordinates (24->1, 25=bar, 0=off).
     In GNUBG SGF:
-    - 'a'..'x' map to points 1..24 for Black (moving 24->1) or mirrored (24..1) for White.
+    - 'a'..'x' map to points 1..24 for White (moving 24->1) and mirrored 24..1 for Black.
     - 'y' = bar (25), 'z' = off (0).
     """
     c = ch.lower()
@@ -26,7 +30,7 @@ def _sgf_char_to_point(ch: str, is_white: bool) -> int:
     idx = ord(c) - ord("a") + 1  # 1..24
     if not (1 <= idx <= 24):
         return 0
-    return (25 - idx) if is_white else idx
+    return idx if is_white else (25 - idx)
 
 
 def _decode_sgf_move(code: str, is_white: bool, board: BoardState) -> Tuple[Tuple[int, int], str, BoardState, List[MoveStep]]:
@@ -57,41 +61,70 @@ def _decode_sgf_move(code: str, is_white: bool, board: BoardState) -> Tuple[Tupl
 
 
 def _parse_sgf_nodes(sgf_text: str) -> List[List[Dict[str, List[str]]]]:
-    """Lightweight SGF parser splitting games `(;...)` into lists of property dicts."""
+    """Bracket- and escape-aware SGF parser splitting games `(;...)` into lists of property dicts."""
     games: List[List[Dict[str, List[str]]]] = []
-    # Split top-level game trees `( ... )`
-    depth = 0
-    start = -1
-    raw_games: List[str] = []
-    for i, ch in enumerate(sgf_text):
-        if ch == "(":
-            if depth == 0:
-                start = i
-            depth += 1
-        elif ch == ")":
-            depth -= 1
-            if depth == 0 and start >= 0:
-                raw_games.append(sgf_text[start + 1 : i])
-                start = -1
+    n = len(sgf_text)
+    i = 0
 
-    prop_re = re.compile(r"([A-Z]+)((?:\[(?:\\.|[^\]])*\])+)")
-    val_re = re.compile(r"\[((?:\\.|[^\]])*)\]")
-
-    for gtext in raw_games:
+    while i < n:
+        # Advance to start of next top-level game tree '('
+        while i < n and sgf_text[i] != "(":
+            i += 1
+        if i >= n:
+            break
+        i += 1  # skip '('
+        depth = 1
         nodes: List[Dict[str, List[str]]] = []
-        for chunk in gtext.split(";"):
-            chunk = chunk.strip()
-            if not chunk:
-                continue
-            props: Dict[str, List[str]] = {}
-            for pm in prop_re.finditer(chunk):
-                key = pm.group(1)
-                vals = [v.group(1).replace("\\]", "]") for v in val_re.finditer(pm.group(2))]
-                props.setdefault(key, []).extend(vals)
-            if props:
-                nodes.append(props)
+        current_node: Optional[Dict[str, List[str]]] = None
+
+        while i < n and depth > 0:
+            ch = sgf_text[i]
+            if ch == "(":
+                depth += 1
+                i += 1
+            elif ch == ")":
+                depth -= 1
+                i += 1
+            elif ch == ";":
+                if current_node:
+                    nodes.append(current_node)
+                current_node = {}
+                i += 1
+            elif ch.isupper() and current_node is not None:
+                key_start = i
+                while i < n and sgf_text[i].isupper():
+                    i += 1
+                key = sgf_text[key_start:i]
+                vals: List[str] = []
+                while i < n:
+                    while i < n and sgf_text[i].isspace():
+                        i += 1
+                    if i >= n or sgf_text[i] != "[":
+                        break
+                    i += 1  # skip '['
+                    buf: List[str] = []
+                    while i < n:
+                        c = sgf_text[i]
+                        if c == "\\" and i + 1 < n:
+                            buf.append(sgf_text[i + 1])
+                            i += 2
+                        elif c == "]":
+                            i += 1
+                            break
+                        else:
+                            buf.append(c)
+                            i += 1
+                    vals.append("".join(buf))
+                if vals:
+                    current_node.setdefault(key, []).extend(vals)
+            else:
+                i += 1
+
+        if current_node:
+            nodes.append(current_node)
         if nodes:
             games.append(nodes)
+
     return games
 
 
@@ -102,18 +135,24 @@ def _parse_sgf_analysis_candidates(
 ) -> List[CandidateMoveData]:
     """
     Parse GNUBG SGF `A[...]` analysis property values.
-    Supports both GNUBG compact format (`A[hege E 0.512 0.624 0.241 0.014 ...]`)
-    and readable notation (`A[8/5* 7/5 | +0.512 | 62.4 24.1 1.4]`).
+    Supports:
+    - Real GNUBG SGF format: `A[0][qvsv E ver 3 <w> <wg> <wbg> <lg> <lbg> <eq> ...]`
+    - Older GNUBG compact format: `A[qvsv E <w> <wg> <wbg> <lg> <lbg> <eq> ...]` or `A[mv E <eq> <w> <g> <bg>]`
+    - Readable pipe notation: `A[8/5* 7/5 | +0.512 | 62.4 24.1 1.4]`
     """
     candidates: List[CandidateMoveData] = []
     for raw in a_vals:
         raw_s = raw.strip()
         if not raw_s:
             continue
+        # Leading bracket in real GNUBG SGF `A[0][...]` is the 0-based index of the played move
+        if raw_s.isdigit():
+            continue
+
         if "|" in raw_s:
             parts = [p.strip() for p in raw_s.split("|")]
             move_str = parts[0]
-            eq = float(parts[1]) if len(parts) > 1 and parts[1] else None
+            eq = _normalize_zero(round(float(parts[1]), 3)) if len(parts) > 1 and parts[1] else None
             win_p = gam_p = bg_p = None
             if len(parts) > 2:
                 nums = re.findall(r"[+-]?\d+(?:\.\d+)?", parts[2])
@@ -124,7 +163,7 @@ def _parse_sgf_analysis_candidates(
                 CandidateMoveData(
                     rank=len(candidates) + 1,
                     move=move_str,
-                    equity=round(eq, 3) if eq is not None else None,
+                    equity=eq,
                     win_pct=win_p,
                     gammon_pct=gam_p,
                     bg_pct=bg_p,
@@ -134,21 +173,54 @@ def _parse_sgf_analysis_candidates(
             )
             continue
 
-        # GNUBG SGF A[mv E eq w g bg ...]
-        m = re.match(r"^([a-zA-Z]{2,8})\s+E\s+([+-]?\d+\.\d+)(.*)$", raw_s)
+        # Real GNUBG SGF: `<mv_code> E ver <N> <w> <wg> <wbg> <lg> <lbg> <eq> ...`
+        m_ver = re.match(r"^([a-zA-Z]{2,8})\s+E\s+ver\s+\d+\s+(.*)$", raw_s)
+        if m_ver:
+            mv_code = m_ver.group(1)
+            nums = [float(x) for x in re.findall(r"[+-]?\d+\.\d+", m_ver.group(2))]
+            if len(nums) >= 6:
+                win_p = _normalize_zero(round(nums[0] * 100, 1))
+                gam_p = _normalize_zero(round(nums[1] * 100, 1))
+                bg_p = _normalize_zero(round(nums[2] * 100, 1))
+                eq = _normalize_zero(round(nums[5], 3))
+                _, move_str, after_b, steps = _decode_sgf_move("11" + mv_code, is_white, board)
+                candidates.append(
+                    CandidateMoveData(
+                        rank=len(candidates) + 1,
+                        move=move_str,
+                        equity=eq,
+                        win_pct=win_p,
+                        gammon_pct=gam_p,
+                        bg_pct=bg_p,
+                        resulting_board=after_b.to_dict(),
+                        steps=[s.to_dict() for s in steps],
+                    )
+                )
+            continue
+
+        # Older GNUBG or compact `A[mv E ...]`
+        m = re.match(r"^([a-zA-Z]{2,8})\s+E\s+(.*)$", raw_s)
         if m:
             mv_code = m.group(1)
-            eq = float(m.group(2))
-            rest_nums = [float(x) for x in re.findall(r"[+-]?\d+\.\d+", m.group(3))]
+            nums = [float(x) for x in re.findall(r"[+-]?\d+\.\d+", m.group(2))]
+            if len(nums) >= 6:
+                win_p = _normalize_zero(round(nums[0] * 100, 1))
+                gam_p = _normalize_zero(round(nums[1] * 100, 1))
+                bg_p = _normalize_zero(round(nums[2] * 100, 1))
+                eq = _normalize_zero(round(nums[5], 3))
+            elif len(nums) >= 1:
+                eq = _normalize_zero(round(nums[0], 3))
+                win_p = _normalize_zero(round(nums[1] * 100, 1)) if len(nums) >= 2 else None
+                gam_p = _normalize_zero(round(nums[2] * 100, 1)) if len(nums) >= 3 else None
+                bg_p = _normalize_zero(round(nums[3] * 100, 1)) if len(nums) >= 4 else None
+            else:
+                continue
             _, move_str, after_b, steps = _decode_sgf_move("11" + mv_code, is_white, board)
-            win_p = round(rest_nums[0] * 100, 1) if len(rest_nums) >= 1 else None
-            gam_p = round(rest_nums[1] * 100, 1) if len(rest_nums) >= 2 else None
-            bg_p = round(rest_nums[2] * 100, 1) if len(rest_nums) >= 3 else None
             candidates.append(
                 CandidateMoveData(
                     rank=len(candidates) + 1,
                     move=move_str,
-                    equity=round(eq, 3),
+                    equity=eq,
                     win_pct=win_p,
                     gammon_pct=gam_p,
                     bg_pct=bg_p,
@@ -163,7 +235,7 @@ def _parse_sgf_analysis_candidates(
         for idx, c in enumerate(candidates, start=1):
             c.rank = idx
             if best_eq is not None and c.equity is not None:
-                c.diff = round(c.equity - best_eq, 3)
+                c.diff = _normalize_zero(round(c.equity - best_eq, 3))
     return candidates
 
 
@@ -247,8 +319,13 @@ def parse_sgf_bytes(data: bytes, filename: str = "match.sgf") -> ImportedMatch:
                 if candidates:
                     best_move = candidates[0].move
                     matched = next((c for c in candidates if c.move == move_str), None)
+                    if matched is None:
+                        matched = next(
+                            (c for c in candidates if c.resulting_board.get("points") == after_board.points),
+                            None,
+                        )
                     if matched and matched.diff is not None:
-                        equity_loss = round(abs(matched.diff), 3)
+                        equity_loss = _normalize_zero(round(abs(matched.diff), 3))
                 else:
                     candidates = [
                         CandidateMoveData(

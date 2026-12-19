@@ -48,6 +48,7 @@ def parse_mat_bytes(data: bytes, filename: str = "match.mat") -> ImportedMatch:
     cube_value = 1
     cube_owner_side = 0  # 0=centered, 1=player_a, 2=player_b
     crawford_used = False
+    current_game_crawford = False
 
     # Board stored from Player A's perspective (Player A moves 24 -> 1)
     board_a = BoardState.opening()
@@ -70,6 +71,9 @@ def parse_mat_bytes(data: bytes, filename: str = "match.mat") -> ImportedMatch:
 
         gm = game_re.match(line.strip())
         if gm:
+            if current_game_crawford:
+                crawford_used = True
+                current_game_crawford = False
             game_num = int(gm.group(1))
             move_num = 0
             cube_value = 1
@@ -100,6 +104,12 @@ def parse_mat_bytes(data: bytes, filename: str = "match.mat") -> ImportedMatch:
             right_col = body.strip()
         else:
             cols = re.split(r"\s{2,}", body.strip(), maxsplit=1)
+            if len(cols) == 1:
+                cols = re.split(
+                    r"\s+(?=[1-6]{2}:|(?i:Doubles\s*=>|Takes\b|Drops\b|Wins\s+\d+))",
+                    body.strip(),
+                    maxsplit=1,
+                )
             left_col = cols[0]
             right_col = cols[1] if len(cols) > 1 else ""
 
@@ -108,6 +118,8 @@ def parse_mat_bytes(data: bytes, filename: str = "match.mat") -> ImportedMatch:
             and not crawford_used
             and ((match_length - score_a == 1) ^ (match_length - score_b == 1))
         )
+        if is_crawford:
+            current_game_crawford = True
 
         # Process Player A (left column)
         if left_col:

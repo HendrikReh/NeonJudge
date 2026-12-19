@@ -22,6 +22,10 @@ XG_FOOTER_MATCH = 5
 XG_RECORD_SIZE = 2560
 
 
+def _normalize_zero(val: float) -> float:
+    return 0.0 if val == 0 else val
+
+
 def _decode_xg_move_array(raw_moves: Tuple[int, ...], board: BoardState) -> Tuple[str, BoardState, List[MoveStep]]:
     """Decode XG's 8-int move array (4 pairs of from/to; -1 terminates, 25=bar, 0=off)."""
     curr = board.clone()
@@ -169,10 +173,15 @@ def _parse_xg_save_records(stream: bytes, filename: str) -> ImportedMatch:
                         for idx, c in enumerate(candidates, start=1):
                             c.rank = idx
                             if best_eq is not None and c.equity is not None:
-                                c.diff = round(c.equity - best_eq, 3)
+                                c.diff = _normalize_zero(round(c.equity - best_eq, 3))
                         matched = next((c for c in candidates if c.move == move_str), None)
+                        if matched is None:
+                            matched = next(
+                                (c for c in candidates if c.resulting_board.get("points") == after_board.points),
+                                None,
+                            )
                         if matched and matched.diff is not None:
-                            equity_loss = round(abs(matched.diff), 3)
+                            equity_loss = _normalize_zero(round(abs(matched.diff), 3))
                     else:
                         candidates = [
                             CandidateMoveData(
@@ -231,19 +240,36 @@ def _parse_xg_json_export(payload: dict, filename: str) -> ImportedMatch:
     for idx, item in enumerate(payload.get("positions", []), start=1):
         xgid_str = item["xgid"]
         xp = decode_xgid(xgid_str)
+        board = xp.board.swap_sides() if xp.turn == -1 else xp.board
+        cube_owner = -xp.cube_owner if xp.turn == -1 else xp.cube_owner
+        score_p = xp.score_opp if xp.turn == -1 else xp.score_player
+        score_o = xp.score_player if xp.turn == -1 else xp.score_opp
         dice = tuple(item.get("dice", xp.dice))
+        canon_xgid = encode_xgid(
+            board=board,
+            cube_value=xp.cube_value,
+            cube_owner=cube_owner,
+            turn=1,
+            dice=(int(dice[0]), int(dice[1])),
+            score_player=score_p,
+            score_opp=score_o,
+            crawford=xp.crawford,
+            match_length=xp.match_length or match_length,
+            max_cube=xp.max_cube,
+        )
         recorded = item.get("recorded_move", "Cannot move")
-        legal = generate_legal_moves(xp.board, dice)  # type: ignore[arg-type]
+        rec_board, _ = apply_move_notation(board, recorded)
+        legal = generate_legal_moves(board, (int(dice[0]), int(dice[1])))
 
         cands: List[CandidateMoveData] = []
         for ci, c in enumerate(item.get("candidates", []), start=1):
-            after_b, steps = apply_move_notation(xp.board, c["move"])
+            after_b, steps = apply_move_notation(board, c["move"])
             cands.append(
                 CandidateMoveData(
                     rank=ci,
                     move=c["move"],
-                    equity=c.get("equity"),
-                    diff=c.get("diff"),
+                    equity=_normalize_zero(round(float(c["equity"]), 3)) if c.get("equity") is not None else None,
+                    diff=_normalize_zero(round(float(c["diff"]), 3)) if c.get("diff") is not None else None,
                     win_pct=c.get("win_pct"),
                     gammon_pct=c.get("gammon_pct"),
                     bg_pct=c.get("bg_pct"),
@@ -256,25 +282,31 @@ def _parse_xg_json_export(payload: dict, filename: str) -> ImportedMatch:
         eq_loss = item.get("equity_loss")
         if eq_loss is None and cands:
             matched = next((c for c in cands if c.move == recorded), None)
+            if matched is None:
+                matched = next(
+                    (c for c in cands if c.resulting_board.get("points") == rec_board.points),
+                    None,
+                )
             if matched and matched.diff is not None:
-                eq_loss = round(abs(matched.diff), 3)
+                eq_loss = _normalize_zero(round(abs(matched.diff), 3))
 
-        away_p = max(0, xp.match_length - xp.score_player) if xp.match_length > 0 else 0
-        away_o = max(0, xp.match_length - xp.score_opp) if xp.match_length > 0 else 0
+        eff_ml = xp.match_length or match_length
+        away_p = max(0, eff_ml - score_p) if eff_ml > 0 else 0
+        away_o = max(0, eff_ml - score_o) if eff_ml > 0 else 0
         positions.append(
             ImportedPosition(
                 game_num=int(item.get("game_num", 1)),
                 move_num=int(item.get("move_num", idx)),
                 player_name=item.get("player_name", player_a),
-                board=xp.board,
-                xgid=xgid_str,
+                board=board,
+                xgid=canon_xgid,
                 dice=(int(dice[0]), int(dice[1])),
-                match_length=xp.match_length or match_length,
+                match_length=eff_ml,
                 away_player=away_p,
                 away_opp=away_o,
                 crawford=xp.crawford,
                 cube_value=xp.cube_value,
-                cube_owner=xp.cube_owner,
+                cube_owner=cube_owner,
                 recorded_move=recorded,
                 best_move=best_move,
                 equity_loss=eq_loss,
@@ -310,17 +342,30 @@ def parse_xg_bytes(data: bytes, filename: str = "match.xg") -> ImportedMatch:
     # Rich Game Header starts with b'RGMH'
     if data[:4] == b"RGMH" and len(data) >= 16:
         header_size = struct.unpack_from("<i", data, 8)[0]
-        body = data[header_size:] if 0 < header_size < len(data) else data[16:]
-        # Scan for zlib header (0x78 0x9C / 0x78 0xDA / 0x78 0x01)
-        z_idx = -1
-        for magic in (b"\x78\x9c", b"\x78\xda", b"\x78\x01"):
-            pos = body.find(magic)
-            if pos != -1 and (z_idx == -1 or pos < z_idx):
-                z_idx = pos
-        if z_idx != -1:
-            stream = zlib.decompress(body[z_idx:])
+        thumb_size = struct.unpack_from("<i", data, 12)[0]
+        body_start = header_size if 0 < header_size < len(data) else 16
+        if 0 < thumb_size < len(data) - body_start:
+            body = data[body_start + thumb_size :]
         else:
-            stream = body
+            body = data[body_start:]
+        # Scan candidate zlib headers (skipping false-positive magic bytes inside thumbnails)
+        decompressed: Optional[bytes] = None
+        candidates_pos: List[int] = []
+        for magic in (b"\x78\x9c", b"\x78\xda", b"\x78\x01"):
+            idx = 0
+            while True:
+                pos = body.find(magic, idx)
+                if pos == -1:
+                    break
+                candidates_pos.append(pos)
+                idx = pos + 1
+        for pos in sorted(set(candidates_pos)):
+            try:
+                decompressed = zlib.decompress(body[pos:])
+                break
+            except zlib.error:
+                continue
+        stream = decompressed if decompressed is not None else body
     elif data[:2] in (b"\x78\x9c", b"\x78\xda", b"\x78\x01"):
         stream = zlib.decompress(data)
 
