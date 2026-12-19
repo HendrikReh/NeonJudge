@@ -1,5 +1,6 @@
 import React from 'react';
 import type { BoardDict, HoverInspect, MoveStep } from '../../types';
+import { hoverHighlights, pointSlot } from './boardGeometry';
 
 interface Props {
   board: BoardDict;
@@ -31,27 +32,8 @@ export const BackgammonBoardSVG: React.FC<Props> = ({
   const barX = 20 + 6 * 45;
   const barW = 44;
 
-  const getSlot = (pt: number) => {
-    const isTop = pt >= 13;
-    const colIndex = homeRight ? (isTop ? pt - 13 : 12 - pt) : isTop ? 24 - pt : pt - 1;
-    const x = frame + colIndex * 45 + (colIndex >= 6 ? barW : 0);
-    return { pt, isTop, x, cx: x + 22.5 };
-  };
-
-  const highlightPts = new Set<number>();
-  let illegalPt: number | null = null;
-  if (hoverInspect) {
-    if (hoverInspect.type === 'point' && hoverInspect.point) highlightPts.add(hoverInspect.point);
-    if (hoverInspect.type === 'move') {
-      if (hoverInspect.from) highlightPts.add(hoverInspect.from);
-      if (hoverInspect.to) highlightPts.add(hoverInspect.to);
-    }
-    if (hoverInspect.type === 'illegal') {
-      if (hoverInspect.from) highlightPts.add(hoverInspect.from);
-      if (hoverInspect.to && hoverInspect.to >= 1 && hoverInspect.to <= 24) illegalPt = hoverInspect.to;
-      else if (hoverInspect.from && hoverInspect.from >= 1 && hoverInspect.from <= 24) illegalPt = hoverInspect.from;
-    }
-  }
+  const getSlot = (pt: number) => pointSlot(pt, homeRight);
+  const { highlightPts, illegalPt } = hoverHighlights(hoverInspect);
 
   const diceNums = dice
     .split('-')

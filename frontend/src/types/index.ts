@@ -128,6 +128,18 @@ export interface InlineAnnotationData {
   comment: string;
 }
 
+/** A move token in a response with its code-check verdict (offsets are JavaScript string indices). */
+export interface MoveSpan {
+  start: number;
+  end: number;
+  type: 'move' | 'illegal';
+  from: number;
+  to: number;
+  hit: boolean;
+  label: string;
+  reason: string;
+}
+
 export interface ResponseReviewData {
   review_id: number;
   response_id: number | null; // null until revealed (groups responses by run)
@@ -140,6 +152,7 @@ export interface ResponseReviewData {
   rendered_image_url: string | null;
   code_eval_passed: boolean;
   code_eval: CodeEvalResult;
+  move_spans: MoveSpan[];
   error_message: string | null;
   verdict: 'pass' | 'fail' | null;
   open_coding_note: string;

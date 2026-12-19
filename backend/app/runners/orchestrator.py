@@ -90,9 +90,8 @@ async def execute_experiment_matrix(db: Session, req: ExperimentLaunchRequest) -
                 had_error = False
                 for item in items:
                     pos = item.position
-                    board = BoardState.from_dict(json.loads(pos.board_json))
-                    d_parts = [int(x) for x in pos.dice.split("-") if x.isdigit()]
-                    dice = (d_parts[0], d_parts[1]) if len(d_parts) == 2 else (0, 0)
+                    board = pos.board_state
+                    dice = pos.dice_pair or (0, 0)
                     candidates = json.loads(pos.candidates_json or "[]")
                     target_move = item.resolved_target
                     contrast_move = item.contrast_move

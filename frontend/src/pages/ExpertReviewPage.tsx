@@ -527,7 +527,9 @@ export const ExpertReviewPage: React.FC<Props> = ({ sessionId, onOpenAnalytics, 
           {/* Cards */}
           <div className={layout === 'two-up' ? 'grid grid-cols-1 xl:grid-cols-2 gap-3' : 'space-y-4'}>
             {shownReviews.map(rev => {
-              const segments = tokenizeBackgammonProse(rev.response_text || '(Empty response)', pos.board, pos.dice);
+              const segments = rev.response_text
+                ? tokenizeBackgammonProse(rev.response_text, rev.move_spans)
+                : tokenizeBackgammonProse('(Empty response)');
               const detailsExpanded = !!openDetails[rev.review_id];
               return (
                 <article

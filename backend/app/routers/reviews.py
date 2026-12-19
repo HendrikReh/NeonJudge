@@ -27,6 +27,7 @@ from ..db.schemas import (
     ReviewSessionCreate,
     ReviewUpdateRequest,
 )
+from ..evals.code_checks import hover_spans
 from .benchmarks import _serialize_item
 
 router = APIRouter(prefix="/api/reviews", tags=["reviews"])
@@ -67,6 +68,10 @@ def _serialize_review(rev: ResponseReview, revealed: bool) -> dict:
     resp = rev.response
     run = resp.run
     code_eval = json.loads(resp.code_eval_json or "{}")
+    item = resp.benchmark_item
+    pos = item.position
+    # Computed from text + position only (no run identity), so safe before reveal.
+    move_spans = hover_spans(pos.board_state, pos.dice_pair or (0, 0), item.resolved_target, resp.response_text or "")
     img_url = f"/api/experiments/renders/{Path(resp.rendered_image_path).name}" if resp.rendered_image_path else None
 
     payload = {
@@ -77,6 +82,7 @@ def _serialize_review(rev: ResponseReview, revealed: bool) -> dict:
         "response_text": resp.response_text,
         "code_eval_passed": resp.code_eval_passed,
         "code_eval": code_eval,
+        "move_spans": move_spans,
         "verdict": rev.verdict,
         "open_coding_note": rev.open_coding_note,
         "non_model_issue": rev.non_model_issue,

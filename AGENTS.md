@@ -42,7 +42,7 @@ NeonJudge/
 │   ├── public/                 # favicon.svg & neonjudge-logo.svg
 │   └── src/
 │       ├── api/client.ts       # Typed fetch client for /api/*
-│       ├── components/board/   # BackgammonBoardSVG.tsx + moveTokenParser.ts (cross-highlighting)
+│       ├── components/board/   # BackgammonBoardSVG.tsx, boardGeometry.ts, moveTokenParser.ts (cross-highlighting) + Vitest
 │       └── pages/              # ImportPicker, ExperimentRunner, ExpertReview, AxialCoding, Analytics
 ├── docs/                       # Zensical GitHub Pages handbook sources + assets
 ├── docs-theme/                 # Zensical custom cover & shared Neon manual theme (main.html, landing.html)
@@ -71,6 +71,7 @@ pytest -v tests
 cd frontend
 npm install
 npm run typecheck
+npm test
 npm run build
 ```
 
@@ -86,7 +87,7 @@ test -s site/index.html
 ## 4. Domain & Engineering Conventions
 
 - **Canonical Board Orientation:** `BoardState.points` is always a 26-slot integer list from the **player-on-roll's perspective**: index `0` = opponent bar (`<= 0`), indices `1..24` = points (`> 0` player moving `24 → 1`, `< 0` opponent moving `1 → 24`), index `25` = player bar (`>= 0`). Never break XGID round-trip parity (`test_board_and_moves.py`).
-- **Cross-Highlighting Consistency:** Keep legal-move validation in [`frontend/src/components/board/moveTokenParser.ts`](frontend/src/components/board/moveTokenParser.ts) aligned with [`backend/app/engine/moves.py`](backend/app/engine/moves.py) so hovered move tokens and deterministic code-based evaluators agree on blocked points, ghost checkers, bar entry, and probability fraction filtering (e.g., skipping `15/36`, `4/36`).
+- **Cross-Highlighting Consistency:** Move-token legality has one source of truth: [`classify_move_tokens`](backend/app/evals/code_checks.py) feeds both the deterministic code checks and the review page's hover verdicts (`move_spans` on each review item, via `hover_spans`). Never re-add legality rules to [`frontend/src/components/board/moveTokenParser.ts`](frontend/src/components/board/moveTokenParser.ts); it only renders backend spans and client-side point references (`5-point`, `bar point`, `midpoint`). After changing the classifier, regenerate the shared Vitest fixture with `UPDATE_FIXTURES=1 pytest tests/test_move_spans.py`.
 - **Setuptools Flat Layout:** Keep `[tool.setuptools.packages.find] include = ["app*"]` in [`backend/pyproject.toml`](backend/pyproject.toml) so runtime `backend/data/` directories never break editable installs.
 - **Branding Assets:** Keep `assets/` as the canonical source of truth for SVGs/PNGs. When modifying `assets/neonjudge-*.svg` or `assets/github-social-preview.svg`, re-rasterize PNGs with `rsvg-convert` and mirror them into `docs/assets/` and `frontend/public/`.
 - **Secrets Hygiene:** Never commit `.env`, API keys, or SQLite `.db` files containing private traces. Local provider keys live only in runtime settings or gitignored `.env`.
