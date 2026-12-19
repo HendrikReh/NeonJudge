@@ -201,3 +201,31 @@ export interface HoverInspect {
   label?: string;
   reason?: string;
 }
+
+export type ExperimentRunStatus =
+  | 'queued'
+  | 'running'
+  | 'completed'
+  | 'completed_with_errors'
+  | 'cancelled'
+  | 'interrupted'
+  | 'failed';
+
+export interface ExperimentRunSummary {
+  id: number;
+  benchmark_id: number;
+  model_provider: string;
+  model_id: string;
+  prompt_mode: string;
+  board_rep: string;
+  framing_mode: string;
+  status: ExperimentRunStatus;
+  created_at: string;
+  total_items: number;
+  response_count: number;
+  code_eval_pass_count: number;
+  error_count: number;
+  first_error: string | null;
+  avg_tps: number;
+  total_cost_usd: number;
+}

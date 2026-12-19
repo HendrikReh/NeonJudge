@@ -5,16 +5,16 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from fastapi.responses import FileResponse
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, sessionmaker
 
 from ..config import settings
 from ..db.database import get_db
-from ..db.models import ExperimentRun
+from ..db.models import BenchmarkItem, ExperimentRun
 from ..db.schemas import ExperimentLaunchRequest, ProviderSettingsUpdate
 from ..runners.omlx import discover_omlx_models
-from ..runners.orchestrator import execute_experiment_matrix
+from ..runners.orchestrator import cancel_run, create_runs, is_processing, process_runs, requeue_run
 
 router = APIRouter(prefix="/api/experiments", tags=["experiments"])
 
@@ -56,27 +56,47 @@ async def get_omlx_models(base_url: Optional[str] = Query(default=None)):
     return await discover_omlx_models(base_url=base_url)
 
 
+def _session_factory(db: Session) -> sessionmaker:
+    """Background jobs open their own sessions on the same database as the request."""
+    return sessionmaker(bind=db.get_bind(), autocommit=False, autoflush=False)
+
+
+def _serialize_run(r: ExperimentRun, total_items: int) -> dict:
+    return {
+        "id": r.id,
+        "benchmark_id": r.benchmark_id,
+        "model_provider": r.model_provider,
+        "model_id": r.model_id,
+        "prompt_mode": r.prompt_mode,
+        "board_rep": r.board_rep,
+        "framing_mode": r.framing_mode,
+        "status": r.status,
+        "created_at": r.created_at.isoformat(),
+        "total_items": total_items,
+        "response_count": len(r.responses),
+        "code_eval_pass_count": sum(1 for resp in r.responses if resp.code_eval_passed),
+        "error_count": sum(1 for resp in r.responses if resp.error_message),
+        "first_error": next((resp.error_message for resp in r.responses if resp.error_message), None),
+        "avg_tps": round(sum(resp.tokens_per_sec for resp in r.responses) / max(1, len(r.responses)), 1),
+        "total_cost_usd": round(sum(resp.cost_usd for resp in r.responses), 4),
+    }
+
+
+def _item_counts(db: Session, benchmark_ids: set[int]) -> dict[int, int]:
+    return {
+        bid: db.query(BenchmarkItem).filter(BenchmarkItem.benchmark_id == bid).count() for bid in benchmark_ids
+    }
+
+
 @router.post("/run")
-async def run_experiments(req: ExperimentLaunchRequest, db: Session = Depends(get_db)):
+def run_experiments(req: ExperimentLaunchRequest, background: BackgroundTasks, db: Session = Depends(get_db)):
+    """Queue the matrix and return at once; progress is polled from GET /runs."""
     if not req.models:
         raise HTTPException(status_code=400, detail="Select at least one model")
-    runs = await execute_experiment_matrix(db, req)
-    return {
-        "runs_created": len(runs),
-        "runs": [
-            {
-                "id": r.id,
-                "model_provider": r.model_provider,
-                "model_id": r.model_id,
-                "prompt_mode": r.prompt_mode,
-                "board_rep": r.board_rep,
-                "status": r.status,
-                "response_count": len(r.responses),
-                "code_eval_pass_count": sum(1 for resp in r.responses if resp.code_eval_passed),
-            }
-            for r in runs
-        ],
-    }
+    runs = create_runs(db, req)
+    background.add_task(process_runs, _session_factory(db), [r.id for r in runs])
+    total = _item_counts(db, {req.benchmark_id})[req.benchmark_id]
+    return {"runs_created": len(runs), "runs": [_serialize_run(r, total) for r in runs]}
 
 
 @router.get("/runs")
@@ -85,28 +105,37 @@ def list_runs(benchmark_id: Optional[int] = Query(default=None), db: Session = D
     if benchmark_id is not None:
         q = q.filter(ExperimentRun.benchmark_id == benchmark_id)
     rows = q.all()
-    return [
-        {
-            "id": r.id,
-            "benchmark_id": r.benchmark_id,
-            "model_provider": r.model_provider,
-            "model_id": r.model_id,
-            "prompt_mode": r.prompt_mode,
-            "board_rep": r.board_rep,
-            "framing_mode": r.framing_mode,
-            "status": r.status,
-            "created_at": r.created_at.isoformat(),
-            "response_count": len(r.responses),
-            "code_eval_pass_count": sum(1 for resp in r.responses if resp.code_eval_passed),
-            "error_count": sum(1 for resp in r.responses if resp.error_message),
-            "first_error": next((resp.error_message for resp in r.responses if resp.error_message), None),
-            "avg_tps": round(
-                sum(resp.tokens_per_sec for resp in r.responses) / max(1, len(r.responses)), 1
-            ),
-            "total_cost_usd": round(sum(resp.cost_usd for resp in r.responses), 4),
-        }
-        for r in rows
-    ]
+    totals = _item_counts(db, {r.benchmark_id for r in rows})
+    return [_serialize_run(r, totals[r.benchmark_id]) for r in rows]
+
+
+def _get_run(db: Session, run_id: int) -> ExperimentRun:
+    run = db.get(ExperimentRun, run_id)
+    if run is None:
+        raise HTTPException(status_code=404, detail="Experiment run not found")
+    return run
+
+
+@router.post("/runs/{run_id}/cancel")
+def cancel_experiment_run(run_id: int, db: Session = Depends(get_db)):
+    """Stop scheduling calls; responses already in flight are still stored."""
+    run = _get_run(db, run_id)
+    if run.status not in ("queued", "running"):
+        raise HTTPException(status_code=409, detail=f"Run is {run.status}, not queued or running")
+    cancel_run(db, run)
+    return _serialize_run(run, _item_counts(db, {run.benchmark_id})[run.benchmark_id])
+
+
+@router.post("/runs/{run_id}/resume")
+def resume_experiment_run(run_id: int, background: BackgroundTasks, db: Session = Depends(get_db)):
+    """Re-queue a cancelled, interrupted or failed run; items that already have a response are skipped."""
+    run = _get_run(db, run_id)
+    if is_processing(run.id):
+        raise HTTPException(status_code=409, detail="Run is still finishing its in-flight calls; try again shortly")
+    if not requeue_run(db, run):
+        raise HTTPException(status_code=409, detail=f"Run is {run.status}; only cancelled, interrupted or failed runs resume")
+    background.add_task(process_runs, _session_factory(db), [run.id])
+    return _serialize_run(run, _item_counts(db, {run.benchmark_id})[run.benchmark_id])
 
 
 @router.get("/renders/{filename}")

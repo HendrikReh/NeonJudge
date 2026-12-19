@@ -9,7 +9,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session
 
 from .config import settings
-from .db.database import get_db, init_db
+from .db.database import SessionLocal, get_db, init_db
+from .runners.orchestrator import mark_interrupted_runs
 from .routers import analytics, benchmarks, experiments, export, judges, matches, reviews, taxonomy
 from .seed_demo import seed_demo_workspace
 
@@ -17,6 +18,9 @@ from .seed_demo import seed_demo_workspace
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     init_db()
+    # Runs a stopped server left queued/running cannot finish on their own: mark them resumable.
+    with SessionLocal() as db:
+        mark_interrupted_runs(db)
     yield
 
 
