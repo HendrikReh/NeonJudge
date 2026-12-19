@@ -8,7 +8,7 @@ from typing import List, Optional
 import httpx
 
 from ..config import settings
-from .base import LLMCallResult, encode_image_base64, extract_think_tags
+from .base import LLMCallResult, encode_image_base64, extract_think_tags, redact_secrets
 
 
 async def discover_omlx_models(base_url: Optional[str] = None, api_key: Optional[str] = None) -> dict:
@@ -23,7 +23,7 @@ async def discover_omlx_models(base_url: Optional[str] = None, api_key: Optional
             models: List[str] = [m["id"] for m in payload.get("data", []) if "id" in m]
             return {"reachable": True, "base_url": url, "models": models, "error": None}
     except Exception as exc:
-        return {"reachable": False, "base_url": url, "models": [], "error": str(exc)}
+        return {"reachable": False, "base_url": url, "models": [], "error": redact_secrets(str(exc), key)}
 
 
 async def call_openai_compatible(
@@ -85,10 +85,10 @@ async def call_openai_compatible(
         except Exception:
             detail = (exc.response.text or "").strip()[:300]
         msg_str = f"HTTP {exc.response.status_code}: {detail}" if detail else str(exc)
-        return LLMCallResult(response_text="", latency_ms=elapsed_ms, error_message=msg_str)
+        return LLMCallResult(response_text="", latency_ms=elapsed_ms, error_message=redact_secrets(msg_str, api_key))
     except Exception as exc:
         elapsed_ms = int((time.perf_counter() - t0) * 1000)
-        return LLMCallResult(response_text="", latency_ms=elapsed_ms, error_message=str(exc))
+        return LLMCallResult(response_text="", latency_ms=elapsed_ms, error_message=redact_secrets(str(exc), api_key))
 
     elapsed_s = max(0.001, time.perf_counter() - t0)
     elapsed_ms = int(elapsed_s * 1000)

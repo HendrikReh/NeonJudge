@@ -13,6 +13,7 @@ from .engine.xgid import decode_xgid
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 DEFAULT_STRATIFIED_FIXTURE = _REPO_ROOT / "sample_data" / "stratified_checkerplay_benchmark.json"
+XG_V2_STRATIFIED_FIXTURE = _REPO_ROOT / "sample_data" / "stratified_xg_blunders_v2.json"
 
 
 def load_stratified_benchmark_fixture(path: Path | None = None) -> dict:
@@ -21,16 +22,18 @@ def load_stratified_benchmark_fixture(path: Path | None = None) -> dict:
 
 
 def seed_stratified_benchmark(db: Session, fixture_path: Path | None = None) -> dict:
-    """Import the 18-position train/dev/test GNU Backgammon 2-ply benchmark into SQLite."""
-    payload = load_stratified_benchmark_fixture(fixture_path)
+    """Import an 18-position train/dev/test stratified checkerplay benchmark into SQLite."""
+    resolved_path = fixture_path or DEFAULT_STRATIFIED_FIXTURE
+    payload = load_stratified_benchmark_fixture(resolved_path)
     items = payload["items"]
 
+    match_len = int(items[0].get("match_length", 7)) if items else 7
     match = Match(
-        filename="stratified_checkerplay_benchmark.json",
+        filename=resolved_path.name,
         format="xg",
         player_a="Benchmark",
         player_b="Opponent",
-        match_length=7,
+        match_length=match_len,
         raw_metadata_json=json.dumps({
             "seeded": True,
             "engine": payload.get("engine", "GNU Backgammon 2-ply"),
@@ -151,3 +154,8 @@ def seed_stratified_benchmark(db: Session, fixture_path: Path | None = None) -> 
         "item_count": len(items),
         "splits": split_counts,
     }
+
+
+def seed_xg_v2_benchmark(db: Session) -> dict:
+    """Import the 18-position Real eXtremeGammon Blunders v2 benchmark into SQLite."""
+    return seed_stratified_benchmark(db, fixture_path=XG_V2_STRATIFIED_FIXTURE)

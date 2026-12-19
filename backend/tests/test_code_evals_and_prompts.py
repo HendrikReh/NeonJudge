@@ -112,6 +112,7 @@ def test_code_checks_fail_all_checks_on_empty_response():
         assert by_id["CODE_NO_GHOST_CHECKER"]["passed"] is False
         assert by_id["CODE_TARGET_MENTIONED"]["passed"] is False
         assert by_id["CODE_PIP_MATH_OK"]["passed"] is False
+        assert by_id["CODE_PIP_DIRECTION_OK"]["passed"] is False
 
 
 def test_code_checks_allow_post_bar_second_die_and_skip_point_lists():
@@ -129,6 +130,41 @@ def test_code_checks_allow_post_bar_second_die_and_skip_point_lists():
     res = run_code_checks(b_bar, (4, 1), "bar/21* 24/23", prose)
     assert res["passed"] is True
     assert res["failed_count"] == 0
+
+
+def test_code_pip_direction_catches_pip_race_flip_without_false_positives():
+    # Board where you have 145 pips and opponent has 152 pips -> you are 7 pips AHEAD (lower = ahead)
+    b_ahead = BoardState.from_point_maps(
+        you={13: 5, 8: 3, 6: 5, 4: 2},          # 65+24+30+8 = 127 pips
+        opp={1: 2, 12: 5, 17: 3, 19: 5},       # 2*24 + 5*13 + 3*8 + 5*6 = 167 pips -> you are 40 pips AHEAD
+    )
+    flipped_behind = (
+        "Play 13/4 to secure the anchor. Since you are 40 pips behind and facing a 40-pip deficit, "
+        "you must keep contact."
+    )
+    res_flip = run_code_checks(b_ahead, (5, 4), "13/4", flipped_behind)
+    by_id = {c["id"]: c for c in res_flip["checks"]}
+    assert by_id["CODE_PIP_DIRECTION_OK"]["passed"] is False
+    assert "40 pips behind" in by_id["CODE_PIP_DIRECTION_OK"]["details"]
+
+    # Correctly stating you are ahead OR that the opponent is behind MUST PASS
+    accurate = (
+        "Play 13/4. You are 40 pips ahead in the race, while your opponent is 40 pips behind "
+        "and has a 40-pip deficit."
+    )
+    res_ok = run_code_checks(b_ahead, (5, 4), "13/4", accurate)
+    assert {c["id"]: c for c in res_ok["checks"]}["CODE_PIP_DIRECTION_OK"]["passed"] is True
+
+    # Board where you are strictly BEHIND both before and after the move (185 vs 130)
+    b_behind = b_ahead.swap_sides()
+    flipped_ahead = "Play 24/20 13/8. You already have a 40-pip lead and are ahead in the race."
+    res_flip2 = run_code_checks(b_behind, (5, 4), "24/20 13/8", flipped_ahead)
+    assert {c["id"]: c for c in res_flip2["checks"]}["CODE_PIP_DIRECTION_OK"]["passed"] is False
+
+    # Conditional phrasing ("if you were 40 pips behind") MUST NOT false-positive
+    conditional = "Play 13/4. Even if you were 40 pips behind, this play stays flexible."
+    res_cond = run_code_checks(b_ahead, (5, 4), "13/4", conditional)
+    assert {c["id"]: c for c in res_cond["checks"]}["CODE_PIP_DIRECTION_OK"]["passed"] is True
 
 
 @pytest.mark.asyncio
@@ -189,3 +225,56 @@ async def test_omlx_enable_thinking_and_http_error_detail():
             user_prompt="usr",
         )
         assert err.error_message == "HTTP 409: Model failed to load: bad weights"
+
+
+def _target_ok(board: BoardState, dice, target: str, text: str) -> bool:
+    res = run_code_checks(board, dice, target, text)
+    return {c["id"]: c for c in res["checks"]}["CODE_TARGET_MENTIONED"]["passed"]
+
+
+def test_target_mentioned_accepts_equivalent_notations_on_real_xg_position():
+    import json
+
+    from app.engine.xgid import decode_xgid
+
+    fixture = Path(__file__).resolve().parents[2] / "sample_data" / "stratified_xg_blunders_v2.json"
+    item = next(i for i in json.loads(fixture.read_text())["items"] if i["id"] == "xg2_01")
+    board = decode_xgid(item["xgid"]).board
+    dice = tuple(item["dice"])
+    target = item["best_move"]
+    assert target == "16/10 10/6"
+
+    for text in (
+        "The best play is 16/6, bringing the back checker home safely.",
+        "Play 16/10/6 here.",
+        "Play 16/10 10/6 here.",
+        "Play 10/6 16/10 here.",
+        "Play **16/10** and **10/6** here.",
+        "Play `16/10, 10/6`.",
+    ):
+        assert _target_ok(board, dice, target, text), text
+
+    # Contrast-only mention must not count as addressing the target
+    assert not _target_ok(board, dice, target, "I prefer 13/9 13/7 for flexibility.")
+
+
+def test_target_mentioned_rejects_substring_false_positives():
+    b = _golden_board()
+    # Old substring check: "8/5" in "18/5*" and "7/5" in "17/5"
+    assert not _target_ok(b, (3, 2), "8/5* 7/5", "Consider 18/5* 17/5 instead.")
+    # Issue example: "6/1" is a substring of "16/11"
+    assert not _target_ok(b, (5, 2), "13/11 6/1", "Play 16/11 and 13/11.")
+    assert _target_ok(b, (5, 2), "13/11 6/1", "Play 13/11 6/1.")
+    # Hit marker is optional for equivalence
+    assert _target_ok(b, (3, 2), "8/5* 7/5", "Play 8/5 7/5 to make the point.")
+    # Parts scattered across separate sentences do not count as naming the play
+    assert not _target_ok(
+        b, (3, 2), "8/5* 7/5", "Hitting with 8/5* is tempting. Later, 7/5 might also help."
+    )
+
+
+def test_target_mentioned_handles_doubles_shorthand():
+    b = _golden_board()
+    for text in ("Play 13/7(2).", "Play 13/7 13/7.", "Play 13/10(2) 10/7(2).", "Play 13/10/7(2)."):
+        assert _target_ok(b, (3, 3), "13/7(2)", text), text
+    assert not _target_ok(b, (3, 3), "13/7(2)", "Play 13/7 only once.")

@@ -60,6 +60,11 @@ export const api = {
       '/api/benchmarks/seed-stratified',
       { method: 'POST' }
     ),
+  seedXgV2Benchmark: () =>
+    request<{ match_id: number; benchmark_id: number; name: string; item_count: number; splits: Record<string, number> }>(
+      '/api/benchmarks/seed-xg-v2',
+      { method: 'POST' }
+    ),
   getBenchmark: (id: number) =>
     request<{ id: number; name: string; description: string; items: BenchmarkItemData[] }>(`/api/benchmarks/${id}`),
   addBenchmarkItem: (benchmarkId: number, payload: Record<string, unknown>) =>

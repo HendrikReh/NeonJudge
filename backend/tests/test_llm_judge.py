@@ -135,6 +135,22 @@ def test_train_only_few_shot_anti_leakage_and_mock_judge_api(tmp_path):
         assert len(listed) == 1
         assert listed[0]["id"] == jr["id"]
 
+        # Verify Narrative Markdown, JSON, and CSV exports include LLM-as-Judge TPR/TNR & verdicts
+        md_resp = client.get(f"/api/export/session/{sess_id}/narrative.md")
+        assert md_resp.status_code == 200
+        assert "Binary LLM-as-Judge Validation" in md_resp.text
+        assert "mock-binary-judge" in md_resp.text
+        assert "Combined (Code + Judge, All)" in md_resp.text
+
+        json_resp = client.get(f"/api/export/session/{sess_id}/json")
+        assert json_resp.status_code == 200
+        assert len(json_resp.json()["judge_runs"]) == 1
+
+        csv_resp = client.get(f"/api/export/session/{sess_id}/csv")
+        assert csv_resp.status_code == 200
+        assert "latest_judge_verdict,latest_judge_model,latest_judge_reasoning" in csv_resp.text
+        assert "mock-binary-judge" in csv_resp.text
+
         # Delete judge run
         deleted = client.delete(f"/api/judges/{jr['id']}")
         assert deleted.status_code == 200

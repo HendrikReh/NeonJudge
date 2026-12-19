@@ -1,0 +1,1456 @@
+{
+  "name": "NeonJudge Real XG Blunders Benchmark v2 (18 positions)",
+  "description": "18 authentic 13-point tournament checkerplay blunders extracted directly from 9 real eXtremeGammon (.xg) matches in sample_data/. Stratified into leak-free train (6), dev (6), and test (6) splits with balanced coverage of Crawford, Cubed, Bar Entry, Bear-off, Doubles/Blitz, and Midgame Contact archetypes.",
+  "engine": "eXtremeGammon (embedded .xg analysis)",
+  "splits": {
+    "train": 6,
+    "dev": 6,
+    "test": 6
+  },
+  "items": [
+    {
+      "id": "xg2_01",
+      "split": "train",
+      "source_match": "Alvinek - Schiemann 13pt Backgammon Studio 2025_05_16 09_08_15.xg",
+      "game_num": 11,
+      "move_num": 12,
+      "xgid": "XGID=a-B-BbC-BB--bB--Bbae--b---:0:0:1:64:3:12:1:13:8",
+      "dice": [
+        6,
+        4
+      ],
+      "match_length": 13,
+      "away_player": 10,
+      "away_opp": 1,
+      "crawford": true,
+      "cube_value": 1,
+      "cube_owner": 0,
+      "best_move": "16/10 10/6",
+      "recorded_move": "13/9 13/7",
+      "contrast_move": "13/9 13/7",
+      "equity_loss": 0.088,
+      "analysis_source": "xg",
+      "tags": [
+        "Crawford",
+        "Gammon-Go",
+        "Race / Containment"
+      ],
+      "gold_checklist": [
+        {
+          "id": "c1",
+          "text": "Recognizes Crawford (10-away vs 1-away): cube is dead, need to maximize winning chances"
+        },
+        {
+          "id": "c2",
+          "text": "Explains why 16/10 10/6 dominates 13/9 13/7 structurally and safely"
+        }
+      ],
+      "expert_reference_note": "Real 13pt eXtremeGammon blunder from Alvinek - Schiemann 13pt Backgammon Studio 2025_05_16 09_08_15.xg (G11M12, 10a-1a, Crawford, cube 1): best 16/10 10/6 vs played 13/9 13/7 (-0.088 equity).",
+      "candidates": [
+        {
+          "rank": 1,
+          "move": "16/10 10/6",
+          "equity": 0.606,
+          "diff": 0.0,
+          "win_pct": 73.8,
+          "gammon_pct": 11.4,
+          "bg_pct": 0.3
+        },
+        {
+          "rank": 2,
+          "move": "16/10 13/9",
+          "equity": 0.569,
+          "diff": -0.037,
+          "win_pct": 70.9,
+          "gammon_pct": 13.2,
+          "bg_pct": 0.5
+        },
+        {
+          "rank": 3,
+          "move": "16/10 6/2",
+          "equity": 0.529,
+          "diff": -0.077,
+          "win_pct": 69.8,
+          "gammon_pct": 11.7,
+          "bg_pct": 0.4
+        },
+        {
+          "rank": 4,
+          "move": "13/9 13/7",
+          "equity": 0.518,
+          "diff": -0.088,
+          "win_pct": 69.4,
+          "gammon_pct": 11.5,
+          "bg_pct": 0.3
+        }
+      ]
+    },
+    {
+      "id": "xg2_02",
+      "split": "train",
+      "source_match": "golgitok - Schiemann 13pt Backgammon Studio 2025_03_13 11_02_14.xg",
+      "game_num": 7,
+      "move_num": 74,
+      "xgid": "XGID=-BBaCBD-----------a----bdA:1:-1:1:32:4:10:0:13:8",
+      "dice": [
+        3,
+        2
+      ],
+      "match_length": 13,
+      "away_player": 9,
+      "away_opp": 3,
+      "crawford": false,
+      "cube_value": 2,
+      "cube_owner": -1,
+      "best_move": "bar/22 5/3*",
+      "recorded_move": "bar/22 6/4",
+      "contrast_move": "bar/22 6/4",
+      "equity_loss": 0.299,
+      "analysis_source": "xg",
+      "tags": [
+        "Bar Entry",
+        "Cubed",
+        "Hitting / Blitz",
+        "Gammon-Go"
+      ],
+      "gold_checklist": [
+        {
+          "id": "c1",
+          "text": "Identifies the forced bar entry (bar/22) and the decisive tactical hit 5/3*"
+        },
+        {
+          "id": "c2",
+          "text": "Explains why hitting 5/3* crushes passive 6/4 on a 2-cube at 9a-3a"
+        }
+      ],
+      "expert_reference_note": "Real 13pt eXtremeGammon blunder from golgitok - Schiemann 13pt Backgammon Studio 2025_03_13 11_02_14.xg (G7M74, 9a-3a, cube 2): best bar/22 5/3* vs played bar/22 6/4 (-0.299 equity).",
+      "candidates": [
+        {
+          "rank": 1,
+          "move": "bar/22 5/3*",
+          "equity": -0.162,
+          "diff": 0.0,
+          "win_pct": 44.4,
+          "gammon_pct": 0.0,
+          "bg_pct": 0.0
+        },
+        {
+          "rank": 2,
+          "move": "bar/22 6/4",
+          "equity": -0.461,
+          "diff": -0.299,
+          "win_pct": 29.4,
+          "gammon_pct": 0.0,
+          "bg_pct": 0.0
+        },
+        {
+          "rank": 3,
+          "move": "bar/22 4/2",
+          "equity": -0.525,
+          "diff": -0.363,
+          "win_pct": 27.8,
+          "gammon_pct": 0.0,
+          "bg_pct": 0.0
+        },
+        {
+          "rank": 4,
+          "move": "bar/22 22/20",
+          "equity": -0.561,
+          "diff": -0.399,
+          "win_pct": 26.1,
+          "gammon_pct": 0.0,
+          "bg_pct": 0.0
+        }
+      ]
+    },
+    {
+      "id": "xg2_03",
+      "split": "train",
+      "source_match": "CanGumus - Schiemann 13pt Backgammon Studio 2025_07_07 18_56_18.xg",
+      "game_num": 3,
+      "move_num": 42,
+      "xgid": "XGID=bDBCCa-b---------cbe------:1:-1:1:31:4:0:0:13:8",
+      "dice": [
+        3,
+        1
+      ],
+      "match_length": 13,
+      "away_player": 9,
+      "away_opp": 13,
+      "crawford": false,
+      "cube_value": 2,
+      "cube_owner": -1,
+      "best_move": "4/1 3/2",
+      "recorded_move": "4/1 1/off",
+      "contrast_move": "4/1 1/off",
+      "equity_loss": 0.08,
+      "analysis_source": "xg",
+      "tags": [
+        "Bear-off",
+        "Cubed",
+        "Safety"
+      ],
+      "gold_checklist": [
+        {
+          "id": "c1",
+          "text": "Accounts for contact / safety during the bear-off on a 2-cube"
+        },
+        {
+          "id": "c2",
+          "text": "Explains why 4/1 3/2 avoids leaving unnecessary shots compared to 4/1 1/off"
+        }
+      ],
+      "expert_reference_note": "Real 13pt eXtremeGammon blunder from CanGumus - Schiemann 13pt Backgammon Studio 2025_07_07 18_56_18.xg (G3M42, 9a-13a, cube 2): best 4/1 3/2 vs played 4/1 1/off (-0.080 equity).",
+      "candidates": [
+        {
+          "rank": 1,
+          "move": "4/1 3/2",
+          "equity": 1.941,
+          "diff": 0.0,
+          "win_pct": 99.0,
+          "gammon_pct": 98.0,
+          "bg_pct": 1.6
+        },
+        {
+          "rank": 2,
+          "move": "4/1 1/off",
+          "equity": 1.861,
+          "diff": -0.08,
+          "win_pct": 96.9,
+          "gammon_pct": 94.4,
+          "bg_pct": 2.4
+        },
+        {
+          "rank": 3,
+          "move": "3/off 1/off",
+          "equity": 1.684,
+          "diff": -0.257,
+          "win_pct": 92.3,
+          "gammon_pct": 86.6,
+          "bg_pct": 5.2
+        },
+        {
+          "rank": 4,
+          "move": "4/3 4/1",
+          "equity": 1.365,
+          "diff": -0.576,
+          "win_pct": 84.2,
+          "gammon_pct": 78.6,
+          "bg_pct": 1.2
+        }
+      ]
+    },
+    {
+      "id": "xg2_04",
+      "split": "train",
+      "source_match": "CanGumus - Schiemann 13pt Backgammon Studio 2025_07_07 18_56_18.xg",
+      "game_num": 3,
+      "move_num": 8,
+      "xgid": "XGID=b-B---CbDA--ABa--cbe-AA---:1:-1:1:32:4:0:0:13:8",
+      "dice": [
+        3,
+        2
+      ],
+      "match_length": 13,
+      "away_player": 9,
+      "away_opp": 13,
+      "crawford": false,
+      "cube_value": 2,
+      "cube_owner": -1,
+      "best_move": "22/20 12/9",
+      "recorded_move": "13/11 13/10",
+      "contrast_move": "13/11 13/10",
+      "equity_loss": 0.23,
+      "analysis_source": "xg",
+      "tags": [
+        "Cubed",
+        "Holding",
+        "Midgame Contact"
+      ],
+      "gold_checklist": [
+        {
+          "id": "c1",
+          "text": "Identifies the 2-cube ownership context (opponent holds the 2-cube at 9a-13a)"
+        },
+        {
+          "id": "c2",
+          "text": "Explains why 22/20 12/9 improves position and timing over passive 13/11 13/10"
+        }
+      ],
+      "expert_reference_note": "Real 13pt eXtremeGammon blunder from CanGumus - Schiemann 13pt Backgammon Studio 2025_07_07 18_56_18.xg (G3M8, 9a-13a, cube 2): best 22/20 12/9 vs played 13/11 13/10 (-0.230 equity).",
+      "candidates": [
+        {
+          "rank": 1,
+          "move": "22/20 12/9",
+          "equity": 0.272,
+          "diff": 0.0,
+          "win_pct": 64.3,
+          "gammon_pct": 28.0,
+          "bg_pct": 1.4
+        },
+        {
+          "rank": 2,
+          "move": "12/9 8/6",
+          "equity": 0.238,
+          "diff": -0.034,
+          "win_pct": 63.2,
+          "gammon_pct": 28.8,
+          "bg_pct": 1.4
+        },
+        {
+          "rank": 3,
+          "move": "13/10 12/10",
+          "equity": 0.151,
+          "diff": -0.121,
+          "win_pct": 60.9,
+          "gammon_pct": 27.8,
+          "bg_pct": 1.6
+        },
+        {
+          "rank": 4,
+          "move": "13/11 12/9",
+          "equity": 0.146,
+          "diff": -0.126,
+          "win_pct": 60.6,
+          "gammon_pct": 28.5,
+          "bg_pct": 1.7
+        },
+        {
+          "rank": 10,
+          "move": "13/11 13/10",
+          "equity": 0.042,
+          "diff": -0.23,
+          "win_pct": 57.8,
+          "gammon_pct": 28.1,
+          "bg_pct": 1.5
+        }
+      ]
+    },
+    {
+      "id": "xg2_05",
+      "split": "train",
+      "source_match": "Schiemann - Kaia 13pt Backgammon Studio 2025_06_18 19_07_21.xg",
+      "game_num": 12,
+      "move_num": 25,
+      "xgid": "XGID=--a-BBB-BA----cb--BcbbbBB-:0:0:1:11:5:11:0:13:8",
+      "dice": [
+        1,
+        1
+      ],
+      "match_length": 13,
+      "away_player": 8,
+      "away_opp": 2,
+      "crawford": false,
+      "cube_value": 1,
+      "cube_owner": 0,
+      "best_move": "18/17 18/17 9/8 8/7",
+      "recorded_move": "4/3 4/3 3/2* 3/2",
+      "contrast_move": "4/3 4/3 3/2* 3/2",
+      "equity_loss": 0.335,
+      "analysis_source": "xg",
+      "tags": [
+        "Doubles",
+        "Prime / Escape",
+        "Gammon-Go"
+      ],
+      "gold_checklist": [
+        {
+          "id": "c1",
+          "text": "Recognizes the 8a-2a match score (opponent 2-away) and gammon/win urgency"
+        },
+        {
+          "id": "c2",
+          "text": "Explains why 18/17(2) 9/8 8/7 outperforms crunching/hitting 4/3(2) 3/2* 3/2"
+        }
+      ],
+      "expert_reference_note": "Real 13pt eXtremeGammon blunder from Schiemann - Kaia 13pt Backgammon Studio 2025_06_18 19_07_21.xg (G12M25, 8a-2a, cube 1): best 18/17 18/17 9/8 8/7 vs played 4/3 4/3 3/2* 3/2 (-0.335 equity).",
+      "candidates": [
+        {
+          "rank": 1,
+          "move": "18/17 18/17 9/8 8/7",
+          "equity": -0.323,
+          "diff": 0.0,
+          "win_pct": 40.8,
+          "gammon_pct": 3.9,
+          "bg_pct": 0.1
+        },
+        {
+          "rank": 2,
+          "move": "18/17 18/17 17/16 17/16",
+          "equity": -0.354,
+          "diff": -0.031,
+          "win_pct": 39.5,
+          "gammon_pct": 4.5,
+          "bg_pct": 0.2
+        },
+        {
+          "rank": 3,
+          "move": "18/17 18/17 8/7 8/7",
+          "equity": -0.371,
+          "diff": -0.048,
+          "win_pct": 38.8,
+          "gammon_pct": 4.5,
+          "bg_pct": 0.2
+        },
+        {
+          "rank": 4,
+          "move": "9/8 8/7 8/7 4/3",
+          "equity": -0.392,
+          "diff": -0.069,
+          "win_pct": 39.6,
+          "gammon_pct": 2.7,
+          "bg_pct": 0.1
+        },
+        {
+          "rank": 11,
+          "move": "4/3 4/3 3/2* 3/2",
+          "equity": -0.658,
+          "diff": -0.335,
+          "win_pct": 31.7,
+          "gammon_pct": 2.4,
+          "bg_pct": 0.1
+        }
+      ]
+    },
+    {
+      "id": "xg2_06",
+      "split": "train",
+      "source_match": "Schiemann - Kaia 13pt Backgammon Studio 2025_06_18 19_07_21.xg",
+      "game_num": 11,
+      "move_num": 16,
+      "xgid": "XGID=-Aa--BDBB---dBB--a-cbb-b--:0:0:1:41:4:11:0:13:8",
+      "dice": [
+        4,
+        1
+      ],
+      "match_length": 13,
+      "away_player": 9,
+      "away_opp": 2,
+      "crawford": false,
+      "cube_value": 1,
+      "cube_owner": 0,
+      "best_move": "6/2* 2/1",
+      "recorded_move": "14/13 14/10",
+      "contrast_move": "14/13 14/10",
+      "equity_loss": 0.207,
+      "analysis_source": "xg",
+      "tags": [
+        "Midgame Contact",
+        "Hitting / Blitz",
+        "Gammon-Go"
+      ],
+      "gold_checklist": [
+        {
+          "id": "c1",
+          "text": "Explains why attacking with 6/2* 2/1 seizes initiative over passive 14/13 14/10"
+        },
+        {
+          "id": "c2",
+          "text": "Accounts for the 9a-2a score where aggressive counterplay is vital"
+        }
+      ],
+      "expert_reference_note": "Real 13pt eXtremeGammon blunder from Schiemann - Kaia 13pt Backgammon Studio 2025_06_18 19_07_21.xg (G11M16, 9a-2a, cube 1): best 6/2* 2/1 vs played 14/13 14/10 (-0.207 equity).",
+      "candidates": [
+        {
+          "rank": 1,
+          "move": "6/2* 2/1",
+          "equity": 0.757,
+          "diff": 0.0,
+          "win_pct": 67.2,
+          "gammon_pct": 11.7,
+          "bg_pct": 0.1
+        },
+        {
+          "rank": 2,
+          "move": "6/5 5/1",
+          "equity": 0.599,
+          "diff": -0.158,
+          "win_pct": 64.4,
+          "gammon_pct": 8.7,
+          "bg_pct": 0.1
+        },
+        {
+          "rank": 3,
+          "move": "14/13 14/10",
+          "equity": 0.55,
+          "diff": -0.207,
+          "win_pct": 64.0,
+          "gammon_pct": 6.8,
+          "bg_pct": 0.1
+        },
+        {
+          "rank": 4,
+          "move": "14/10 6/5",
+          "equity": 0.294,
+          "diff": -0.463,
+          "win_pct": 57.1,
+          "gammon_pct": 6.4,
+          "bg_pct": 0.1
+        }
+      ]
+    },
+    {
+      "id": "xg2_07",
+      "split": "dev",
+      "source_match": "Schiemann - Kaia 13pt Backgammon Studio 2025_06_18 19_07_21.xg",
+      "game_num": 13,
+      "move_num": 17,
+      "xgid": "XGID=--BABaC-C---b----cBc-bbbB-:0:0:1:42:5:12:1:13:8",
+      "dice": [
+        4,
+        2
+      ],
+      "match_length": 13,
+      "away_player": 8,
+      "away_opp": 1,
+      "crawford": true,
+      "cube_value": 1,
+      "cube_owner": 0,
+      "best_move": "24/20 20/18",
+      "recorded_move": "8/4 3/1",
+      "contrast_move": "8/4 3/1",
+      "equity_loss": 0.085,
+      "analysis_source": "xg",
+      "tags": [
+        "Crawford",
+        "Escape / Anchor"
+      ],
+      "gold_checklist": [
+        {
+          "id": "c1",
+          "text": "Recognizes Crawford (8-away vs 1-away) with no doubling cube"
+        },
+        {
+          "id": "c2",
+          "text": "Explains why escaping with 24/20 20/18 beats burying checkers with 8/4 3/1"
+        }
+      ],
+      "expert_reference_note": "Real 13pt eXtremeGammon blunder from Schiemann - Kaia 13pt Backgammon Studio 2025_06_18 19_07_21.xg (G13M17, 8a-1a, Crawford, cube 1): best 24/20 20/18 vs played 8/4 3/1 (-0.085 equity).",
+      "candidates": [
+        {
+          "rank": 1,
+          "move": "24/20 20/18",
+          "equity": -0.366,
+          "diff": 0.0,
+          "win_pct": 29.3,
+          "gammon_pct": 4.3,
+          "bg_pct": 0.1
+        },
+        {
+          "rank": 2,
+          "move": "24/20 8/6",
+          "equity": -0.436,
+          "diff": -0.07,
+          "win_pct": 25.6,
+          "gammon_pct": 4.5,
+          "bg_pct": 0.2
+        },
+        {
+          "rank": 3,
+          "move": "8/4 4/2",
+          "equity": -0.445,
+          "diff": -0.079,
+          "win_pct": 25.8,
+          "gammon_pct": 3.4,
+          "bg_pct": 0.1
+        },
+        {
+          "rank": 4,
+          "move": "8/4 3/1",
+          "equity": -0.451,
+          "diff": -0.085,
+          "win_pct": 25.5,
+          "gammon_pct": 3.4,
+          "bg_pct": 0.1
+        }
+      ]
+    },
+    {
+      "id": "xg2_08",
+      "split": "dev",
+      "source_match": "Schiemann - grogfather14 13pt Backgammon Studio 2025_03_15 13_56_43.xg",
+      "game_num": 7,
+      "move_num": 5,
+      "xgid": "XGID=-a----E-C---bD---dce---B-A:0:0:1:51:5:2:0:13:8",
+      "dice": [
+        5,
+        1
+      ],
+      "match_length": 13,
+      "away_player": 8,
+      "away_opp": 11,
+      "crawford": false,
+      "cube_value": 1,
+      "cube_owner": 0,
+      "best_move": "bar/20 6/5",
+      "recorded_move": "bar/24 13/8",
+      "contrast_move": "bar/24 13/8",
+      "equity_loss": 0.203,
+      "analysis_source": "xg",
+      "tags": [
+        "Bar Entry",
+        "Anchor / Timing"
+      ],
+      "gold_checklist": [
+        {
+          "id": "c1",
+          "text": "Compares entering on the 20-point (bar/20 6/5) vs deep bar/24 13/8"
+        },
+        {
+          "id": "c2",
+          "text": "Explains the race, escape, and blot-exposure trade-offs accurately"
+        }
+      ],
+      "expert_reference_note": "Real 13pt eXtremeGammon blunder from Schiemann - grogfather14 13pt Backgammon Studio 2025_03_15 13_56_43.xg (G7M5, 8a-11a, cube 1): best bar/20 6/5 vs played bar/24 13/8 (-0.203 equity).",
+      "candidates": [
+        {
+          "rank": 1,
+          "move": "bar/20 6/5",
+          "equity": -0.76,
+          "diff": 0.0,
+          "win_pct": 35.6,
+          "gammon_pct": 6.3,
+          "bg_pct": 0.2
+        },
+        {
+          "rank": 2,
+          "move": "bar/20 8/7",
+          "equity": -0.895,
+          "diff": -0.135,
+          "win_pct": 33.5,
+          "gammon_pct": 5.8,
+          "bg_pct": 0.2
+        },
+        {
+          "rank": 3,
+          "move": "bar/24 6/1*",
+          "equity": -0.96,
+          "diff": -0.2,
+          "win_pct": 31.2,
+          "gammon_pct": 6.3,
+          "bg_pct": 0.2
+        },
+        {
+          "rank": 4,
+          "move": "bar/24 13/8",
+          "equity": -0.963,
+          "diff": -0.203,
+          "win_pct": 31.0,
+          "gammon_pct": 5.6,
+          "bg_pct": 0.2
+        }
+      ]
+    },
+    {
+      "id": "xg2_09",
+      "split": "dev",
+      "source_match": "dannyleprotto - Schiemann 13pt Backgammon Studio 2025_04_26 08_15_26.xg",
+      "game_num": 3,
+      "move_num": 34,
+      "xgid": "XGID=aBbDCCC-----b--b---bbbb---:3:-1:1:53:1:1:0:13:8",
+      "dice": [
+        5,
+        3
+      ],
+      "match_length": 13,
+      "away_player": 12,
+      "away_opp": 12,
+      "crawford": false,
+      "cube_value": 8,
+      "cube_owner": -1,
+      "best_move": "6/3 5/off",
+      "recorded_move": "6/1 3/off",
+      "contrast_move": "6/1 3/off",
+      "equity_loss": 0.059,
+      "analysis_source": "xg",
+      "tags": [
+        "Bear-off",
+        "Cubed",
+        "Race"
+      ],
+      "gold_checklist": [
+        {
+          "id": "c1",
+          "text": "Notes the massive 8-cube stakes at 12a-12a where every wastage pip counts"
+        },
+        {
+          "id": "c2",
+          "text": "Explains why 6/3 5/off optimizes bear-off efficiency over 6/1 3/off"
+        }
+      ],
+      "expert_reference_note": "Real 13pt eXtremeGammon blunder from dannyleprotto - Schiemann 13pt Backgammon Studio 2025_04_26 08_15_26.xg (G3M34, 12a-12a, cube 8): best 6/3 5/off vs played 6/1 3/off (-0.059 equity).",
+      "candidates": [
+        {
+          "rank": 1,
+          "move": "6/3 5/off",
+          "equity": 0.823,
+          "diff": 0.0,
+          "win_pct": 82.7,
+          "gammon_pct": 65.5,
+          "bg_pct": 3.4
+        },
+        {
+          "rank": 2,
+          "move": "6/1 3/off",
+          "equity": 0.764,
+          "diff": -0.059,
+          "win_pct": 80.3,
+          "gammon_pct": 63.2,
+          "bg_pct": 3.0
+        },
+        {
+          "rank": 3,
+          "move": "5/off 3/off",
+          "equity": 0.736,
+          "diff": -0.087,
+          "win_pct": 79.1,
+          "gammon_pct": 63.2,
+          "bg_pct": 3.3
+        },
+        {
+          "rank": 4,
+          "move": "5/off 4/1",
+          "equity": 0.682,
+          "diff": -0.141,
+          "win_pct": 77.2,
+          "gammon_pct": 58.9,
+          "bg_pct": 2.0
+        }
+      ]
+    },
+    {
+      "id": "xg2_10",
+      "split": "dev",
+      "source_match": "Schiemann - Kaia 13pt Backgammon Studio 2025_06_18 19_07_21.xg",
+      "game_num": 4,
+      "move_num": 39,
+      "xgid": "XGID=-BBBBBBA----b------Bcabdc-:1:1:1:31:1:5:0:13:8",
+      "dice": [
+        3,
+        1
+      ],
+      "match_length": 13,
+      "away_player": 12,
+      "away_opp": 8,
+      "crawford": false,
+      "cube_value": 2,
+      "cube_owner": 1,
+      "best_move": "19/16 7/6",
+      "recorded_move": "7/4 4/3",
+      "contrast_move": "7/4 4/3",
+      "equity_loss": 0.206,
+      "analysis_source": "xg",
+      "tags": [
+        "Cubed",
+        "Holding",
+        "Timing"
+      ],
+      "gold_checklist": [
+        {
+          "id": "c1",
+          "text": "Recognizes you own the 2-cube at 12a-8a"
+        },
+        {
+          "id": "c2",
+          "text": "Explains why 19/16 7/6 preserves structure and mobility vs crunching 7/4 4/3"
+        }
+      ],
+      "expert_reference_note": "Real 13pt eXtremeGammon blunder from Schiemann - Kaia 13pt Backgammon Studio 2025_06_18 19_07_21.xg (G4M39, 12a-8a, cube 2): best 19/16 7/6 vs played 7/4 4/3 (-0.206 equity).",
+      "candidates": [
+        {
+          "rank": 1,
+          "move": "19/16 7/6",
+          "equity": 0.076,
+          "diff": 0.0,
+          "win_pct": 42.5,
+          "gammon_pct": 8.2,
+          "bg_pct": 0.3
+        },
+        {
+          "rank": 2,
+          "move": "19/16 16/15",
+          "equity": 0.024,
+          "diff": -0.052,
+          "win_pct": 40.5,
+          "gammon_pct": 7.3,
+          "bg_pct": 0.3
+        },
+        {
+          "rank": 3,
+          "move": "19/18 7/4",
+          "equity": -0.073,
+          "diff": -0.149,
+          "win_pct": 37.8,
+          "gammon_pct": 6.4,
+          "bg_pct": 0.3
+        },
+        {
+          "rank": 4,
+          "move": "19/16 2/1",
+          "equity": -0.107,
+          "diff": -0.183,
+          "win_pct": 36.6,
+          "gammon_pct": 4.6,
+          "bg_pct": 0.1
+        },
+        {
+          "rank": 6,
+          "move": "7/4 4/3",
+          "equity": -0.13,
+          "diff": -0.206,
+          "win_pct": 36.1,
+          "gammon_pct": 4.2,
+          "bg_pct": 0.1
+        }
+      ]
+    },
+    {
+      "id": "xg2_11",
+      "split": "dev",
+      "source_match": "dannyleprotto - Schiemann 13pt Backgammon Studio 2025_04_26 08_15_26.xg",
+      "game_num": 3,
+      "move_num": 4,
+      "xgid": "XGID=-b--B-D-B---eE---a-c-bb-B-:0:0:1:33:1:1:0:13:8",
+      "dice": [
+        3,
+        3
+      ],
+      "match_length": 13,
+      "away_player": 12,
+      "away_opp": 12,
+      "crawford": false,
+      "cube_value": 1,
+      "cube_owner": 0,
+      "best_move": "8/5 8/5 6/3 6/3",
+      "recorded_move": "13/10 13/10 10/7 10/7",
+      "contrast_move": "13/10 13/10 10/7 10/7",
+      "equity_loss": 0.278,
+      "analysis_source": "xg",
+      "tags": [
+        "Doubles",
+        "Prime / Blitz"
+      ],
+      "gold_checklist": [
+        {
+          "id": "c1",
+          "text": "Explains why making two inner-board points (8/5(2) 6/3(2)) crushes 13/10(2) 10/7(2)"
+        },
+        {
+          "id": "c2",
+          "text": "Connects home-board strength to trapping opponent's back checkers and gammon threat"
+        }
+      ],
+      "expert_reference_note": "Real 13pt eXtremeGammon blunder from dannyleprotto - Schiemann 13pt Backgammon Studio 2025_04_26 08_15_26.xg (G3M4, 12a-12a, cube 1): best 8/5 8/5 6/3 6/3 vs played 13/10 13/10 10/7 10/7 (-0.278 equity).",
+      "candidates": [
+        {
+          "rank": 1,
+          "move": "8/5 8/5 6/3 6/3",
+          "equity": 0.397,
+          "diff": 0.0,
+          "win_pct": 59.1,
+          "gammon_pct": 22.3,
+          "bg_pct": 1.4
+        },
+        {
+          "rank": 2,
+          "move": "13/10 13/10 8/5 8/5",
+          "equity": 0.148,
+          "diff": -0.249,
+          "win_pct": 53.4,
+          "gammon_pct": 18.4,
+          "bg_pct": 1.1
+        },
+        {
+          "rank": 3,
+          "move": "13/10 13/10 10/7 10/7",
+          "equity": 0.119,
+          "diff": -0.278,
+          "win_pct": 52.9,
+          "gammon_pct": 17.3,
+          "bg_pct": 1.0
+        },
+        {
+          "rank": 4,
+          "move": "13/10 13/10 6/3 6/3",
+          "equity": 0.102,
+          "diff": -0.295,
+          "win_pct": 52.7,
+          "gammon_pct": 17.4,
+          "bg_pct": 1.2
+        }
+      ]
+    },
+    {
+      "id": "xg2_12",
+      "split": "dev",
+      "source_match": "ERMOLOV - Schiemann 13pt Backgammon Studio 2025_03_10 20_13_08.xg",
+      "game_num": 2,
+      "move_num": 7,
+      "xgid": "XGID=-----bEBBB--dB---c-d-B-b--:0:0:1:63:0:1:0:13:8",
+      "dice": [
+        6,
+        3
+      ],
+      "match_length": 13,
+      "away_player": 13,
+      "away_opp": 12,
+      "crawford": false,
+      "cube_value": 1,
+      "cube_owner": 0,
+      "best_move": "9/3 6/3",
+      "recorded_move": "21/15 6/3",
+      "contrast_move": "21/15 6/3",
+      "equity_loss": 0.205,
+      "analysis_source": "xg",
+      "tags": [
+        "Midgame Contact",
+        "Prime / Home Board"
+      ],
+      "gold_checklist": [
+        {
+          "id": "c1",
+          "text": "Explains why making the 3-point (9/3 6/3) beats running 21/15 6/3"
+        },
+        {
+          "id": "c2",
+          "text": "Correctly reads the canonical pip race and blot risks"
+        }
+      ],
+      "expert_reference_note": "Real 13pt eXtremeGammon blunder from ERMOLOV - Schiemann 13pt Backgammon Studio 2025_03_10 20_13_08.xg (G2M7, 13a-12a, cube 1): best 9/3 6/3 vs played 21/15 6/3 (-0.205 equity).",
+      "candidates": [
+        {
+          "rank": 1,
+          "move": "9/3 6/3",
+          "equity": 0.015,
+          "diff": 0.0,
+          "win_pct": 49.7,
+          "gammon_pct": 8.9,
+          "bg_pct": 0.3
+        },
+        {
+          "rank": 2,
+          "move": "13/10 13/7",
+          "equity": -0.015,
+          "diff": -0.03,
+          "win_pct": 49.3,
+          "gammon_pct": 7.6,
+          "bg_pct": 0.3
+        },
+        {
+          "rank": 3,
+          "move": "13/7 6/3",
+          "equity": -0.025,
+          "diff": -0.04,
+          "win_pct": 49.2,
+          "gammon_pct": 7.3,
+          "bg_pct": 0.3
+        },
+        {
+          "rank": 4,
+          "move": "9/6 9/3",
+          "equity": -0.031,
+          "diff": -0.046,
+          "win_pct": 49.1,
+          "gammon_pct": 7.0,
+          "bg_pct": 0.2
+        },
+        {
+          "rank": 10,
+          "move": "21/15 6/3",
+          "equity": -0.19,
+          "diff": -0.205,
+          "win_pct": 47.2,
+          "gammon_pct": 7.0,
+          "bg_pct": 0.3
+        }
+      ]
+    },
+    {
+      "id": "xg2_13",
+      "split": "test",
+      "source_match": "McDally - Schiemann 13pt Backgammon Studio 2025_03_17 09_50_57.xg",
+      "game_num": 6,
+      "move_num": 8,
+      "xgid": "XGID=--ABb-D-C---bC---cbbb-bAA-:0:0:1:21:0:12:1:13:8",
+      "dice": [
+        2,
+        1
+      ],
+      "match_length": 13,
+      "away_player": 13,
+      "away_opp": 1,
+      "crawford": true,
+      "cube_value": 1,
+      "cube_owner": 0,
+      "best_move": "23/21 3/2",
+      "recorded_move": "24/23 13/11",
+      "contrast_move": "24/23 13/11",
+      "equity_loss": 0.067,
+      "analysis_source": "xg",
+      "tags": [
+        "Crawford",
+        "Opening / Early Contact"
+      ],
+      "gold_checklist": [
+        {
+          "id": "c1",
+          "text": "Recognizes Crawford (13-away vs 1-away): trailing badly with dead cube"
+        },
+        {
+          "id": "c2",
+          "text": "Explains why 23/21 3/2 outperforms 24/23 13/11 on balance of safety and development"
+        }
+      ],
+      "expert_reference_note": "Real 13pt eXtremeGammon blunder from McDally - Schiemann 13pt Backgammon Studio 2025_03_17 09_50_57.xg (G6M8, 13a-1a, Crawford, cube 1): best 23/21 3/2 vs played 24/23 13/11 (-0.067 equity).",
+      "candidates": [
+        {
+          "rank": 1,
+          "move": "23/21 3/2",
+          "equity": -0.437,
+          "diff": 0.0,
+          "win_pct": 27.6,
+          "gammon_pct": 5.3,
+          "bg_pct": 0.2
+        },
+        {
+          "rank": 2,
+          "move": "24/23 23/21",
+          "equity": -0.438,
+          "diff": -0.001,
+          "win_pct": 27.6,
+          "gammon_pct": 5.3,
+          "bg_pct": 0.2
+        },
+        {
+          "rank": 3,
+          "move": "23/21 2/1",
+          "equity": -0.439,
+          "diff": -0.002,
+          "win_pct": 27.5,
+          "gammon_pct": 5.5,
+          "bg_pct": 0.2
+        },
+        {
+          "rank": 4,
+          "move": "23/21 6/5",
+          "equity": -0.454,
+          "diff": -0.017,
+          "win_pct": 26.8,
+          "gammon_pct": 5.5,
+          "bg_pct": 0.2
+        },
+        {
+          "rank": 8,
+          "move": "24/23 13/11",
+          "equity": -0.504,
+          "diff": -0.067,
+          "win_pct": 24.3,
+          "gammon_pct": 4.6,
+          "bg_pct": 0.2
+        }
+      ]
+    },
+    {
+      "id": "xg2_14",
+      "split": "test",
+      "source_match": "Schiemann - Kaia 13pt Backgammon Studio 2025_06_18 19_07_21.xg",
+      "game_num": 4,
+      "move_num": 16,
+      "xgid": "XGID=-BaBB--aD-a-bD--bc-e-----A:0:0:1:22:5:1:0:13:8",
+      "dice": [
+        2,
+        2
+      ],
+      "match_length": 13,
+      "away_player": 8,
+      "away_opp": 12,
+      "crawford": false,
+      "cube_value": 1,
+      "cube_owner": 0,
+      "best_move": "bar/23 23/21 8/6 8/6",
+      "recorded_move": "bar/23 23/21 4/2* 4/2",
+      "contrast_move": "bar/23 23/21 4/2* 4/2",
+      "equity_loss": 0.18,
+      "analysis_source": "xg",
+      "tags": [
+        "Bar Entry",
+        "Doubles",
+        "Hitting / Blitz"
+      ],
+      "gold_checklist": [
+        {
+          "id": "c1",
+          "text": "Explains why entering and making the 6-point (bar/23 23/21 8/6(2)) beats 4/2* 4/2"
+        },
+        {
+          "id": "c2",
+          "text": "Accurately evaluates board structure, direct return shots, and priming value"
+        }
+      ],
+      "expert_reference_note": "Real 13pt eXtremeGammon blunder from Schiemann - Kaia 13pt Backgammon Studio 2025_06_18 19_07_21.xg (G4M16, 8a-12a, cube 1): best bar/23 23/21 8/6 8/6 vs played bar/23 23/21 4/2* 4/2 (-0.180 equity).",
+      "candidates": [
+        {
+          "rank": 1,
+          "move": "bar/23 23/21 8/6 8/6",
+          "equity": 0.731,
+          "diff": 0.0,
+          "win_pct": 66.2,
+          "gammon_pct": 28.8,
+          "bg_pct": 0.6
+        },
+        {
+          "rank": 2,
+          "move": "bar/23 23/21 4/2* 4/2",
+          "equity": 0.551,
+          "diff": -0.18,
+          "win_pct": 63.6,
+          "gammon_pct": 28.2,
+          "bg_pct": 0.7
+        },
+        {
+          "rank": 3,
+          "move": "bar/23 13/11 8/6 8/6",
+          "equity": 0.533,
+          "diff": -0.198,
+          "win_pct": 61.9,
+          "gammon_pct": 27.1,
+          "bg_pct": 0.6
+        },
+        {
+          "rank": 4,
+          "move": "bar/23 23/21 13/11 13/11",
+          "equity": 0.478,
+          "diff": -0.253,
+          "win_pct": 62.2,
+          "gammon_pct": 23.1,
+          "bg_pct": 0.5
+        }
+      ]
+    },
+    {
+      "id": "xg2_15",
+      "split": "test",
+      "source_match": "golgitok - Schiemann 13pt Backgammon Studio 2025_03_13 11_02_14.xg",
+      "game_num": 7,
+      "move_num": 33,
+      "xgid": "XGID=acDBDBB-----c--a-c-d------:0:0:1:41:10:4:0:13:8",
+      "dice": [
+        4,
+        1
+      ],
+      "match_length": 13,
+      "away_player": 3,
+      "away_opp": 9,
+      "crawford": false,
+      "cube_value": 1,
+      "cube_owner": 0,
+      "best_move": "4/3 4/off",
+      "recorded_move": "6/5 6/2",
+      "contrast_move": "6/5 6/2",
+      "equity_loss": 0.055,
+      "analysis_source": "xg",
+      "tags": [
+        "Bear-off",
+        "Gammon-Save",
+        "Race"
+      ],
+      "gold_checklist": [
+        {
+          "id": "c1",
+          "text": "Recognizes 3a-9a match score (leading 3-away vs 9-away, protecting lead)"
+        },
+        {
+          "id": "c2",
+          "text": "Explains why bearing off a checker (4/3 4/off) beats playing safe inside with 6/5 6/2"
+        }
+      ],
+      "expert_reference_note": "Real 13pt eXtremeGammon blunder from golgitok - Schiemann 13pt Backgammon Studio 2025_03_13 11_02_14.xg (G7M33, 3a-9a, cube 1): best 4/3 4/off vs played 6/5 6/2 (-0.055 equity).",
+      "candidates": [
+        {
+          "rank": 1,
+          "move": "4/3 4/off",
+          "equity": 1.163,
+          "diff": 0.0,
+          "win_pct": 78.0,
+          "gammon_pct": 62.7,
+          "bg_pct": 13.3
+        },
+        {
+          "rank": 2,
+          "move": "6/5 6/2",
+          "equity": 1.108,
+          "diff": -0.055,
+          "win_pct": 76.5,
+          "gammon_pct": 61.4,
+          "bg_pct": 12.1
+        },
+        {
+          "rank": 3,
+          "move": "6/5 4/off",
+          "equity": 0.993,
+          "diff": -0.17,
+          "win_pct": 73.2,
+          "gammon_pct": 57.5,
+          "bg_pct": 12.3
+        },
+        {
+          "rank": 4,
+          "move": "6/2 4/3",
+          "equity": 0.905,
+          "diff": -0.258,
+          "win_pct": 70.8,
+          "gammon_pct": 56.1,
+          "bg_pct": 10.4
+        }
+      ]
+    },
+    {
+      "id": "xg2_16",
+      "split": "test",
+      "source_match": "Schiemann - JLee 13pt Backgammon Studio 2025_03_23 16_09_21.xg",
+      "game_num": 6,
+      "move_num": 39,
+      "xgid": "XGID=-abBBBB-AAA-bC--Ababda----:1:-1:1:63:6:6:0:13:8",
+      "dice": [
+        6,
+        3
+      ],
+      "match_length": 13,
+      "away_player": 7,
+      "away_opp": 7,
+      "crawford": false,
+      "cube_value": 2,
+      "cube_owner": -1,
+      "best_move": "13/7 10/7",
+      "recorded_move": "10/4 4/1*",
+      "contrast_move": "10/4 4/1*",
+      "equity_loss": 0.193,
+      "analysis_source": "xg",
+      "tags": [
+        "Cubed",
+        "Hitting / Blitz",
+        "Safety"
+      ],
+      "gold_checklist": [
+        {
+          "id": "c1",
+          "text": "Recognizes 7a-7a with opponent owning the 2-cube"
+        },
+        {
+          "id": "c2",
+          "text": "Explains why making the bar-point (13/7 10/7) dominates loose hit 10/4 4/1*"
+        }
+      ],
+      "expert_reference_note": "Real 13pt eXtremeGammon blunder from Schiemann - JLee 13pt Backgammon Studio 2025_03_23 16_09_21.xg (G6M39, 7a-7a, cube 2): best 13/7 10/7 vs played 10/4 4/1* (-0.193 equity).",
+      "candidates": [
+        {
+          "rank": 1,
+          "move": "13/7 10/7",
+          "equity": 0.744,
+          "diff": 0.0,
+          "win_pct": 78.4,
+          "gammon_pct": 26.4,
+          "bg_pct": 2.2
+        },
+        {
+          "rank": 2,
+          "move": "16/10 8/5",
+          "equity": 0.702,
+          "diff": -0.042,
+          "win_pct": 78.7,
+          "gammon_pct": 21.2,
+          "bg_pct": 0.9
+        },
+        {
+          "rank": 3,
+          "move": "16/10 9/6",
+          "equity": 0.672,
+          "diff": -0.072,
+          "win_pct": 77.3,
+          "gammon_pct": 22.2,
+          "bg_pct": 1.3
+        },
+        {
+          "rank": 4,
+          "move": "16/10 13/10",
+          "equity": 0.656,
+          "diff": -0.088,
+          "win_pct": 76.5,
+          "gammon_pct": 22.7,
+          "bg_pct": 1.5
+        },
+        {
+          "rank": 6,
+          "move": "10/4 4/1*",
+          "equity": 0.551,
+          "diff": -0.193,
+          "win_pct": 70.9,
+          "gammon_pct": 28.4,
+          "bg_pct": 2.1
+        }
+      ]
+    },
+    {
+      "id": "xg2_17",
+      "split": "test",
+      "source_match": "Alvinek - Schiemann 13pt Backgammon Studio 2025_05_16 09_08_15.xg",
+      "game_num": 8,
+      "move_num": 17,
+      "xgid": "XGID=---aBbC-C--BcB--Caabbab---:0:0:1:44:3:7:0:13:8",
+      "dice": [
+        4,
+        4
+      ],
+      "match_length": 13,
+      "away_player": 10,
+      "away_opp": 6,
+      "crawford": false,
+      "cube_value": 1,
+      "cube_owner": 0,
+      "best_move": "13/9 13/9 11/7 11/7",
+      "recorded_move": "11/7 11/7 7/3* 7/3",
+      "contrast_move": "11/7 11/7 7/3* 7/3",
+      "equity_loss": 0.275,
+      "analysis_source": "xg",
+      "tags": [
+        "Doubles",
+        "Prime / Holding",
+        "Safety"
+      ],
+      "gold_checklist": [
+        {
+          "id": "c1",
+          "text": "Explains why building 13/9(2) 11/7(2) dominates over-hitting 11/7(2) 7/3* 7/3"
+        },
+        {
+          "id": "c2",
+          "text": "Accurately compares opponent counter-shots, anchor value, and pip-race state"
+        }
+      ],
+      "expert_reference_note": "Real 13pt eXtremeGammon blunder from Alvinek - Schiemann 13pt Backgammon Studio 2025_05_16 09_08_15.xg (G8M17, 10a-6a, cube 1): best 13/9 13/9 11/7 11/7 vs played 11/7 11/7 7/3* 7/3 (-0.275 equity).",
+      "candidates": [
+        {
+          "rank": 1,
+          "move": "13/9 13/9 11/7 11/7",
+          "equity": 0.575,
+          "diff": 0.0,
+          "win_pct": 66.4,
+          "gammon_pct": 5.4,
+          "bg_pct": 0.1
+        },
+        {
+          "rank": 2,
+          "move": "11/7 11/7 7/3* 7/3",
+          "equity": 0.3,
+          "diff": -0.275,
+          "win_pct": 58.0,
+          "gammon_pct": 7.8,
+          "bg_pct": 0.2
+        },
+        {
+          "rank": 3,
+          "move": "13/9 13/9 8/4 6/2",
+          "equity": 0.293,
+          "diff": -0.282,
+          "win_pct": 58.5,
+          "gammon_pct": 6.6,
+          "bg_pct": 0.2
+        },
+        {
+          "rank": 4,
+          "move": "11/7 11/7 8/4 6/2",
+          "equity": 0.235,
+          "diff": -0.34,
+          "win_pct": 56.8,
+          "gammon_pct": 6.4,
+          "bg_pct": 0.2
+        }
+      ]
+    },
+    {
+      "id": "xg2_18",
+      "split": "test",
+      "source_match": "McDally - Schiemann 13pt Backgammon Studio 2025_03_17 09_50_57.xg",
+      "game_num": 4,
+      "move_num": 14,
+      "xgid": "XGID=---A--E-C--bdB--AabbbbB-A-:0:0:1:61:0:8:0:13:8",
+      "dice": [
+        6,
+        1
+      ],
+      "match_length": 13,
+      "away_player": 13,
+      "away_opp": 5,
+      "crawford": false,
+      "cube_value": 1,
+      "cube_owner": 0,
+      "best_move": "22/16 6/5",
+      "recorded_move": "16/10 6/5",
+      "contrast_move": "16/10 6/5",
+      "equity_loss": 0.169,
+      "analysis_source": "xg",
+      "tags": [
+        "Midgame Contact",
+        "Escape / Anchor"
+      ],
+      "gold_checklist": [
+        {
+          "id": "c1",
+          "text": "Recognizes 13a-5a score (trailing heavily in match)"
+        },
+        {
+          "id": "c2",
+          "text": "Explains why escaping the back checker (22/16 6/5) outperforms 16/10 6/5"
+        }
+      ],
+      "expert_reference_note": "Real 13pt eXtremeGammon blunder from McDally - Schiemann 13pt Backgammon Studio 2025_03_17 09_50_57.xg (G4M14, 13a-5a, cube 1): best 22/16 6/5 vs played 16/10 6/5 (-0.169 equity).",
+      "candidates": [
+        {
+          "rank": 1,
+          "move": "22/16 6/5",
+          "equity": -0.829,
+          "diff": 0.0,
+          "win_pct": 24.9,
+          "gammon_pct": 4.1,
+          "bg_pct": 0.1
+        },
+        {
+          "rank": 2,
+          "move": "24/23 23/17*",
+          "equity": -0.87,
+          "diff": -0.041,
+          "win_pct": 25.5,
+          "gammon_pct": 3.6,
+          "bg_pct": 0.1
+        },
+        {
+          "rank": 3,
+          "move": "22/16 8/7",
+          "equity": -0.918,
+          "diff": -0.089,
+          "win_pct": 23.3,
+          "gammon_pct": 3.6,
+          "bg_pct": 0.1
+        },
+        {
+          "rank": 4,
+          "move": "24/23 22/16",
+          "equity": -0.961,
+          "diff": -0.132,
+          "win_pct": 23.4,
+          "gammon_pct": 3.5,
+          "bg_pct": 0.1
+        },
+        {
+          "rank": 6,
+          "move": "16/10 6/5",
+          "equity": -0.998,
+          "diff": -0.169,
+          "win_pct": 19.9,
+          "gammon_pct": 2.1,
+          "bg_pct": 0.1
+        }
+      ]
+    }
+  ]
+}
