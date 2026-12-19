@@ -78,7 +78,7 @@ def export_session_json(session_id: int, db: Session = Depends(get_db)):
                 {
                     "blind_alias": r.blind_alias,
                     "model_provider": r.response.run.model_provider,
-                    "model_id": r.response.run.model_id,
+                    "model_id": r.response.run.model_label,
                     "prompt_mode": r.response.run.prompt_mode,
                     "board_rep": r.response.run.board_rep,
                     "sample_index": r.response.sample_index,
@@ -144,7 +144,7 @@ def export_session_csv(session_id: int, db: Session = Depends(get_db)):
         item = resp.benchmark_item
         jv = latest_verdicts.get(r.id)
         writer.writerow([
-            r.id, r.blind_alias, run.model_provider, run.model_id, run.prompt_mode, run.board_rep,
+            r.id, r.blind_alias, run.model_provider, run.model_label, run.prompt_mode, run.board_rep,
             item.dataset_split, item.position.xgid, item.position.dice,
             item.resolved_target,
             r.verdict or "", resp.code_eval_passed, r.non_model_issue,
@@ -256,7 +256,7 @@ def export_narrative_report(session_id: int, db: Session = Depends(get_db)):
     if fail_notes:
         for r in fail_notes:
             lines.append(
-                f"- **{r.response.run.model_id}** ({r.response.run.prompt_mode} / {r.response.run.board_rep}, "
+                f"- **{r.response.run.model_label}** ({r.response.run.prompt_mode} / {r.response.run.board_rep}, "
                 f"Dice `{r.response.benchmark_item.position.dice}`): {r.open_coding_note.strip()}"
             )
     else:

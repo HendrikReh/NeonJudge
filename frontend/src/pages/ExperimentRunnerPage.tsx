@@ -411,7 +411,7 @@ export const ExperimentRunnerPage: React.FC<Props> = ({
                     <tr key={r.id} className="border-b border-slate-800/70">
                       <td className="py-2 px-3 font-mono">
                         <div>
-                          {r.model_provider}: <span className="text-slate-100">{r.model_id}</span>
+                          {r.model_provider}: <span className="text-slate-100">{r.model_label}</span>
                         </div>
                         <RunProgress run={r} onAction={handleRunAction} />
                         {r.error_count > 0 && (

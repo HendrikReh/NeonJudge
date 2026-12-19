@@ -143,6 +143,15 @@ class ExperimentRun(Base):
     benchmark: Mapped["Benchmark"] = relationship(back_populates="runs")
     responses: Mapped[list["LLMResponse"]] = relationship(back_populates="run", cascade="all, delete-orphan")
 
+    @property
+    def effort(self) -> Optional[str]:
+        return json.loads(self.params_json or "{}").get("effort")
+
+    @property
+    def model_label(self) -> str:
+        """The model as analytics and reports group it: effort is part of the configuration."""
+        return f"{self.model_id} · effort {self.effort}" if self.effort else self.model_id
+
 
 class LLMResponse(Base):
     __tablename__ = "llm_responses"

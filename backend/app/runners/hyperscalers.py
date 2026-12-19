@@ -37,6 +37,7 @@ async def call_anthropic(
     image_path: Optional[str] = None,
     temperature: float = 0.2,
     max_tokens: int = 1024,
+    effort: Optional[str] = None,
 ) -> LLMCallResult:
     if not api_key:
         return LLMCallResult(response_text="", error_message="Anthropic API key is not configured.")
@@ -57,8 +58,10 @@ async def call_anthropic(
         "messages": [{"role": "user", "content": content}],
     }
     if anthropic_uses_adaptive_thinking(model_id):
-        # Sampling parameters return 400 on these models; thinking depth follows the model's default effort.
+        # Sampling parameters return 400 on these models; depth follows `effort` (model default when unset).
         body["thinking"] = {"type": "adaptive", "display": "summarized"}
+        if effort:
+            body["output_config"] = {"effort": effort}
     else:
         body["temperature"] = temperature
     headers = {

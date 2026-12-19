@@ -94,3 +94,24 @@ def test_pricing_prefers_the_most_specific_model_rate():
     assert estimate_cost_usd("anthropic", "claude-mythos-5-2", 10**6, 10**6) == pytest.approx(48.0)
     assert estimate_cost_usd("anthropic", "claude-sonnet-5-5", 10**6, 10**6) == pytest.approx(12.0)
     assert estimate_cost_usd("anthropic", "claude-haiku-5-5", 10**6, 10**6) == pytest.approx(0.6)
+
+
+@pytest.mark.asyncio
+async def test_effort_is_sent_as_output_config():
+    captured, fake_post = _capture(_OK)
+    with patch.object(httpx.AsyncClient, "post", new=fake_post):
+        await call_anthropic(
+            api_key="k" * 12, model_id="claude-sonnet-5-5", system_prompt="s", user_prompt="u", effort="high"
+        )
+    assert captured["body"]["output_config"] == {"effort": "high"}
+
+
+def test_effort_is_part_of_the_run_label():
+    import json
+
+    from app.db.models import ExperimentRun
+
+    run = ExperimentRun(model_id="claude-opus-5-5", params_json=json.dumps({"effort": "high"}))
+    assert run.effort == "high"
+    assert run.model_label == "claude-opus-5-5 · effort high"
+    assert ExperimentRun(model_id="claude-opus-5-5", params_json="{}").model_label == "claude-opus-5-5"

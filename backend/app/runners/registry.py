@@ -35,11 +35,12 @@ async def call_provider(
     max_tokens: int,
     image_path: Optional[str] = None,
     enable_thinking: Optional[bool] = None,
+    effort: Optional[str] = None,
 ) -> LLMCallResult:
     """
     Call a real LLM provider by name (case-insensitive). `mock` is not handled here:
     the orchestrator and the judge each have their own deterministic mock.
-    `enable_thinking` only affects oMLX (sent as chat_template_kwargs).
+    `enable_thinking` only affects oMLX (sent as chat_template_kwargs); `effort` only Anthropic.
     """
     prov = provider.lower()
     if prov in _OPENAI_COMPATIBLE:
@@ -58,6 +59,7 @@ async def call_provider(
         )
     if prov in _NATIVE:
         call, api_key = _NATIVE[prov]
+        extra = {"effort": effort} if prov == "anthropic" and effort else {}
         return await call(
             api_key=api_key(),
             model_id=model_id,
@@ -66,5 +68,6 @@ async def call_provider(
             image_path=image_path,
             temperature=temperature,
             max_tokens=max_tokens,
+            **extra,
         )
     return LLMCallResult(response_text="", error_message=f"Unsupported provider: {provider}")

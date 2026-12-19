@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any, List, Optional
+from typing import Any, List, Literal, Optional
 from pydantic import BaseModel, Field
 
 
@@ -63,6 +63,8 @@ class ModelSpec(BaseModel):
     temperature: float = 0.2
     max_tokens: int = 4096
     enable_thinking: Optional[bool] = None  # None = model default; False/True = oMLX chat_template_kwargs
+    # Anthropic output_config.effort on adaptive-thinking Claude models; None = the model's default.
+    effort: Optional[Literal["low", "medium", "high", "xhigh", "max"]] = None
 
 
 class ExperimentLaunchRequest(BaseModel):
