@@ -278,3 +278,42 @@ def test_target_mentioned_handles_doubles_shorthand():
     for text in ("Play 13/7(2).", "Play 13/7 13/7.", "Play 13/10(2) 10/7(2).", "Play 13/10/7(2)."):
         assert _target_ok(b, (3, 3), "13/7(2)", text), text
     assert not _target_ok(b, (3, 3), "13/7(2)", "Play 13/7 only once.")
+
+
+def _illegal_tokens(res: dict) -> list:
+    by_id = {c["id"]: c for c in res["checks"]}
+    return [e["token"] for cid in ("CODE_NO_ILLEGAL_MOVE", "CODE_NO_GHOST_CHECKER") for e in by_id[cid]["offending_tokens"]]
+
+
+def test_opponent_moves_are_not_flagged_as_player_errors():
+    b = _golden_board()
+    # Opponent's 10/4 in their numbering (our 15 -> 21): a ghost move from our side.
+    text = "Play 8/5* 7/5. After that the opponent might play 10/4 to tidy up his board."
+    assert _illegal_tokens(run_code_checks(b, (3, 2), "8/5* 7/5", text)) == []
+    # Opponent move written in our numbering: he has checkers on our 21-point.
+    ours = "Play 8/5* 7/5. That midpoint is one he can attack with 21/17."
+    assert _illegal_tokens(run_code_checks(b, (3, 2), "8/5* 7/5", ours)) == []
+    # Same move attributed to the player is still flagged.
+    own = "Play 8/5* 7/5. You could also play 10/4 to tidy up."
+    assert "10/4" in _illegal_tokens(run_code_checks(b, (3, 2), "8/5* 7/5", own))
+    # "his" is a possessive, not the mover.
+    possessive = "Play 8/5* 7/5. Hitting his blot with 10/4 also works."
+    assert "10/4" in _illegal_tokens(run_code_checks(b, (3, 2), "8/5* 7/5", possessive))
+    # Implausible for the opponent in both numberings: still flagged.
+    bad = "Play 8/5* 7/5. Then he can play 20/12."
+    assert _illegal_tokens(run_code_checks(b, (3, 2), "8/5* 7/5", bad)) == ["20/12"]
+
+
+def test_moves_for_a_different_roll_are_checked_against_that_roll():
+    b = _golden_board()
+    # 8/5* 8/6 empties our 8-point, so 8/2 only works on the pre-move board with a 6.
+    hypo = "Play 8/5* 8/6. With a 6-1 you would play 8/2 6/5 instead."
+    assert _illegal_tokens(run_code_checks(b, (3, 2), "8/5* 8/6", hypo)) == []
+    no_roll = "Play 8/5* 8/6. Later you could play 8/2."
+    assert "8/2" in _illegal_tokens(run_code_checks(b, (3, 2), "8/5* 8/6", no_roll))
+    # A range such as "points 3-6" is not a roll.
+    rng = "Play 8/5* 8/6. Your points 3-6 matter, so 8/2 is wrong."
+    assert "8/2" in _illegal_tokens(run_code_checks(b, (3, 2), "8/5* 8/6", rng))
+    # A ghost checker stays illegal on any roll.
+    ghost = "Play 8/5* 7/5. With a 6-1 you would play 9/3."
+    assert "9/3" in _illegal_tokens(run_code_checks(b, (3, 2), "8/5* 7/5", ghost))

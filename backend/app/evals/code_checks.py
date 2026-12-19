@@ -45,6 +45,8 @@ def _summary(checks: List[dict]) -> dict:
         "failed_count": sum(1 for c in checks if not c["passed"]),
         "checks": checks,
     }
+
+
 PIP_CLAIM_RE = re.compile(r"(?i)\b(\d{2,3})\s*pips?\b")
 
 # Pip-race direction claims (used by CODE_PIP_DIRECTION_OK to catch PIP_RACE_FLIP errors)
@@ -65,6 +67,58 @@ _YOU_SUBJECT_RE = re.compile(r"(?i)\b(?:you(?:'re)?|your|we(?:'re)?|our|player(?
 _CONDITIONAL_GUARD_RE = re.compile(
     r"(?i)\b(?:if\s+you\s+were|would\s+(?:be|put|leave)|not\s+(?:actually\s+)?|no\s+longer|instead\s+of|rather\s+than|avoid\s+falling|without\s+falling)\b"
 )
+
+
+# Who makes a move: an opponent subject ("the opponent", "he", "they") after the last
+# "you"/"we" in the clause before the token. Possessives ("his blot") do not count.
+_OPP_ACTOR_RE = re.compile(r"(?i)\b(?:opponent|opp|he|she|they|villain)\b(?!['\u2019]s)")
+# A dice roll named in the sentence ("with a 6-1", "rolls 5-5", "a 6-1 roll"); bare ranges such as "3-6" do not count.
+_ROLL_RE = re.compile(
+    r"(?i)(?:\b(?:a|an|with|on|roll(?:s|ed)?|throw(?:s|n)?)\s+([1-6])\s*[-\u2013]\s*([1-6])\b)"
+    r"|(?:\b([1-6])\s*[-\u2013]\s*([1-6])\s+rolls?\b)"
+)
+_SENTENCE_END_RE = re.compile(r"[.!?\n;]")
+
+
+def _sentence_around(text: str, start: int, end: int) -> Tuple[str, str]:
+    """(clause before the token, whole sentence containing it)."""
+    left = max((m.end() for m in _SENTENCE_END_RE.finditer(text, 0, start)), default=0)
+    right_m = _SENTENCE_END_RE.search(text, end)
+    right = right_m.start() if right_m else len(text)
+    return text[left:start], text[left:right]
+
+
+def _is_opponent_move(clause_before: str) -> bool:
+    opp = list(_OPP_ACTOR_RE.finditer(clause_before))
+    if not opp:
+        return False
+    you = list(_YOU_SUBJECT_RE.finditer(clause_before))
+    return not you or opp[-1].start() > you[-1].start()
+
+
+def _other_rolls(sentence: str, dice: Tuple[int, int]) -> List[Tuple[int, int]]:
+    """Rolls named in the sentence that differ from the actual dice (hypotheticals)."""
+    actual = tuple(sorted(dice))
+    rolls = []
+    for m in _ROLL_RE.finditer(sentence):
+        a, b = (m.group(1), m.group(2)) if m.group(1) else (m.group(3), m.group(4))
+        roll = (int(a), int(b))
+        if tuple(sorted(roll)) != actual:
+            rolls.append(roll)
+    return rolls
+
+
+def _plausible_opponent_step(board: BoardState, after_board: BoardState, from_pt: int, to_pt: int) -> bool:
+    """
+    An opponent move is plausible if it is legal in the opponent's own numbering (before or after
+    our play), or if it is written in our numbering and starts on a point the opponent occupies.
+    """
+    for b in (board, after_board):
+        if validate_move_step(b.swap_sides(), from_pt, to_pt, dice=None)["valid"]:
+            return True
+        if 1 <= from_pt <= 24 and b.points[from_pt] < 0:
+            return True
+    return False
 
 
 # Text allowed between consecutive move tokens that together spell one play
@@ -172,6 +226,11 @@ def run_code_checks(
     2. CODE_NO_GHOST_CHECKER: Specifically flags moving from an empty point.
     3. CODE_TARGET_MENTIONED: Verifies the response actually addresses `target_move`.
     4. CODE_PIP_MATH_OK: Any explicit `NNN pips` claim must match canonical before/after pip counts.
+
+    A move token that fails the player-side checks is not flagged when its sentence explains it:
+    a move given to the opponent that is plausible for them (in either numbering), or a move for
+    a different named roll ("with a 6-1 you'd play 8/2 6/5") that is legal with that roll.
+    Context only ever clears a flag, it never adds one.
     """
     text = response_text or ""
     is_empty = not text.strip()
@@ -232,6 +291,14 @@ def run_code_checks(
                 # Check if valid on the *after_board* (in case LLM refers to a chained continuation)
                 res_after = validate_move_step(after_board, from_pt, to_pt, dice=None)
                 if res_after["valid"]:
+                    continue
+                clause_before, sentence = _sentence_around(text, m.start(), m.end())
+                if _is_opponent_move(clause_before) and _plausible_opponent_step(board, after_board, from_pt, to_pt):
+                    continue
+                if any(
+                    validate_move_step(board, from_pt, to_pt, dice=roll)["valid"]
+                    for roll in _other_rolls(sentence, dice)
+                ):
                     continue
                 entry = {"token": raw_tok, "from": from_pt, "to": to_pt, "reason": res["reason"]}
                 if "No checker" in res["reason"]:
