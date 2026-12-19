@@ -67,11 +67,30 @@ class ModelSpec(BaseModel):
     effort: Optional[Literal["low", "medium", "high", "xhigh", "max"]] = None
 
 
+class PromptTextFields(BaseModel):
+    system_prompt: str
+    choose_system_prompt: str
+    task_single: str
+    task_contrast: str
+    task_choose: str
+
+
+class PromptTemplateCreate(PromptTextFields):
+    name: str = Field(min_length=1, max_length=120)
+    notes: str = ""
+
+
+class PromptVersionCreate(PromptTextFields):
+    notes: str = ""
+
+
 class ExperimentLaunchRequest(BaseModel):
     benchmark_id: int
     models: List[ModelSpec]
     prompt_modes: List[str] = Field(default_factory=lambda: ["position_only"])
     board_reps: List[str] = Field(default_factory=lambda: ["structured_xgid"])
+    # Saved prompt versions to run (a matrix dimension, like prompt_modes); empty = built-in wording.
+    prompt_template_ids: List[int] = Field(default_factory=list)
     framing_mode: Optional[str] = None
     # Repeated samples per item, so pass rates carry less sampling noise (confidence intervals in analytics).
     n_samples: int = Field(default=1, ge=1, le=10)

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 
-from sqlalchemy import create_engine, event, text
+from sqlalchemy import create_engine, event, inspect, text
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 from ..config import settings
@@ -34,9 +34,23 @@ SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 def init_db() -> None:
     from . import models  # noqa: F401
+    had_prompts = inspect(engine).has_table("prompt_templates")
     Base.metadata.create_all(bind=engine)
     add_missing_columns(engine)
     compact_stored_candidates(engine)
+    if not had_prompts:
+        seed_default_prompt(engine)
+
+
+def seed_default_prompt(eng) -> None:
+    """Store the built-in wording as "Default" v1 once, when the prompt table is first created.
+    Not re-seeded later, so a user who deletes it keeps it deleted."""
+    from ..prompts.templates import DEFAULT_PROMPT
+    from .models import PromptTemplate
+
+    with Session(eng) as db:
+        db.add(PromptTemplate(name="Default", version=1, notes="Built-in wording", **DEFAULT_PROMPT.to_dict()))
+        db.commit()
 
 
 # Columns added after a table first shipped: create_all() never alters existing tables.

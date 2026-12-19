@@ -6,7 +6,7 @@ import json
 from datetime import datetime, timezone
 from typing import Optional, Tuple
 
-from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, String, Text
+from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .database import Base
@@ -151,6 +151,38 @@ class ExperimentRun(Base):
     def model_label(self) -> str:
         """The model as analytics and reports group it: effort is part of the configuration."""
         return f"{self.model_id} · effort {self.effort}" if self.effort else self.model_id
+
+    @property
+    def prompt_snapshot(self) -> Optional[dict]:
+        """The prompt version this run was launched with, copied in so deleting the template changes nothing."""
+        return json.loads(self.params_json or "{}").get("prompt")
+
+    @property
+    def prompt_label(self) -> str:
+        snap = self.prompt_snapshot
+        return f"{snap['name']} v{snap['version']}" if snap else "built-in"
+
+
+class PromptTemplate(Base):
+    """One immutable version of a named checkerplay prompt. Editing saves a new version."""
+
+    __tablename__ = "prompt_templates"
+    __table_args__ = (UniqueConstraint("name", "version", name="uq_prompt_name_version"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    name: Mapped[str] = mapped_column(String(120), nullable=False, index=True)
+    version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    notes: Mapped[str] = mapped_column(Text, default="")
+    system_prompt: Mapped[str] = mapped_column(Text, nullable=False)
+    choose_system_prompt: Mapped[str] = mapped_column(Text, nullable=False)
+    task_single: Mapped[str] = mapped_column(Text, nullable=False)
+    task_contrast: Mapped[str] = mapped_column(Text, nullable=False)
+    task_choose: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=_utcnow)
+
+    @property
+    def label(self) -> str:
+        return f"{self.name} v{self.version}"
 
 
 class LLMResponse(Base):

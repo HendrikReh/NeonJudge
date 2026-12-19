@@ -42,6 +42,7 @@ def compute_session_analytics(session: ReviewSession, db: Session) -> dict:
     model_buckets: Dict[tuple, dict] = {}
     rep_buckets: Dict[str, dict] = {}
     prompt_mode_buckets: Dict[str, dict] = {}
+    prompt_version_buckets: Dict[str, dict] = {}
     archetype_buckets: Dict[str, Dict[str, dict]] = defaultdict(dict)
     failure_counts_global: Dict[int, int] = defaultdict(int)
     failure_counts_by_model: Dict[str, Dict[int, int]] = defaultdict(lambda: defaultdict(int))
@@ -118,7 +119,7 @@ def compute_session_analytics(session: ReviewSession, db: Session) -> dict:
 
         # Update model / prompt_mode / board_rep / archetype buckets
         # Framing is part of the configuration: explaining a given play and finding one are different tasks.
-        m_key = (run.model_provider, run.model_label, run.prompt_mode, run.board_rep, run.framing_mode)
+        m_key = (run.model_provider, run.model_label, run.prompt_mode, run.board_rep, run.framing_mode, run.prompt_label)
         b_list = [
             ensure_bucket(
                 model_buckets,
@@ -129,10 +130,12 @@ def compute_session_analytics(session: ReviewSession, db: Session) -> dict:
                     "prompt_mode": run.prompt_mode,
                     "board_rep": run.board_rep,
                     "framing_mode": run.framing_mode,
+                    "prompt_label": run.prompt_label,
                 },
             ),
             ensure_bucket(rep_buckets, run.board_rep, {"board_rep": run.board_rep}),
             ensure_bucket(prompt_mode_buckets, run.prompt_mode, {"prompt_mode": run.prompt_mode}),
+            ensure_bucket(prompt_version_buckets, run.prompt_label, {"prompt_label": run.prompt_label}),
         ]
         tags = json.loads(item.archetype_tags_json or "[]") or ["Untagged"]
         for tag in tags:
@@ -298,6 +301,7 @@ def compute_session_analytics(session: ReviewSession, db: Session) -> dict:
         "failure_pareto": failure_pareto,
         "representation_ablation": [finalize_bucket(b) for b in rep_buckets.values()],
         "prompt_mode_ablation": [finalize_bucket(b) for b in prompt_mode_buckets.values()],
+        "prompt_version_ablation": [finalize_bucket(b) for b in prompt_version_buckets.values()],
         "archetype_matrix": archetype_matrix,
         "evaluator_validation": code_cm.finalize(),
     }
