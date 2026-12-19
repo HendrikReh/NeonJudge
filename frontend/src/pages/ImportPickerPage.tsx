@@ -37,6 +37,7 @@ export const ImportPickerPage: React.FC<Props> = ({
   const [gnubgAvail, setGnubgAvail] = useState(false);
   const [statusMsg, setStatusMsg] = useState('');
   const [uploading, setUploading] = useState(false);
+  const [seedingStratified, setSeedingStratified] = useState(false);
 
   // Curate bookmark form
   const [newBmName, setNewBmName] = useState('');
@@ -134,6 +135,25 @@ export const ImportPickerPage: React.FC<Props> = ({
     }
   };
 
+  const handleSeedStratified = async () => {
+    setSeedingStratified(true);
+    setStatusMsg('');
+    try {
+      const res = await api.seedStratifiedBenchmark();
+      await loadMatches();
+      await onRefreshBenchmarks();
+      setSelectedMatchId(res.match_id);
+      onSelectBenchmark(res.benchmark_id);
+      setStatusMsg(
+        `Loaded "${res.name}" (${res.item_count} GNUbg 2-ply positions: ${res.splits.train} train / ${res.splits.dev} dev / ${res.splits.test} test).`
+      );
+    } catch (err) {
+      setStatusMsg(`Load error: ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      setSeedingStratified(false);
+    }
+  };
+
   const previewCand = selectedPos?.candidates?.[0];
 
   return (
@@ -151,6 +171,13 @@ export const ImportPickerPage: React.FC<Props> = ({
             {uploading ? 'Parsing...' : 'Upload Match (.xg / .sgf / .mat / .bgf)'}
             <input type="file" accept=".xg,.sgf,.mat,.bgf" className="hidden" onChange={handleUpload} />
           </label>
+          <button
+            disabled={seedingStratified}
+            onClick={handleSeedStratified}
+            className="px-3 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-500 disabled:opacity-50 text-white font-medium transition"
+          >
+            {seedingStratified ? 'Loading...' : 'Load Stratified Benchmark (18 pos)'}
+          </button>
           <span className={`px-2.5 py-1.5 rounded-lg border text-xs ${gnubgAvail ? 'border-emerald-700 bg-emerald-950/50 text-emerald-300' : 'border-slate-700 bg-slate-950 text-slate-400'}`}>
             gnubg CLI: {gnubgAvail ? 'Ready' : 'Not installed (Position-Only OK)'}
           </span>

@@ -9,7 +9,7 @@ import re
 from typing import List, Tuple
 
 from ..engine.board import BoardState
-from ..engine.moves import apply_move_notation, parse_move_notation, validate_move_step
+from ..engine.moves import apply_move_notation, generate_legal_moves, parse_move_notation, validate_move_step
 
 MOVE_TOKEN_RE = re.compile(
     r"(?i)\b((?:bar|off|\d{1,2})\*?(?:/(?:bar|off|\d{1,2})\*?)+)(?:\((\d)\))?"
@@ -81,6 +81,12 @@ def run_code_checks(
 
     illegal_moves: List[dict] = []
     ghost_checkers: List[dict] = []
+    legal_step_pairs = {
+        (s.from_pt, s.to_pt)
+        for move_steps, _ in generate_legal_moves(board, dice)
+        for s in move_steps
+    }
+    valid_die_steps = {dice[0], dice[1]} if (1 <= dice[0] <= 6 and 1 <= dice[1] <= 6) else set()
 
     for m in MOVE_TOKEN_RE.finditer(text):
         raw_tok = m.group(1)
@@ -90,14 +96,29 @@ def run_code_checks(
             a, b = int(parts[0]), int(parts[1])
             if a > 25 or b > 25:
                 continue
-            # Also skip probabilities/match ratios like "1/2" or "3/4" if a < b and b <= 6?
-            # Wait: player moves 24 -> 1, so from < to is either a fraction (e.g. 2/5) or backwards move.
-            # Heuristic: skip explicit probability/fraction contexts like "3/36", "15/36" (handled above).
+            # Skip explicit probability/fraction ratios like "1/2", "3/4", "2/5"
             if a < b and b in (2, 3, 4, 5, 6, 8, 10, 12, 16, 20, 36):
                 continue
 
         steps = parse_move_notation(raw_tok)
+        # Skip slash-separated point lists in prose (e.g. "4/6/8/11/13", "21/19/17/15", "22/21/20/19")
+        # A real chained move strictly descends, has <= 4 hops on doubles (each == d1) or <= 2 hops on non-doubles (matching {d1, d2}).
+        if len(parts) >= 3:
+            if any(f <= t for f, t in steps):
+                continue
+            if dice[0] == dice[1] and 1 <= dice[0] <= 6:
+                if len(steps) > 4 or any((f - t) != dice[0] and t > 0 for f, t in steps):
+                    continue
+            elif valid_die_steps:
+                dists = [f - t for f, t in steps if t > 0]
+                if len(steps) > 2 or any(d not in valid_die_steps for d in dists) or (len(dists) == 2 and dists[0] == dists[1]):
+                    continue
+            elif len(steps) > 4:
+                continue
+
         for from_pt, to_pt in steps:
+            if (from_pt, to_pt) in legal_step_pairs:
+                continue
             res = validate_move_step(board, from_pt, to_pt, dice=dice)
             if not res["valid"]:
                 # Check if valid on the *after_board* (in case LLM refers to a chained continuation)

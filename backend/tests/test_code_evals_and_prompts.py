@@ -114,6 +114,23 @@ def test_code_checks_fail_all_checks_on_empty_response():
         assert by_id["CODE_PIP_MATH_OK"]["passed"] is False
 
 
+def test_code_checks_allow_post_bar_second_die_and_skip_point_lists():
+    # Bar re-entry position where bar/21* 24/23 is 100% legal on roll 4-1
+    b_bar = BoardState.from_point_maps(
+        you={24: 1, 13: 3, 9: 2, 8: 2, 6: 4, 4: 2},
+        opp={1: 1, 12: 3, 17: 2, 19: 3, 20: 2, 21: 1, 22: 2},
+        you_bar=1,
+        opp_bar=1,
+    )
+    prose = (
+        "Play bar/21* 24/23 to hit the blot inside opponent's 22/21/20/19 points "
+        "rather than 4/6/8/9/13 passive structures."
+    )
+    res = run_code_checks(b_bar, (4, 1), "bar/21* 24/23", prose)
+    assert res["passed"] is True
+    assert res["failed_count"] == 0
+
+
 @pytest.mark.asyncio
 async def test_omlx_enable_thinking_and_http_error_detail():
     captured_bodies = []

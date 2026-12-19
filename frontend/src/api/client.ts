@@ -55,6 +55,11 @@ export const api = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ name, description }),
     }),
+  seedStratifiedBenchmark: () =>
+    request<{ match_id: number; benchmark_id: number; name: string; item_count: number; splits: Record<string, number> }>(
+      '/api/benchmarks/seed-stratified',
+      { method: 'POST' }
+    ),
   getBenchmark: (id: number) =>
     request<{ id: number; name: string; description: string; items: BenchmarkItemData[] }>(`/api/benchmarks/${id}`),
   addBenchmarkItem: (benchmarkId: number, payload: Record<string, unknown>) =>

@@ -14,14 +14,20 @@ function parsePt(raw: string): number | null {
   return Number.isInteger(n) && n >= 0 && n <= 25 ? n : null;
 }
 
-export function validateStepLocally(board: BoardDict, fromPt: number, toPt: number, diceStr: string): HoverInspect {
+export function validateStepLocally(
+  board: BoardDict,
+  fromPt: number,
+  toPt: number,
+  diceStr: string,
+  allowPostBarSecondDie = false
+): HoverInspect {
   const pts = board.points;
   const label = `${fromPt === 25 ? 'bar' : fromPt}/${toPt === 0 ? 'off' : toPt}`;
 
   if (toPt >= fromPt) {
     return { type: 'illegal', from: fromPt, to: toPt, label, reason: `Backwards move (${label})` };
   }
-  if (board.you_bar > 0 && fromPt !== 25) {
+  if (board.you_bar > 0 && fromPt !== 25 && !(allowPostBarSecondDie && board.you_bar === 1)) {
     return { type: 'illegal', from: fromPt, to: toPt, label, reason: 'Must enter from bar first' };
   }
   if ((pts[fromPt] || 0) <= 0) {
@@ -73,7 +79,8 @@ export function validateStepLocally(board: BoardDict, fromPt: number, toPt: numb
  * (`8/5*`, `24/21`, `bar/22`, `5-point`, `bar point`, `midpoint`) for live board cross-highlighting.
  */
 export function tokenizeBackgammonProse(text: string, board: BoardDict, diceStr: string): ParsedSegment[] {
-  const rx = /\b((?:bar|off|\d{1,2})\*?\/(?:bar|off|\d{1,2})\*?|\d{1,2}-(?:point|pt)|bar[- ]point|mid[- ]?point)\b/gi;
+  const rx = /\b((?:bar|off|\d{1,2})\*?(?:\/(?:bar|off|\d{1,2})\*?)+|\d{1,2}-(?:point|pt)|bar[- ]point|mid[- ]?point)\b/gi;
+  const hasBarEntry = /\b(?:bar|25)\/(?:19|20|21|22|23|24)\*?\b/i.test(text);
   const out: ParsedSegment[] = [];
   let last = 0;
 
@@ -83,14 +90,19 @@ export function tokenizeBackgammonProse(text: string, board: BoardDict, diceStr:
     if (idx > last) out.push({ kind: 'text', text: text.slice(last, idx) });
 
     if (raw.includes('/')) {
-      const [aRaw, bRaw] = raw.split('/');
-      const a = parsePt(aRaw);
-      const b = parsePt(bRaw);
-      // Skip obvious probability fractions like 15/36 or 4/36
-      if (a === null || b === null || a > 25 || b > 25 || (a < b && [2, 3, 4, 5, 6, 8, 10, 12, 36].includes(b))) {
+      const parts = raw.split('/');
+      if (parts.length >= 3) {
+        // Skip slash-separated point lists like 4/6/8/11/13 or 21/19/17/15
         out.push({ kind: 'text', text: raw });
       } else {
-        out.push({ kind: 'token', text: raw, inspect: validateStepLocally(board, a, b, diceStr) });
+        const a = parsePt(parts[0]);
+        const b = parsePt(parts[1]);
+        // Skip obvious probability fractions like 15/36 or 4/36
+        if (a === null || b === null || a > 25 || b > 25 || (a < b && [2, 3, 4, 5, 6, 8, 10, 12, 16, 20, 36].includes(b))) {
+          out.push({ kind: 'text', text: raw });
+        } else {
+          out.push({ kind: 'token', text: raw, inspect: validateStepLocally(board, a, b, diceStr, hasBarEntry) });
+        }
       }
     } else if (/mid[- ]?point/i.test(raw)) {
       out.push({ kind: 'token', text: raw, inspect: { type: 'point', point: 13, label: raw } });
