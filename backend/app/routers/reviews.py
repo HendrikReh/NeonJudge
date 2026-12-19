@@ -50,6 +50,19 @@ def _is_item_revealed(session: ReviewSession, item_id: int) -> bool:
     return item_id in revealed_ids
 
 
+HIDDEN_ERROR_MESSAGE = "Provider error (details hidden until reveal)."
+POST_REVEAL_LOCK_DETAIL = (
+    "Grading is locked for this position: identities were revealed. "
+    "Verdicts, gold-concept checks and rankings cannot change after reveal; "
+    "notes and failure modes stay editable."
+)
+
+
+def _grading_locked(session: ReviewSession, item_id: int) -> bool:
+    """Blind sessions freeze grading fields once a position's identities are visible."""
+    return bool(session.blind_mode) and _is_item_revealed(session, item_id)
+
+
 def _serialize_review(rev: ResponseReview, revealed: bool) -> dict:
     resp = rev.response
     run = resp.run
@@ -58,17 +71,12 @@ def _serialize_review(rev: ResponseReview, revealed: bool) -> dict:
 
     payload = {
         "review_id": rev.id,
-        "response_id": resp.id,
         "benchmark_item_id": resp.benchmark_item_id,
         "blind_alias": rev.blind_alias,
         "revealed": revealed,
         "response_text": resp.response_text,
-        "thinking_trace": resp.thinking_trace,
-        "rendered_prompt_text": resp.rendered_prompt_text,
-        "rendered_image_url": img_url,
         "code_eval_passed": resp.code_eval_passed,
         "code_eval": code_eval,
-        "error_message": resp.error_message,
         "verdict": rev.verdict,
         "open_coding_note": rev.open_coding_note,
         "non_model_issue": rev.non_model_issue,
@@ -89,34 +97,33 @@ def _serialize_review(rev: ResponseReview, revealed: bool) -> dict:
         ],
     }
 
+    # Everything from which model, provider, prompt_mode or board_rep can be inferred.
+    # response_id is sequential per run, so it groups responses by model across positions;
+    # the rendered prompt shows engine data (prompt_mode) and board format (board_rep);
+    # the image implies vision_png; thinking traces and provider errors hint at the model.
+    identity = {
+        "response_id": resp.id,
+        "model_provider": run.model_provider,
+        "model_id": run.model_id,
+        "prompt_mode": run.prompt_mode,
+        "board_rep": run.board_rep,
+        "framing_mode": run.framing_mode,
+        "rendered_prompt_text": resp.rendered_prompt_text,
+        "rendered_image_url": img_url,
+        "thinking_trace": resp.thinking_trace,
+        "latency_ms": resp.latency_ms,
+        "tokens_per_sec": resp.tokens_per_sec,
+        "input_tokens": resp.input_tokens,
+        "output_tokens": resp.output_tokens,
+        "thinking_tokens": resp.thinking_tokens,
+        "cost_usd": resp.cost_usd,
+    }
     if revealed:
-        payload.update({
-            "model_provider": run.model_provider,
-            "model_id": run.model_id,
-            "prompt_mode": run.prompt_mode,
-            "board_rep": run.board_rep,
-            "framing_mode": run.framing_mode,
-            "latency_ms": resp.latency_ms,
-            "tokens_per_sec": resp.tokens_per_sec,
-            "input_tokens": resp.input_tokens,
-            "output_tokens": resp.output_tokens,
-            "thinking_tokens": resp.thinking_tokens,
-            "cost_usd": resp.cost_usd,
-        })
+        payload.update(identity)
+        payload["error_message"] = resp.error_message
     else:
-        payload.update({
-            "model_provider": None,
-            "model_id": None,
-            "prompt_mode": None,
-            "board_rep": None,
-            "framing_mode": None,
-            "latency_ms": None,
-            "tokens_per_sec": None,
-            "input_tokens": None,
-            "output_tokens": None,
-            "thinking_tokens": None,
-            "cost_usd": None,
-        })
+        payload.update({k: None for k in identity})
+        payload["error_message"] = HIDDEN_ERROR_MESSAGE if resp.error_message else None
 
     return payload
 
@@ -264,6 +271,10 @@ def update_review(review_id: int, req: ReviewUpdateRequest, db: Session = Depend
     if not rev:
         raise HTTPException(status_code=404, detail="Review not found")
 
+    grading_change = req.verdict is not None or req.checked_concepts is not None or req.rank_order is not None
+    if grading_change and _grading_locked(rev.session, rev.response.benchmark_item_id):
+        raise HTTPException(status_code=409, detail=POST_REVEAL_LOCK_DETAIL)
+
     if req.verdict is not None:
         if req.verdict == "":
             rev.verdict = None
@@ -337,6 +348,8 @@ def save_position_rankings(
     session = db.query(ReviewSession).filter(ReviewSession.id == session_id).first()
     if not session:
         raise HTTPException(status_code=404, detail="Session not found")
+    if _grading_locked(session, item_id):
+        raise HTTPException(status_code=409, detail=POST_REVEAL_LOCK_DETAIL)
     for entry in req.rankings:
         rev = (
             db.query(ResponseReview)

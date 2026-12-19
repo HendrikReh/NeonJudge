@@ -135,17 +135,20 @@ export const ImportPickerPage: React.FC<Props> = ({
     }
   };
 
-  const handleSeedStratified = async () => {
+  const handleSeedStratified = async (variant: 'v1' | 'xg_v2' = 'v1') => {
     setSeedingStratified(true);
     setStatusMsg('');
     try {
-      const res = await api.seedStratifiedBenchmark();
+      const res =
+        variant === 'xg_v2'
+          ? await api.seedXgV2Benchmark()
+          : await api.seedStratifiedBenchmark();
       await loadMatches();
       await onRefreshBenchmarks();
       setSelectedMatchId(res.match_id);
       onSelectBenchmark(res.benchmark_id);
       setStatusMsg(
-        `Loaded "${res.name}" (${res.item_count} GNUbg 2-ply positions: ${res.splits.train} train / ${res.splits.dev} dev / ${res.splits.test} test).`
+        `Loaded "${res.name}" (${res.item_count} positions: ${res.splits.train} train / ${res.splits.dev} dev / ${res.splits.test} test).`
       );
     } catch (err) {
       setStatusMsg(`Load error: ${err instanceof Error ? err.message : String(err)}`);
@@ -173,10 +176,17 @@ export const ImportPickerPage: React.FC<Props> = ({
           </label>
           <button
             disabled={seedingStratified}
-            onClick={handleSeedStratified}
+            onClick={() => handleSeedStratified('v1')}
             className="px-3 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-500 disabled:opacity-50 text-white font-medium transition"
           >
-            {seedingStratified ? 'Loading...' : 'Load Stratified Benchmark (18 pos)'}
+            {seedingStratified ? 'Loading...' : 'Load Stratified v1 (GNUbg)'}
+          </button>
+          <button
+            disabled={seedingStratified}
+            onClick={() => handleSeedStratified('xg_v2')}
+            className="px-3 py-1.5 rounded-lg bg-fuchsia-600 hover:bg-fuchsia-500 disabled:opacity-50 text-white font-medium transition"
+          >
+            {seedingStratified ? 'Loading...' : 'Load Real XG Blunders v2 (18)'}
           </button>
           <span className={`px-2.5 py-1.5 rounded-lg border text-xs ${gnubgAvail ? 'border-emerald-700 bg-emerald-950/50 text-emerald-300' : 'border-slate-700 bg-slate-950 text-slate-400'}`}>
             gnubg CLI: {gnubgAvail ? 'Ready' : 'Not installed (Position-Only OK)'}

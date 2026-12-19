@@ -6,32 +6,7 @@ from dataclasses import dataclass, field
 from typing import List, Optional, Tuple
 
 from ..engine.board import BoardState
-
-
-@dataclass
-class CandidateMoveData:
-    rank: int
-    move: str
-    equity: Optional[float] = None
-    diff: Optional[float] = None
-    win_pct: Optional[float] = None
-    gammon_pct: Optional[float] = None
-    bg_pct: Optional[float] = None
-    resulting_board: Optional[dict] = None
-    steps: List[dict] = field(default_factory=list)
-
-    def to_dict(self) -> dict:
-        return {
-            "rank": self.rank,
-            "move": self.move,
-            "equity": self.equity,
-            "diff": self.diff,
-            "win_pct": self.win_pct,
-            "gammon_pct": self.gammon_pct,
-            "bg_pct": self.bg_pct,
-            "resulting_board": self.resulting_board,
-            "steps": self.steps,
-        }
+from ..engine.analysis import CandidateMoveData  # re-exported: parsers build candidates through engine.analysis
 
 
 @dataclass

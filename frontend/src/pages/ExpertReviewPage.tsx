@@ -72,6 +72,9 @@ export const ExpertReviewPage: React.FC<Props> = ({ sessionId, onOpenAnalytics, 
   }, [sessionId]);
 
   const currentBlock = session?.items[itemIdx] ?? null;
+  // Blind sessions freeze verdicts, concept checks and rankings once a position is revealed (server returns 409).
+  const gradingLocked = !!session?.blind_mode && !!currentBlock?.revealed;
+  const LOCKED_HINT = 'Locked after reveal: verdicts, concept checks and rankings are frozen. Notes and failure modes stay editable.';
 
   const filteredReviews = useMemo(() => {
     if (!currentBlock) return [];
@@ -120,8 +123,12 @@ export const ExpertReviewPage: React.FC<Props> = ({ sessionId, onOpenAnalytics, 
 
   const handleVerdict = async (rev: ResponseReviewData, verdict: 'pass' | 'fail') => {
     const next = rev.verdict === verdict ? '' : verdict;
-    const updated = await api.updateReview(rev.review_id, { verdict: next });
-    patchReviewLocal(updated);
+    try {
+      const updated = await api.updateReview(rev.review_id, { verdict: next });
+      patchReviewLocal(updated);
+    } catch (err) {
+      flash(err instanceof Error ? err.message : String(err));
+    }
   };
 
   const handleToggleFailureMode = async (rev: ResponseReviewData, fmId: number) => {
@@ -136,8 +143,12 @@ export const ExpertReviewPage: React.FC<Props> = ({ sessionId, onOpenAnalytics, 
     const next = rev.checked_concepts.includes(conceptId)
       ? rev.checked_concepts.filter(x => x !== conceptId)
       : [...rev.checked_concepts, conceptId];
-    const updated = await api.updateReview(rev.review_id, { checked_concepts: next });
-    patchReviewLocal(updated);
+    try {
+      const updated = await api.updateReview(rev.review_id, { checked_concepts: next });
+      patchReviewLocal(updated);
+    } catch (err) {
+      flash(err instanceof Error ? err.message : String(err));
+    }
   };
 
   const handleNoteBlur = async (rev: ResponseReviewData, val: string) => {
@@ -166,6 +177,9 @@ export const ExpertReviewPage: React.FC<Props> = ({ sessionId, onOpenAnalytics, 
 
   const handleRevealPosition = async () => {
     if (!session || !currentBlock) return;
+    const unlabeled = currentBlock.reviews.filter(r => r.verdict === null).length;
+    const warn = unlabeled > 0 ? `${unlabeled} response(s) here have no verdict yet. ` : '';
+    if (!window.confirm(`${warn}Revealing locks verdicts, concept checks and rankings for this position. Reveal now?`)) return;
     try {
       await api.revealItem(session.id, currentBlock.item.id);
       await loadSession();
@@ -177,6 +191,9 @@ export const ExpertReviewPage: React.FC<Props> = ({ sessionId, onOpenAnalytics, 
 
   const handleFinalizeSession = async () => {
     if (!session) return;
+    const unlabeled = session.total_traces - session.labeled_traces;
+    const warn = unlabeled > 0 ? `${unlabeled} trace(s) have no verdict yet. ` : '';
+    if (session.blind_mode && !window.confirm(`${warn}Finalizing unblinds every position and locks verdicts, concept checks and rankings. Finalize now?`)) return;
     await api.finalizeSession(session.id);
     await loadSession();
     flash('Session finalized — all model identities unblinded.');
@@ -273,7 +290,7 @@ export const ExpertReviewPage: React.FC<Props> = ({ sessionId, onOpenAnalytics, 
             }`}
           >
             {currentBlock.revealed
-              ? 'Unblinded'
+              ? gradingLocked ? 'Unblinded · Grading Locked' : 'Unblinded'
               : session.reveal_policy === 'strict_blind'
               ? 'Strict Blind (Locked)'
               : 'Blinded (Per Position)'}
@@ -450,6 +467,8 @@ export const ExpertReviewPage: React.FC<Props> = ({ sessionId, onOpenAnalytics, 
                         type="checkbox"
                         checked={checked}
                         onChange={() => handleToggleConcept(activeReview, gc.id)}
+                        disabled={gradingLocked}
+                        title={gradingLocked ? LOCKED_HINT : undefined}
                         className="mt-0.5 accent-emerald-500"
                       />
                       <span>{gc.text}</span>
@@ -545,7 +564,9 @@ export const ExpertReviewPage: React.FC<Props> = ({ sessionId, onOpenAnalytics, 
                     <div className="flex items-center gap-1.5">
                       <button
                         onClick={e => { e.stopPropagation(); handleVerdict(rev, 'pass'); }}
-                        className={`px-3 py-1 rounded-lg border font-semibold transition ${
+                        disabled={gradingLocked}
+                        title={gradingLocked ? LOCKED_HINT : undefined}
+                        className={`px-3 py-1 rounded-lg border font-semibold transition disabled:opacity-50 disabled:cursor-not-allowed ${
                           rev.verdict === 'pass'
                             ? 'bg-emerald-600/30 border-emerald-500 text-emerald-200'
                             : 'bg-slate-950 border-slate-700 text-slate-300 hover:border-emerald-500'
@@ -555,7 +576,9 @@ export const ExpertReviewPage: React.FC<Props> = ({ sessionId, onOpenAnalytics, 
                       </button>
                       <button
                         onClick={e => { e.stopPropagation(); handleVerdict(rev, 'fail'); }}
-                        className={`px-3 py-1 rounded-lg border font-semibold transition ${
+                        disabled={gradingLocked}
+                        title={gradingLocked ? LOCKED_HINT : undefined}
+                        className={`px-3 py-1 rounded-lg border font-semibold transition disabled:opacity-50 disabled:cursor-not-allowed ${
                           rev.verdict === 'fail'
                             ? 'bg-rose-600/30 border-rose-500 text-rose-200'
                             : 'bg-slate-950 border-slate-700 text-slate-300 hover:border-rose-500'
@@ -572,9 +595,13 @@ export const ExpertReviewPage: React.FC<Props> = ({ sessionId, onOpenAnalytics, 
                         Provider error: {rev.error_message}
                       </div>
                     )}
-                    {!rev.error_message && !rev.response_text?.trim() && rev.thinking_trace && (
+                    {!rev.error_message && !rev.response_text?.trim() && (
                       <div className="px-3 py-2 rounded-lg bg-amber-950/50 border border-amber-800 text-amber-200 text-xs">
-                        Empty final response — the model spent its <span className="font-mono">max_tokens</span> budget inside the hidden thinking trace (open Trace Details below or raise Max Tokens in Experiment Runner).
+                        {rev.thinking_trace ? (
+                          <>Empty final response — the model spent its <span className="font-mono">max_tokens</span> budget inside the hidden thinking trace (open Trace Details below or raise Max Tokens in Experiment Runner).</>
+                        ) : (
+                          'Empty final response — the model emitted no visible answer.'
+                        )}
                       </div>
                     )}
                     {/* Prose with Cross-Highlighting + Inline Text Selection */}
@@ -640,7 +667,9 @@ export const ExpertReviewPage: React.FC<Props> = ({ sessionId, onOpenAnalytics, 
                         </button>
                         <button
                           onClick={() => setPromptInspectReview(rev)}
-                          className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200"
+                          disabled={!rev.revealed}
+                          title={rev.revealed ? undefined : 'Hidden until reveal: the LLM input shows prompt mode and board format.'}
+                          className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 disabled:opacity-50 disabled:cursor-not-allowed"
                         >
                           Inspect LLM Input
                         </button>
@@ -658,6 +687,11 @@ export const ExpertReviewPage: React.FC<Props> = ({ sessionId, onOpenAnalytics, 
                               </div>
                             </div>
                           ))}
+                          {!rev.revealed && (
+                            <div className="pt-2 border-t border-slate-800 text-slate-500 italic">
+                              Thinking trace, LLM input and telemetry are hidden until this position is revealed.
+                            </div>
+                          )}
                           {rev.thinking_trace && (
                             <div className="pt-2 border-t border-slate-800 font-mono text-slate-400 whitespace-pre-wrap">
                               <div className="font-sans font-semibold text-slate-300 mb-1">Hidden Thinking Trace</div>
@@ -763,7 +797,7 @@ export const ExpertReviewPage: React.FC<Props> = ({ sessionId, onOpenAnalytics, 
                 <img src={promptInspectReview.rendered_image_url} alt="Vision board input" className="w-full rounded-lg border border-slate-700" />
               )}
               <pre className="text-xs font-mono whitespace-pre-wrap p-3 rounded-lg bg-slate-950 border border-slate-800">
-                {promptInspectReview.rendered_prompt_text}
+                {promptInspectReview.rendered_prompt_text ?? 'Hidden until this position is revealed.'}
               </pre>
             </div>
           </div>
@@ -791,11 +825,17 @@ export const ExpertReviewPage: React.FC<Props> = ({ sessionId, onOpenAnalytics, 
                     {Array.from({ length: currentBlock.reviews.length }, (_, i) => i + 1).map(rk => (
                       <button
                         key={rk}
+                        disabled={gradingLocked}
+                        title={gradingLocked ? LOCKED_HINT : undefined}
                         onClick={async () => {
-                          await api.saveRankings(session.id, currentBlock.item.id, [{ review_id: r.review_id, rank_order: rk }]);
-                          await loadSession();
+                          try {
+                            await api.saveRankings(session.id, currentBlock.item.id, [{ review_id: r.review_id, rank_order: rk }]);
+                            await loadSession();
+                          } catch (err) {
+                            flash(err instanceof Error ? err.message : String(err));
+                          }
                         }}
-                        className={`px-2.5 py-1 rounded border font-mono ${
+                        className={`px-2.5 py-1 rounded border font-mono disabled:opacity-50 disabled:cursor-not-allowed ${
                           r.rank_order === rk ? 'bg-sky-600 border-sky-500 text-white' : 'bg-slate-900 border-slate-700'
                         }`}
                       >

@@ -88,6 +88,11 @@ class BenchmarkItem(Base):
     position: Mapped["Position"] = relationship(back_populates="benchmark_items")
     responses: Mapped[list["LLMResponse"]] = relationship(back_populates="benchmark_item", cascade="all, delete-orphan")
 
+    @property
+    def resolved_target(self) -> str:
+        """The move an experiment prompts and scores: curated target, else engine best, else the recorded play."""
+        return self.target_move or self.position.best_move or self.position.recorded_move
+
 
 class FailureMode(Base):
     """Emergent failure taxonomy categories discovered during Axial Coding."""

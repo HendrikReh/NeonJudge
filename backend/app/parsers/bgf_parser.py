@@ -6,18 +6,15 @@ import gzip
 import json
 import xml.etree.ElementTree as ET
 import zlib
-from typing import List, Optional
+from typing import List
 
+from ..engine.analysis import CandidateMoveData, away_count, candidate_from_notation, summarize_analysis
 from ..engine.board import BoardState
 from ..engine.moves import apply_move_notation, generate_legal_moves
 from ..engine.xgid import decode_xgid, encode_xgid
-from .base import CandidateMoveData, ImportedMatch, ImportedPosition
+from .base import ImportedMatch, ImportedPosition
 from .mat_parser import parse_mat_bytes
 from .xg_parser import _parse_xg_json_export
-
-
-def _normalize_zero(val: float) -> float:
-    return 0.0 if val == 0 else val
 
 
 def _is_bgblitz_smile_binary(data: bytes) -> bool:
@@ -91,12 +88,9 @@ def parse_bgf_bytes(data: bytes, filename: str = "match.bgf") -> ImportedMatch:
 
                 if xgid_attr:
                     xp = decode_xgid(xgid_attr)
-                    curr_board = xp.board.swap_sides() if xp.turn == -1 else xp.board
+                    curr_board, cube_owner, p_sc, o_sc = xp.on_roll_view()
                     dice = xp.dice
                     cube_val = xp.cube_value
-                    cube_owner = -xp.cube_owner if xp.turn == -1 else xp.cube_owner
-                    p_sc = xp.score_opp if xp.turn == -1 else xp.score_player
-                    o_sc = xp.score_player if xp.turn == -1 else xp.score_opp
                     eff_ml = xp.match_length or match_length
                     xgid_str = encode_xgid(
                         board=curr_board,
@@ -110,8 +104,8 @@ def parse_bgf_bytes(data: bytes, filename: str = "match.bgf") -> ImportedMatch:
                         match_length=eff_ml,
                         max_cube=xp.max_cube,
                     )
-                    away_p = max(0, eff_ml - p_sc) if eff_ml > 0 else 0
-                    away_o = max(0, eff_ml - o_sc) if eff_ml > 0 else 0
+                    away_p = away_count(eff_ml, p_sc)
+                    away_o = away_count(eff_ml, o_sc)
                 else:
                     curr_board = board_a.swap_sides() if is_p2 else board_a.clone()
                     dice_str = mv_el.attrib.get("dice", "00").replace("-", "")
@@ -119,8 +113,8 @@ def parse_bgf_bytes(data: bytes, filename: str = "match.bgf") -> ImportedMatch:
                     cube_owner = 0
                     p_sc = score_b if is_p2 else score_a
                     o_sc = score_a if is_p2 else score_b
-                    away_p = max(0, match_length - p_sc) if match_length > 0 else 0
-                    away_o = max(0, match_length - o_sc) if match_length > 0 else 0
+                    away_p = away_count(match_length, p_sc)
+                    away_o = away_count(match_length, o_sc)
                     xgid_str = encode_xgid(
                         board=curr_board,
                         cube_value=cube_val,
@@ -149,48 +143,19 @@ def parse_bgf_bytes(data: bytes, filename: str = "match.bgf") -> ImportedMatch:
                     c_w = float(cel.attrib["win"]) if "win" in cel.attrib else None
                     c_g = float(cel.attrib["gammon"]) if "gammon" in cel.attrib else None
                     c_bg = float(cel.attrib["bg"]) if "bg" in cel.attrib else None
-                    c_after, c_steps = apply_move_notation(curr_board, c_mv)
                     cands.append(
-                        CandidateMoveData(
-                            rank=ci,
-                            move=c_mv,
+                        candidate_from_notation(
+                            curr_board,
+                            ci,
+                            c_mv,
                             equity=round(c_eq, 3) if c_eq is not None else None,
                             win_pct=c_w,
                             gammon_pct=c_g,
                             bg_pct=c_bg,
-                            resulting_board=c_after.to_dict(),
-                            steps=[s.to_dict() for s in c_steps],
                         )
                     )
 
-                analysis_source = "bgblitz" if cands else "none"
-                best_move: Optional[str] = None
-                equity_loss: Optional[float] = None
-                if cands:
-                    cands.sort(key=lambda c: -(c.equity if c.equity is not None else -999.0))
-                    best_eq = cands[0].equity
-                    best_move = cands[0].move
-                    for idx, c in enumerate(cands, start=1):
-                        c.rank = idx
-                        if best_eq is not None and c.equity is not None:
-                            c.diff = _normalize_zero(round(c.equity - best_eq, 3))
-                    matched = next((c for c in cands if c.move == recorded), None)
-                    if matched is None:
-                        matched = next(
-                            (c for c in cands if c.resulting_board.get("points") == after_board.points),
-                            None,
-                        )
-                    if matched and matched.diff is not None:
-                        equity_loss = _normalize_zero(round(abs(matched.diff), 3))
-                else:
-                    cands = [
-                        CandidateMoveData(
-                            rank=1,
-                            move=recorded,
-                            resulting_board=after_board.to_dict(),
-                            steps=[s.to_dict() for s in steps],
-                        )
-                    ]
+                summary = summarize_analysis(cands, "bgblitz", recorded, after_board, steps)
 
                 positions.append(
                     ImportedPosition(
@@ -207,11 +172,11 @@ def parse_bgf_bytes(data: bytes, filename: str = "match.bgf") -> ImportedMatch:
                         cube_value=cube_val,
                         cube_owner=cube_owner,
                         recorded_move=recorded,
-                        best_move=best_move,
-                        equity_loss=equity_loss,
+                        best_move=summary.best_move,
+                        equity_loss=summary.equity_loss,
                         legal_move_count=len(legal),
-                        analysis_source=analysis_source,
-                        candidates=cands,
+                        analysis_source=summary.analysis_source,
+                        candidates=summary.candidates,
                     )
                 )
                 board_a = after_board.swap_sides() if is_p2 else after_board

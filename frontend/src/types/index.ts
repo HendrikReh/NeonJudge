@@ -130,13 +130,13 @@ export interface InlineAnnotationData {
 
 export interface ResponseReviewData {
   review_id: number;
-  response_id: number;
+  response_id: number | null; // null until revealed (groups responses by run)
   benchmark_item_id: number;
   blind_alias: string;
   revealed: boolean;
   response_text: string;
   thinking_trace: string | null;
-  rendered_prompt_text: string;
+  rendered_prompt_text: string | null; // null until revealed (shows prompt mode / board format)
   rendered_image_url: string | null;
   code_eval_passed: boolean;
   code_eval: CodeEvalResult;

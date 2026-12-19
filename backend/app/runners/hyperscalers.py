@@ -7,7 +7,7 @@ from typing import Optional
 
 import httpx
 
-from .base import LLMCallResult, encode_image_base64, estimate_cost_usd, extract_think_tags
+from .base import LLMCallResult, encode_image_base64, estimate_cost_usd, extract_think_tags, redact_secrets
 
 
 async def call_anthropic(
@@ -51,7 +51,7 @@ async def call_anthropic(
             resp.raise_for_status()
             data = resp.json()
     except Exception as exc:
-        return LLMCallResult(response_text="", latency_ms=int((time.perf_counter() - t0) * 1000), error_message=str(exc))
+        return LLMCallResult(response_text="", latency_ms=int((time.perf_counter() - t0) * 1000), error_message=redact_secrets(str(exc), api_key))
 
     elapsed_s = max(0.001, time.perf_counter() - t0)
     text_parts = []
@@ -94,7 +94,9 @@ async def call_gemini(
     if b64_img:
         parts.append({"inline_data": {"mime_type": "image/png", "data": b64_img}})
 
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_id}:generateContent?key={api_key}"
+    # Key goes in a header, never the URL: httpx error text includes the full URL.
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_id}:generateContent"
+    headers = {"x-goog-api-key": api_key, "content-type": "application/json"}
     body = {
         "system_instruction": {"parts": [{"text": system_prompt}]},
         "contents": [{"role": "user", "parts": parts}],
@@ -104,11 +106,11 @@ async def call_gemini(
     t0 = time.perf_counter()
     try:
         async with httpx.AsyncClient(timeout=120.0) as client:
-            resp = await client.post(url, json=body)
+            resp = await client.post(url, headers=headers, json=body)
             resp.raise_for_status()
             data = resp.json()
     except Exception as exc:
-        return LLMCallResult(response_text="", latency_ms=int((time.perf_counter() - t0) * 1000), error_message=str(exc))
+        return LLMCallResult(response_text="", latency_ms=int((time.perf_counter() - t0) * 1000), error_message=redact_secrets(str(exc), api_key))
 
     elapsed_s = max(0.001, time.perf_counter() - t0)
     cand = (data.get("candidates") or [{}])[0]

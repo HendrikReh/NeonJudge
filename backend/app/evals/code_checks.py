@@ -6,7 +6,7 @@ code assertions for objective domain failures before building LLM judges).
 from __future__ import annotations
 
 import re
-from typing import List, Tuple
+from typing import List, Optional, Tuple
 
 from ..engine.board import BoardState
 from ..engine.moves import apply_move_notation, generate_legal_moves, parse_move_notation, validate_move_step
@@ -15,6 +15,117 @@ MOVE_TOKEN_RE = re.compile(
     r"(?i)\b((?:bar|off|\d{1,2})\*?(?:/(?:bar|off|\d{1,2})\*?)+)(?:\((\d)\))?"
 )
 PIP_CLAIM_RE = re.compile(r"(?i)\b(\d{2,3})\s*pips?\b")
+
+# Pip-race direction claims (used by CODE_PIP_DIRECTION_OK to catch PIP_RACE_FLIP errors)
+PIP_BEHIND_PATTERNS = [
+    re.compile(r"(?i)\b\d{1,3}[\s-]+pips?\s+(?:behind|down|trailing)\b"),
+    re.compile(r"(?i)\b(?:behind|trailing|down)\s+(?:by\s+)?\d{1,3}[\s-]+pips?\b"),
+    re.compile(r"(?i)\b(?:a\s+)?\d{1,3}[\s-]+pip\s+(?:deficit|underdog)\b"),
+    re.compile(r"(?i)\b(?:you(?:'re|\s+are)\s+(?:currently\s+|already\s+|slightly\s+|well\s+)?(?:behind|trailing)\s+in\s+the\s+race)\b"),
+]
+PIP_AHEAD_PATTERNS = [
+    re.compile(r"(?i)\b\d{1,3}[\s-]+pips?\s+(?:ahead|up|leading)\b"),
+    re.compile(r"(?i)\b(?:ahead|leading|up)\s+(?:by\s+)?\d{1,3}[\s-]+pips?\b"),
+    re.compile(r"(?i)\b(?:a\s+)?\d{1,3}[\s-]+pip\s+(?:lead|advantage)\b"),
+    re.compile(r"(?i)\b(?:you(?:'re|\s+are)\s+(?:currently\s+|already\s+|slightly\s+|well\s+)?(?:ahead|leading)\s+in\s+the\s+race)\b"),
+]
+_OPP_SUBJECT_RE = re.compile(r"(?i)\b(?:opponent(?:'s)?|opp(?:'s)?|he|his|him|she|her|villain|they|their|o's)\b")
+_YOU_SUBJECT_RE = re.compile(r"(?i)\b(?:you(?:'re)?|your|we(?:'re)?|our|player(?:'s)?|x's)\b")
+_CONDITIONAL_GUARD_RE = re.compile(
+    r"(?i)\b(?:if\s+you\s+were|would\s+(?:be|put|leave)|not\s+(?:actually\s+)?|no\s+longer|instead\s+of|rather\s+than|avoid\s+falling|without\s+falling)\b"
+)
+
+
+# Text allowed between consecutive move tokens that together spell one play
+# (e.g. "16/10 10/6", "16/10, 10/6", "**16/10** and **10/6**").
+_TOKEN_GAP_RE = re.compile(r"(?i)^[\s,;&+*_`]*(?:(?:and|then|plus)[\s,;&+*_`]*)?$")
+_MAX_PLAY_STEPS = 4
+
+
+def _resulting_points(board: BoardState, pairs: List[Tuple[int, int]]) -> Optional[Tuple[int, ...]]:
+    """
+    Resulting board for raw (from, to) steps, or None if any step cannot be played.
+    Steps are applied highest origin first, so chained notation resolves in any written order.
+    """
+    if not pairs or any(t >= f for f, t in pairs):
+        return None
+    ordered = sorted(pairs, key=lambda p: -p[0])
+    after, applied = apply_move_notation(board, " ".join(f"{f}/{t}" for f, t in ordered))
+    if len(applied) != len(ordered):
+        return None
+    return tuple(after.points)
+
+
+def _mentions_target_play(board: BoardState, target_move: str, text: str) -> bool:
+    """
+    True if some run of adjacent move tokens in `text` produces the same resulting
+    board as `target_move`, so equivalent notations count ("16/6" == "16/10 10/6",
+    "13/7(2)" == "13/7 13/7") and substrings never do ("16/11" does not contain "6/1").
+    """
+    target_points = _resulting_points(board, parse_move_notation(target_move))
+    if target_points is None:
+        # Unplayable or non-move target (e.g. "Cannot move"): require the literal text.
+        literal = target_move.strip().lower().replace("*", "")
+        return bool(literal) and re.search(rf"(?<![\w/]){re.escape(literal)}(?![\w/])", text.lower().replace("*", "")) is not None
+
+    tokens = []
+    for m in MOVE_TOKEN_RE.finditer(text):
+        pairs = parse_move_notation(m.group(0))
+        if pairs and all(t < f for f, t in pairs):
+            tokens.append((m.start(), m.end(), pairs))
+
+    for i in range(len(tokens)):
+        pairs: List[Tuple[int, int]] = []
+        for j in range(i, len(tokens)):
+            if j > i and not _TOKEN_GAP_RE.match(text[tokens[j - 1][1]:tokens[j][0]]):
+                break
+            pairs = pairs + tokens[j][2]
+            if len(pairs) > _MAX_PLAY_STEPS:
+                break
+            if _resulting_points(board, pairs) == target_points:
+                return True
+    return False
+
+
+def _detect_pip_direction_flips(text: str, board: BoardState, after_board: BoardState) -> List[str]:
+    """
+    Detect unambiguous pip-race direction flips (PIP_RACE_FLIP).
+    In backgammon, LOWER pip count = AHEAD (lead > 0); HIGHER pip count = BEHIND (lead < 0).
+    Only flags when the claim contradicts BOTH pre-move and post-move canonical advantage
+    so borderline moves that swing the race never trigger false positives.
+    """
+    pre_lead = board.opp_pips - board.you_pips
+    post_lead = after_board.opp_pips - after_board.you_pips
+
+    def _is_player_direct_claim(match_start: int) -> bool:
+        clause = re.split(r"[.!?\n;:]", text[:match_start])[-1][-80:]
+        if _CONDITIONAL_GUARD_RE.search(clause):
+            return False
+        opp_matches = list(_OPP_SUBJECT_RE.finditer(clause))
+        if opp_matches:
+            you_matches = list(_YOU_SUBJECT_RE.finditer(clause))
+            if not you_matches or opp_matches[-1].start() > you_matches[-1].start():
+                return False
+        return True
+
+    flips: List[str] = []
+    # Strictly ahead both before and after move -> claiming "behind / deficit" is a flip
+    if pre_lead > 0 and post_lead > 0:
+        for pat in PIP_BEHIND_PATTERNS:
+            for m in pat.finditer(text):
+                if _is_player_direct_claim(m.start()):
+                    flips.append(
+                        f'"{m.group(0).strip()}" (canonical: you are AHEAD {board.you_pips} vs {board.opp_pips})'
+                    )
+    # Strictly behind both before and after move -> claiming "ahead / lead" is a flip
+    if pre_lead < 0 and post_lead < 0:
+        for pat in PIP_AHEAD_PATTERNS:
+            for m in pat.finditer(text):
+                if _is_player_direct_claim(m.start()):
+                    flips.append(
+                        f'"{m.group(0).strip()}" (canonical: you are BEHIND {board.you_pips} vs {board.opp_pips})'
+                    )
+    return flips
 
 
 def run_code_checks(
@@ -68,6 +179,13 @@ def run_code_checks(
             {
                 "id": "CODE_PIP_MATH_OK",
                 "name": "Explicit pip counts match canonical board",
+                "passed": False,
+                "details": "Cannot verify: empty response.",
+                "offending_tokens": [],
+            },
+            {
+                "id": "CODE_PIP_DIRECTION_OK",
+                "name": "Pip-race lead/deficit direction matches board",
                 "passed": False,
                 "details": "Cannot verify: empty response.",
                 "offending_tokens": [],
@@ -131,10 +249,8 @@ def run_code_checks(
                 else:
                     illegal_moves.append(entry)
 
-    # 3. Target move coverage
-    target_parts = [p.strip() for p in target_move.split() if p.strip()]
-    norm_text = text.lower().replace("*", "")
-    target_ok = bool(target_parts) and all(p.lower().replace("*", "") in norm_text for p in target_parts)
+    # 3. Target move coverage (board-equivalent notation, not substring match)
+    target_ok = _mentions_target_play(board, target_move, text)
 
     # 4. Explicit pip count consistency
     valid_pips = {
@@ -150,6 +266,9 @@ def run_code_checks(
         claimed = int(pm.group(1))
         if claimed >= 20 and claimed not in valid_pips:
             bad_pips.append(claimed)
+
+    # 5. Pip-race lead/deficit direction (catches PIP_RACE_FLIP: lower pips = ahead)
+    pip_flips = _detect_pip_direction_flips(text, board, after_board)
 
     checks = [
         {
@@ -202,6 +321,17 @@ def run_code_checks(
                 else f"Stated pip count(s) {bad_pips} do not match canonical values {sorted(valid_pips)}."
             ),
             "offending_tokens": bad_pips,
+        },
+        {
+            "id": "CODE_PIP_DIRECTION_OK",
+            "name": "Pip-race lead/deficit direction matches board",
+            "passed": len(pip_flips) == 0,
+            "details": (
+                "No pip-race lead/deficit inversion detected."
+                if not pip_flips
+                else "; ".join(pip_flips[:3])
+            ),
+            "offending_tokens": pip_flips,
         },
     ]
 

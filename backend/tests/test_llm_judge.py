@@ -8,9 +8,9 @@ from sqlalchemy.orm import sessionmaker
 
 from app.db.database import Base, get_db
 from app.db.models import ReviewSession
-from app.evals import llm_judge
 from app.evals.llm_judge import parse_judge_json, select_train_few_shot_examples
 from app.main import app
+from app.runners import registry
 from app.runners.base import LLMCallResult
 
 
@@ -135,6 +135,22 @@ def test_train_only_few_shot_anti_leakage_and_mock_judge_api(tmp_path):
         assert len(listed) == 1
         assert listed[0]["id"] == jr["id"]
 
+        # Verify Narrative Markdown, JSON, and CSV exports include LLM-as-Judge TPR/TNR & verdicts
+        md_resp = client.get(f"/api/export/session/{sess_id}/narrative.md")
+        assert md_resp.status_code == 200
+        assert "Binary LLM-as-Judge Validation" in md_resp.text
+        assert "mock-binary-judge" in md_resp.text
+        assert "Combined (Code + Judge, All)" in md_resp.text
+
+        json_resp = client.get(f"/api/export/session/{sess_id}/json")
+        assert json_resp.status_code == 200
+        assert len(json_resp.json()["judge_runs"]) == 1
+
+        csv_resp = client.get(f"/api/export/session/{sess_id}/csv")
+        assert csv_resp.status_code == 200
+        assert "latest_judge_verdict,latest_judge_model,latest_judge_reasoning" in csv_resp.text
+        assert "mock-binary-judge" in csv_resp.text
+
         # Delete judge run
         deleted = client.delete(f"/api/judges/{jr['id']}")
         assert deleted.status_code == 200
@@ -197,7 +213,8 @@ def test_omlx_judge_confusion_matrix_tpr_tnr_and_disagreements(tmp_path, monkeyp
                 cost_usd=0.0,
             )
 
-        monkeypatch.setattr(llm_judge, "call_openai_compatible", fake_openai_compatible)
+        # The judge reaches oMLX through the shared provider registry.
+        monkeypatch.setattr(registry, "call_openai_compatible", fake_openai_compatible)
 
         resp = client.post(
             "/api/judges/run",

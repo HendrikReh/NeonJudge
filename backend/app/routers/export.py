@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from ..db.database import get_db
 from ..db.models import Benchmark, BenchmarkItem, FailureMode, Match, Position, ReviewSession
 from ..db.schemas import BundleImportRequest
+from ..evals.llm_judge import summarize_session_judge_runs
 from .analytics import compute_session_analytics
 
 router = APIRouter(prefix="/api/export", tags=["export"])
@@ -25,6 +26,7 @@ def export_session_json(session_id: int, db: Session = Depends(get_db)):
         raise HTTPException(status_code=404, detail="Review session not found")
     bm = session.benchmark
     analytics = compute_session_analytics(session, db)
+    judge_runs = summarize_session_judge_runs(db, session)
     modes = db.query(FailureMode).filter(FailureMode.benchmark_id == bm.id).all()
 
     return {
@@ -93,6 +95,7 @@ def export_session_json(session_id: int, db: Session = Depends(get_db)):
             ],
         },
         "analytics": analytics,
+        "judge_runs": judge_runs,
     }
 
 
@@ -102,6 +105,12 @@ def export_session_csv(session_id: int, db: Session = Depends(get_db)):
     if not session:
         raise HTTPException(status_code=404, detail="Review session not found")
 
+    judge_runs = summarize_session_judge_runs(db, session)
+    latest_jr = judge_runs[0] if judge_runs else None
+    latest_verdicts = {
+        v["review_id"]: v for v in (latest_jr["verdicts"] if latest_jr else [])
+    }
+
     buf = io.StringIO()
     writer = csv.writer(buf)
     writer.writerow([
@@ -109,19 +118,24 @@ def export_session_csv(session_id: int, db: Session = Depends(get_db)):
         "dataset_split", "xgid", "dice", "target_move", "verdict", "code_eval_passed",
         "non_model_issue", "failure_mode_ids", "checked_concepts_count", "rank_order",
         "tokens_per_sec", "latency_ms", "cost_usd", "open_coding_note",
+        "latest_judge_verdict", "latest_judge_model", "latest_judge_reasoning",
     ])
     for r in session.reviews:
         resp = r.response
         run = resp.run
         item = resp.benchmark_item
+        jv = latest_verdicts.get(r.id)
         writer.writerow([
             r.id, r.blind_alias, run.model_provider, run.model_id, run.prompt_mode, run.board_rep,
             item.dataset_split, item.position.xgid, item.position.dice,
-            item.target_move or item.position.recorded_move,
+            item.resolved_target,
             r.verdict or "", resp.code_eval_passed, r.non_model_issue,
             r.failure_mode_ids_json, len(json.loads(r.checked_concepts_json or "[]")),
             r.rank_order or "", resp.tokens_per_sec, resp.latency_ms, resp.cost_usd,
             r.open_coding_note,
+            (jv.get("judge_verdict") or "") if jv else "",
+            latest_jr["judge_model_id"] if (jv and latest_jr) else "",
+            (jv.get("reasoning") or "") if jv else "",
         ])
     return PlainTextResponse(buf.getvalue(), media_type="text/csv")
 
@@ -136,6 +150,7 @@ def export_narrative_report(session_id: int, db: Session = Depends(get_db)):
     if not session:
         raise HTTPException(status_code=404, detail="Review session not found")
     data = compute_session_analytics(session, db)
+    judge_runs = summarize_session_judge_runs(db, session)
 
     lines = [
         f"# Backgammon LLM Error Analysis Report — {session.name}",
@@ -175,7 +190,46 @@ def export_narrative_report(session_id: int, db: Session = Depends(get_db)):
         else "- **Overall TNR:** N/A (label passing traces first)"
     )
 
-    lines.extend(["", "## 4. Representative Open-Coding Failure Notes", ""])
+    lines.extend(["", "## 4. Binary LLM-as-Judge Validation (TPR / TNR & Disagreements)", ""])
+    if judge_runs:
+        for jr in judge_runs[:5]:
+            all_v = jr["validation"]["all"]
+            dev_v = jr["validation"]["dev"]
+            comb_v = jr["combined_validation"]["all"]
+            tpr_s = f"{all_v['tpr']}%" if all_v["tpr"] is not None else "N/A"
+            tnr_s = f"{all_v['tnr']}%" if all_v["tnr"] is not None else "N/A"
+            dev_tpr_s = f"{dev_v['tpr']}%" if dev_v["tpr"] is not None else "N/A"
+            dev_tnr_s = f"{dev_v['tnr']}%" if dev_v["tnr"] is not None else "N/A"
+            comb_tpr_s = f"{comb_v['tpr']}%" if comb_v["tpr"] is not None else "N/A"
+            comb_tnr_s = f"{comb_v['tnr']}%" if comb_v["tnr"] is not None else "N/A"
+            lines.append(
+                f"### {jr['name']} (`{jr['failure_mode_code']}` · `{jr['judge_provider']}` · "
+                f"train few-shot={jr['few_shot_count']} · cost=${jr['total_cost_usd']:.4f})"
+            )
+            lines.append(
+                f"- **Judge (All):** TPR `{tpr_s}` (TP={all_v['tp']}, FN={all_v['fn']}) | "
+                f"TNR `{tnr_s}` (TN={all_v['tn']}, FP={all_v['fp']})"
+            )
+            lines.append(
+                f"- **Judge (Dev hold-out):** TPR `{dev_tpr_s}` | TNR `{dev_tnr_s}`"
+            )
+            lines.append(
+                f"- **Combined (Code + Judge, All):** TPR `{comb_tpr_s}` | TNR `{comb_tnr_s}`"
+            )
+            disagreements = all_v.get("disagreements") or []
+            if disagreements:
+                lines.append(f"- **Top Disagreements ({len(disagreements)}):**")
+                for d in disagreements[:4]:
+                    lines.append(
+                        f"  - `[{d['type']}]` `{d['model_id']}` ({d['dataset_split']}) — "
+                        f"Human `{d['human_verdict'].upper()}` vs Judge `{(d['judge_verdict'] or '').upper()}`: "
+                        f"{d['judge_reasoning']}"
+                    )
+            lines.append("")
+    else:
+        lines.append("- No LLM-as-Judge runs recorded yet. Configure a binary judge in the Analytics Lab.")
+
+    lines.extend(["", "## 5. Representative Open-Coding Failure Notes", ""])
     fail_notes = [r for r in session.reviews if r.verdict == "fail" and r.open_coding_note.strip()][:8]
     if fail_notes:
         for r in fail_notes:

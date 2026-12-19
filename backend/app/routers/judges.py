@@ -14,6 +14,7 @@ from ..evals.llm_judge import (
     build_default_judge_prompt,
     compute_judge_validation,
     execute_llm_judge_run,
+    summarize_session_judge_runs,
 )
 
 router = APIRouter(prefix="/api/judges", tags=["judges"])
@@ -40,21 +41,7 @@ def list_session_judge_runs(session_id: int, db: Session = Depends(get_db)):
     session = db.query(ReviewSession).filter(ReviewSession.id == session_id).first()
     if not session:
         raise HTTPException(status_code=404, detail="Review session not found")
-
-    modes = {
-        m.id: m
-        for m in db.query(FailureMode).filter(FailureMode.benchmark_id == session.benchmark_id).all()
-    }
-    runs = (
-        db.query(LLMJudgeRun)
-        .filter(LLMJudgeRun.session_id == session_id)
-        .order_by(LLMJudgeRun.created_at.desc())
-        .all()
-    )
-    return [
-        compute_judge_validation(jr, modes.get(jr.failure_mode_id) if jr.failure_mode_id else None)
-        for jr in runs
-    ]
+    return summarize_session_judge_runs(db, session)
 
 
 @router.post("/run")

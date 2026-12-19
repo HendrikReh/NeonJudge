@@ -21,6 +21,12 @@ class XGIDPosition:
     match_length: int = 0  # 0 = money game
     max_cube: int = 8
 
+    def on_roll_view(self) -> Tuple[BoardState, int, int, int]:
+        """(board, cube_owner, score_player, score_opp) seen by the player on roll (flips turn=-1 XGIDs)."""
+        if self.turn == -1:
+            return self.board.swap_sides(), -self.cube_owner, self.score_opp, self.score_player
+        return self.board, self.cube_owner, self.score_player, self.score_opp
+
 
 def _count_to_char(val: int) -> str:
     if val == 0:

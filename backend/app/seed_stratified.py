@@ -8,11 +8,13 @@ from pathlib import Path
 from sqlalchemy.orm import Session
 
 from .db.models import Benchmark, BenchmarkItem, FailureMode, Match, Position
-from .engine.moves import apply_move_notation, generate_legal_moves
+from .engine.analysis import candidate_from_notation
+from .engine.moves import generate_legal_moves
 from .engine.xgid import decode_xgid
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 DEFAULT_STRATIFIED_FIXTURE = _REPO_ROOT / "sample_data" / "stratified_checkerplay_benchmark.json"
+XG_V2_STRATIFIED_FIXTURE = _REPO_ROOT / "sample_data" / "stratified_xg_blunders_v2.json"
 
 
 def load_stratified_benchmark_fixture(path: Path | None = None) -> dict:
@@ -21,16 +23,18 @@ def load_stratified_benchmark_fixture(path: Path | None = None) -> dict:
 
 
 def seed_stratified_benchmark(db: Session, fixture_path: Path | None = None) -> dict:
-    """Import the 18-position train/dev/test GNU Backgammon 2-ply benchmark into SQLite."""
-    payload = load_stratified_benchmark_fixture(fixture_path)
+    """Import an 18-position train/dev/test stratified checkerplay benchmark into SQLite."""
+    resolved_path = fixture_path or DEFAULT_STRATIFIED_FIXTURE
+    payload = load_stratified_benchmark_fixture(resolved_path)
     items = payload["items"]
 
+    match_len = int(items[0].get("match_length", 7)) if items else 7
     match = Match(
-        filename="stratified_checkerplay_benchmark.json",
+        filename=resolved_path.name,
         format="xg",
         player_a="Benchmark",
         player_b="Opponent",
-        match_length=7,
+        match_length=match_len,
         raw_metadata_json=json.dumps({
             "seeded": True,
             "engine": payload.get("engine", "GNU Backgammon 2-ply"),
@@ -86,20 +90,15 @@ def seed_stratified_benchmark(db: Session, fixture_path: Path | None = None) -> 
         dice = (int(item["dice"][0]), int(item["dice"][1]))
         legal = generate_legal_moves(board, dice)
 
-        cands_enriched = []
-        for c in item["candidates"]:
-            after_b, steps = apply_move_notation(board, c["move"])
-            cands_enriched.append({
-                "rank": c["rank"],
-                "move": c["move"],
-                "equity": c.get("equity"),
-                "diff": c.get("diff"),
-                "win_pct": c.get("win_pct"),
-                "gammon_pct": c.get("gammon_pct"),
-                "bg_pct": c.get("bg_pct"),
-                "resulting_board": after_b.to_dict(),
-                "steps": [s.to_dict() for s in steps],
-            })
+        cands_enriched = [
+            candidate_from_notation(
+                board,
+                c["rank"],
+                c["move"],
+                **{k: c.get(k) for k in ("equity", "diff", "win_pct", "gammon_pct", "bg_pct")},
+            ).to_dict()
+            for c in item["candidates"]
+        ]
 
         pos = Position(
             match_id=match.id,
@@ -151,3 +150,8 @@ def seed_stratified_benchmark(db: Session, fixture_path: Path | None = None) -> 
         "item_count": len(items),
         "splits": split_counts,
     }
+
+
+def seed_xg_v2_benchmark(db: Session) -> dict:
+    """Import the 18-position Real eXtremeGammon Blunders v2 benchmark into SQLite."""
+    return seed_stratified_benchmark(db, fixture_path=XG_V2_STRATIFIED_FIXTURE)

@@ -7,16 +7,14 @@ from typing import List
 
 from sqlalchemy.orm import Session
 
-from ..config import settings
 from ..db.models import BenchmarkItem, ExperimentRun, LLMResponse
 from ..db.schemas import ExperimentLaunchRequest, ModelSpec
 from ..engine.board import BoardState
 from ..evals.code_checks import run_code_checks
 from ..prompts.templates import build_checkerplay_prompt
 from .base import LLMCallResult
-from .hyperscalers import call_anthropic, call_gemini
 from .mock_provider import call_mock_model
-from .omlx import call_openai_compatible
+from .registry import call_provider
 
 
 async def _invoke_provider(
@@ -46,64 +44,16 @@ async def _invoke_provider(
             prompt_mode=prompt_mode,
             board_rep=board_rep,
         )
-    if prov == "omlx":
-        return await call_openai_compatible(
-            base_url=settings.omlx_base_url,
-            api_key=settings.omlx_api_key,
-            provider="omlx",
-            model_id=model.model_id,
-            system_prompt=system_prompt,
-            user_prompt=user_prompt,
-            image_path=image_path,
-            temperature=model.temperature,
-            max_tokens=model.max_tokens,
-            enable_thinking=model.enable_thinking,
-        )
-    if prov == "openai":
-        return await call_openai_compatible(
-            base_url=settings.openai_base_url,
-            api_key=settings.openai_api_key,
-            provider="openai",
-            model_id=model.model_id,
-            system_prompt=system_prompt,
-            user_prompt=user_prompt,
-            image_path=image_path,
-            temperature=model.temperature,
-            max_tokens=model.max_tokens,
-        )
-    if prov == "openrouter":
-        return await call_openai_compatible(
-            base_url="https://openrouter.ai/api/v1",
-            api_key=settings.openrouter_api_key,
-            provider="openrouter",
-            model_id=model.model_id,
-            system_prompt=system_prompt,
-            user_prompt=user_prompt,
-            image_path=image_path,
-            temperature=model.temperature,
-            max_tokens=model.max_tokens,
-        )
-    if prov == "anthropic":
-        return await call_anthropic(
-            api_key=settings.anthropic_api_key,
-            model_id=model.model_id,
-            system_prompt=system_prompt,
-            user_prompt=user_prompt,
-            image_path=image_path,
-            temperature=model.temperature,
-            max_tokens=model.max_tokens,
-        )
-    if prov == "gemini":
-        return await call_gemini(
-            api_key=settings.gemini_api_key,
-            model_id=model.model_id,
-            system_prompt=system_prompt,
-            user_prompt=user_prompt,
-            image_path=image_path,
-            temperature=model.temperature,
-            max_tokens=model.max_tokens,
-        )
-    return LLMCallResult(response_text="", error_message=f"Unsupported provider: {model.provider}")
+    return await call_provider(
+        provider=model.provider,
+        model_id=model.model_id,
+        system_prompt=system_prompt,
+        user_prompt=user_prompt,
+        image_path=image_path,
+        temperature=model.temperature,
+        max_tokens=model.max_tokens,
+        enable_thinking=model.enable_thinking,
+    )
 
 
 async def execute_experiment_matrix(db: Session, req: ExperimentLaunchRequest) -> List[ExperimentRun]:

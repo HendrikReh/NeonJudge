@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from ..db.database import get_db
 from ..db.models import Benchmark, BenchmarkItem, Position
 from ..db.schemas import BenchmarkCreate, BenchmarkItemCreate, BenchmarkItemUpdate
-from ..seed_stratified import seed_stratified_benchmark
+from ..seed_stratified import seed_stratified_benchmark, seed_xg_v2_benchmark
 from .matches import _serialize_position
 
 router = APIRouter(prefix="/api/benchmarks", tags=["benchmarks"])
@@ -61,6 +61,11 @@ def create_benchmark(req: BenchmarkCreate, db: Session = Depends(get_db)):
 @router.post("/seed-stratified")
 def seed_stratified_route(db: Session = Depends(get_db)):
     return seed_stratified_benchmark(db)
+
+
+@router.post("/seed-xg-v2")
+def seed_xg_v2_route(db: Session = Depends(get_db)):
+    return seed_xg_v2_benchmark(db)
 
 
 @router.get("/{benchmark_id}")

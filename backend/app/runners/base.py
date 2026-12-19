@@ -47,6 +47,21 @@ def estimate_cost_usd(provider: str, model_id: str, input_tokens: int, output_to
     return round((input_tokens / 1_000_000) * 2.0 + (output_tokens / 1_000_000) * 8.0, 5)
 
 
+_QUERY_KEY_RE = re.compile(r"(?i)([?&](?:key|api_key|apikey|access_token)=)[^&\s'\"]+")
+_MIN_SECRET_LEN = 8  # shorter values (e.g. test stubs) would redact ordinary text
+
+
+def redact_secrets(text: Optional[str], *secrets: Optional[str]) -> Optional[str]:
+    """Mask API keys in text that will be persisted or shown (error messages, details)."""
+    if not text:
+        return text
+    out = _QUERY_KEY_RE.sub(r"\1***", text)
+    for secret in secrets:
+        if secret and len(secret) >= _MIN_SECRET_LEN:
+            out = out.replace(secret, "***")
+    return out
+
+
 def extract_think_tags(text: str, existing_thinking: Optional[str] = None) -> Tuple[str, Optional[str]]:
     """Separate `<think>...</think>` reasoning blocks from final user-facing explanation."""
     matches = re.findall(r"<think>(.*?)</think>", text, flags=re.DOTALL | re.IGNORECASE)
