@@ -124,3 +124,18 @@ class ValidateMoveRequest(BaseModel):
 
 class BundleImportRequest(BaseModel):
     bundle: dict[str, Any]
+
+
+class LLMJudgeRunRequest(BaseModel):
+    session_id: int
+    failure_mode_id: Optional[int] = None  # None = overall binary quality judge
+    name: Optional[str] = None
+    judge_provider: str = "omlx"  # 'omlx' | 'mock' | 'openai' | 'anthropic' | 'gemini' | 'openrouter'
+    judge_model_id: str = "Qwen4-35B-A3B-4bit"
+    prompt_template: Optional[str] = None
+    few_shot_count: int = Field(default=4, ge=0, le=12)
+    target_splits: List[str] = Field(default_factory=lambda: ["train", "dev", "test"])
+    labeled_only: bool = True
+    temperature: float = 0.0
+    max_tokens: int = 1024
+    enable_thinking: Optional[bool] = False

@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from .config import settings
 from .db.database import get_db, init_db
-from .routers import analytics, benchmarks, experiments, export, matches, reviews, taxonomy
+from .routers import analytics, benchmarks, experiments, export, judges, matches, reviews, taxonomy
 from .seed_demo import seed_demo_workspace
 
 
@@ -36,6 +36,7 @@ app.include_router(experiments.router)
 app.include_router(taxonomy.router)
 app.include_router(reviews.router)
 app.include_router(analytics.router)
+app.include_router(judges.router)
 app.include_router(export.router)
 
 

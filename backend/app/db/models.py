@@ -201,3 +201,50 @@ class InlineAnnotation(Base):
     comment: Mapped[str] = mapped_column(Text, default="")
 
     review: Mapped["ResponseReview"] = relationship(back_populates="annotations")
+
+
+class LLMJudgeRun(Base):
+    """Binary LLM-as-judge evaluation run targeting an emergent FailureMode or overall coaching quality."""
+
+    __tablename__ = "llm_judge_runs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    session_id: Mapped[int] = mapped_column(ForeignKey("review_sessions.id", ondelete="CASCADE"), index=True)
+    benchmark_id: Mapped[int] = mapped_column(ForeignKey("benchmarks.id", ondelete="CASCADE"), index=True)
+    failure_mode_id: Mapped[int | None] = mapped_column(
+        ForeignKey("failure_modes.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    name: Mapped[str] = mapped_column(String(200), default="Binary LLM Judge")
+    judge_provider: Mapped[str] = mapped_column(String(64), nullable=False)
+    judge_model_id: Mapped[str] = mapped_column(String(160), nullable=False)
+    prompt_template: Mapped[str] = mapped_column(Text, default="")
+    few_shot_count: Mapped[int] = mapped_column(Integer, default=4)
+    target_splits_json: Mapped[str] = mapped_column(Text, default='["train","dev","test"]')
+    status: Mapped[str] = mapped_column(String(32), default="completed")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=_utcnow)
+
+    verdicts: Mapped[list["LLMJudgeVerdict"]] = relationship(
+        back_populates="judge_run", cascade="all, delete-orphan"
+    )
+
+
+class LLMJudgeVerdict(Base):
+    """Persisted binary pass/fail verdict from an LLM-as-judge run for a single trace."""
+
+    __tablename__ = "llm_judge_verdicts"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    judge_run_id: Mapped[int] = mapped_column(ForeignKey("llm_judge_runs.id", ondelete="CASCADE"), index=True)
+    review_id: Mapped[int] = mapped_column(ForeignKey("response_reviews.id", ondelete="CASCADE"), index=True)
+    response_id: Mapped[int] = mapped_column(ForeignKey("llm_responses.id", ondelete="CASCADE"), index=True)
+    verdict: Mapped[str | None] = mapped_column(String(16), nullable=True)  # 'pass' | 'fail' | None
+    reasoning: Mapped[str] = mapped_column(Text, default="")
+    latency_ms: Mapped[int] = mapped_column(Integer, default=0)
+    tokens_per_sec: Mapped[float] = mapped_column(Float, default=0.0)
+    cost_usd: Mapped[float] = mapped_column(Float, default=0.0)
+    error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=_utcnow)
+
+    judge_run: Mapped["LLMJudgeRun"] = relationship(back_populates="verdicts")
+    review: Mapped["ResponseReview"] = relationship()
+    response: Mapped["LLMResponse"] = relationship()
