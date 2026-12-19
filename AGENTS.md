@@ -1,0 +1,91 @@
+# NeonJudge (`NeonJudge`)
+
+Local-first backgammon LLM checkerplay evaluation and expert review studio. Built with a Python 3.11+ **FastAPI + SQLite (WAL)** backend (`backend/`) and a **React 19 + TypeScript + Vite 6 + Tailwind CSS v4** frontend (`frontend/`). Licensed under MIT.
+
+Part of the **Apple Silicon Backgammon Suite** alongside `HendrikReh/neondojo`, `HendrikReh/neongammon`, and `HendrikReh/puretd`.
+
+---
+
+## 1. Platform Scope & Core Architectural Invariants
+
+- **Local-first on Apple Silicon (oMLX + hyperscalers):** Designed to run locally right alongside **oMLX** (`http://127.0.0.1:8080/v1`) and optional local `gnubg -t` on macOS, while remaining pure Python + TypeScript so CI tests and Zensical docs build cleanly on Linux `ubuntu-latest`.
+- **Hamel Husain & Shreya Shankar Evals FAQ Invariants (Do Not Regress):**
+  1. **Binary Pass/Fail over 1–5 Likert Scales:** Keep human trace verdicts strictly binary (`pass` | `fail` | `null`), binary Gold Key Concept sub-checks, and grouped **Blocker Pass-All %** / **Full Pass-All %** metrics. Never reintroduce weighted 1–5 Likert composite scores.
+  2. **Error Analysis First (Open Coding → Axial Coding):** Do not force rigid upfront rubrics before inspecting traces. Preserve the free-text `open_coding_note` journal, `non_model_issue` flag, inline span annotations, and emergent [`FailureMode`](backend/app/db/models.py) taxonomy CRUD + clustering workflow.
+  3. **Deterministic Code-Based Evaluators First:** Every generated `LLMResponse` MUST pass through [`run_code_checks`](backend/app/evals/code_checks.py) (`CODE_NO_ILLEGAL_MOVE`, `CODE_NO_GHOST_CHECKER`, `CODE_TARGET_MENTIONED`, `CODE_PIP_MATH_OK`) before saving. Keep code checks fast, deterministic, and zero-cost.
+  4. **Server-Side Blinding Integrity:** In [`backend/app/routers/reviews.py`](backend/app/routers/reviews.py), NEVER leak `model_id`, `model_provider`, `prompt_mode`, `board_rep`, `tokens_per_sec`, or `cost_usd` on unrevealed items. Enforce `strict_blind` locks server-side (`HTTP 403` on per-position reveal until finalized).
+  5. **Prompt Mode Isolation:** In [`backend/app/prompts/templates.py`](backend/app/prompts/templates.py), `position_only` MUST NEVER include engine equities, diffs, or win/gammon/BG percentages.
+  6. **Evaluator Validation (TPR / TNR) & Dataset Splits:** Preserve `train` / `dev` / `test` splits on `BenchmarkItem` and confusion-matrix **TPR** (recall on failures) / **TNR** (specificity on passes) calculations in [`backend/app/routers/analytics.py`](backend/app/routers/analytics.py) (where Positive = Error/Fail).
+
+---
+
+## 2. Repository Map
+
+```text
+NeonJudge/
+├── assets/                     # Canonical NeonJudge brand SVGs & PNGs (logo, banner, social preview, favicon)
+├── backend/
+│   ├── pyproject.toml          # Dependencies & setuptools find include=["app*"]
+│   ├── app/
+│   │   ├── main.py             # FastAPI app, routers, /api/health, /api/seed-demo
+│   │   ├── config.py           # Settings (SQLite path, oMLX URL, API keys, gnubg bin)
+│   │   ├── db/                 # SQLAlchemy WAL engine, ORM models, Pydantic schemas
+│   │   ├── engine/             # 26-slot BoardState, XGID codec, legal moves, PNG renderer, gnubg CLI
+│   │   ├── evals/              # Deterministic code-based evaluators (code_checks.py)
+│   │   ├── parsers/            # .xg (RGMH/zlib), .sgf, .mat, .bgf parsers + registry
+│   │   ├── prompts/            # 4 board representations & Position-Only/Engine-Grounded templates
+│   │   ├── runners/            # oMLX discovery/client, Anthropic, Gemini, OpenAI-compat, Mock, Orchestrator
+│   │   └── routers/            # matches, benchmarks, experiments, taxonomy, reviews, analytics, export
+│   └── tests/                  # pytest unit & end-to-end API workflow tests
+├── frontend/
+│   ├── public/                 # favicon.svg & neonjudge-logo.svg
+│   └── src/
+│       ├── api/client.ts       # Typed fetch client for /api/*
+│       ├── components/board/   # BackgammonBoardSVG.tsx + moveTokenParser.ts (cross-highlighting)
+│       └── pages/              # ImportPicker, ExperimentRunner, ExpertReview, AxialCoding, Analytics
+├── docs/                       # Zensical GitHub Pages handbook sources + assets
+├── docs-theme/                 # Zensical custom cover & shared Neon manual theme (main.html, landing.html)
+├── zensical.toml               # GitHub Pages site configuration
+├── requirements-docs.txt       # Pinned zensical version
+└── sample_data/                # Sample .mat match for immediate testing
+```
+
+---
+
+## 3. Build, Test & Verification Commands
+
+Run all three checks before committing or merging to `main`:
+
+### Backend Tests (`pytest`)
+```bash
+cd backend
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -e ".[dev]"
+pytest -v tests
+```
+
+### Frontend Typecheck & Production Build
+```bash
+cd frontend
+npm install
+npm run typecheck
+npm run build
+```
+
+### GitHub Pages Handbook (Strict Validation)
+```bash
+python3 -m pip install -r requirements-docs.txt
+zensical build --clean --strict
+test -s site/index.html
+```
+
+---
+
+## 4. Domain & Engineering Conventions
+
+- **Canonical Board Orientation:** `BoardState.points` is always a 26-slot integer list from the **player-on-roll's perspective**: index `0` = opponent bar (`<= 0`), indices `1..24` = points (`> 0` player moving `24 → 1`, `< 0` opponent moving `1 → 24`), index `25` = player bar (`>= 0`). Never break XGID round-trip parity (`test_board_and_moves.py`).
+- **Cross-Highlighting Consistency:** Keep legal-move validation in [`frontend/src/components/board/moveTokenParser.ts`](frontend/src/components/board/moveTokenParser.ts) aligned with [`backend/app/engine/moves.py`](backend/app/engine/moves.py) so hovered move tokens and deterministic code-based evaluators agree on blocked points, ghost checkers, bar entry, and probability fraction filtering (e.g., skipping `15/36`, `4/36`).
+- **Setuptools Flat Layout:** Keep `[tool.setuptools.packages.find] include = ["app*"]` in [`backend/pyproject.toml`](backend/pyproject.toml) so runtime `backend/data/` directories never break editable installs.
+- **Branding Assets:** Keep `assets/` as the canonical source of truth for SVGs/PNGs. When modifying `assets/neonjudge-*.svg` or `assets/github-social-preview.svg`, re-rasterize PNGs with `rsvg-convert` and mirror them into `docs/assets/` and `frontend/public/`.
+- **Secrets Hygiene:** Never commit `.env`, API keys, or SQLite `.db` files containing private traces. Local provider keys live only in runtime settings or gitignored `.env`.

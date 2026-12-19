@@ -1,0 +1,38 @@
+# Expert Review & Axial Coding Guide
+
+The **Open Coding Review** screen is designed so a backgammon expert ("benevolent dictator") can inspect spatial claims and grade traces without friction.
+
+## Interactive SVG Board & Cross-Highlighting
+
+The sticky left column displays the canonical position oriented to the player on roll (`24 → 1`):
+
+- **Before (`B`) / After (`A`) / Arrows (`V`):** Inspect the pre-move board, resulting blots, and numbered trajectory arrows with hit markers (`*`).
+- **Home Board Orientation (`O`):** Flip between Home Board **Right** and **Left** to match your playing habit.
+- **Clickable Candidate Table:** Click any engine candidate move to immediately preview its resulting board, pip differential, and arrows.
+- **Board–Text Cross-Highlighting:** Move notations (`8/5*`, `24/21`, `bar/22`) and point references (`5-point`, `bar point`, `midpoint`) inside every LLM response become interactive hover chips. Hovering illuminates the point/arrow on the live SVG board—and pulses **red** with an explanation banner if the LLM invented a ghost checker or suggested a blocked point.
+
+## Blindness Protocol
+
+- Model identities (`Response A`, `Response B`, …) are shuffled independently **per position** using a deterministic session seed so identities cannot leak across positions.
+- **Server-side enforcement:** Model names, providers, prompt modes, board representations, speed, and cost are stripped from API responses until unlocked.
+- **Reveal policies:**
+  - `per_position` *(default)*: Unlock identities for a position after rating and ranking its responses.
+  - `strict_blind`: Lock all identities (`HTTP 403` on per-position reveal) until the entire session is finalized.
+
+## Switchable Layouts & Keyboard Shortcuts
+
+Switch between **Focus** (single blinded response), **Stack** (all responses vertically), and **2-Up** (side-by-side comparison).
+
+| Key | Action |
+| :--- | :--- |
+| `P` / `F` | Mark active response **PASS** or **FAIL** |
+| `N` / `→` / `←` | Next / previous blinded response |
+| `E` | Focus the Open Coding journal input |
+| `B` / `A` | Toggle **Before** / **After** board |
+| `V` | Toggle checker trajectory arrows |
+| `O` | Flip Home Board (**Right** ↔ **Left**) |
+| `R` | Open Per-Position Ranking & Reveal modal |
+
+## Inline Span Annotations & Collapsible Details
+
+Select any phrase inside an LLM explanation to open the floating tagger and save structured span evidence (`Hallucinated Board`, `Illegal Move`, `Wrong Pip/Shot Math`, `Score Blindness`, `Generic Fluff`, `Sharp Insight`, `Clear Coaching`). Technical details (code-check assertions, hidden thinking/reasoning trace, and the exact rendered prompt/PNG) stay collapsed by default so you grade the coaching outcome cleanly.

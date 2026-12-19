@@ -1,0 +1,86 @@
+[project]
+site_name = "NeonJudge"
+site_description = "Evaluate local oMLX and hyperscaler LLMs on backgammon checkerplay explanations with blinded Open/Axial Coding, deterministic code checks, and Pass-All / TPR-TNR metrics."
+site_url = "https://hendrikreh.github.io/NeonJudge/"
+repo_url = "https://github.com/HendrikReh/NeonJudge"
+repo_name = "HendrikReh/NeonJudge"
+edit_uri = "edit/main/docs/"
+copyright = "Copyright © 2026 Hendrik Reh · MIT License"
+
+docs_dir = "docs"
+site_dir = "site"
+use_directory_urls = true
+
+extra_css = ["assets/handbook.css"]
+
+nav = [
+  { "Home" = "README.md" },
+  { "Evaluation Guide" = [
+    { "Methodology (Hamel Evals FAQ)" = "methodology.md" },
+    { "Expert Review & Axial Coding" = "review-guide.md" },
+    { "Providers, oMLX & Prompts" = "providers.md" },
+    { "Match Formats & gnubg" = "formats.md" },
+  ] },
+  { "Reference" = [
+    { "API & Schema Reference" = "api-reference.md" },
+    { "Design & Architecture Spec" = "design_and_architecture_spec.md" },
+    { "Implementation Plan" = "implementation_plan.md" },
+  ] },
+  { "NeonDojo" = "https://hendrikreh.github.io/neondojo/" },
+  { "NeonGammon" = "https://hendrikreh.github.io/neongammon/" },
+  { "PureTD" = "https://hendrikreh.github.io/puretd/" },
+]
+
+[project.validation]
+invalid_links = true
+invalid_link_anchors = true
+
+[project.theme]
+variant = "classic"
+custom_dir = "docs-theme"
+font = false
+logo = "assets/neonjudge-logo.svg"
+favicon = "assets/neonjudge-logo.svg"
+features = [
+  "navigation.tabs",
+  "navigation.sections",
+  "navigation.top",
+  "navigation.footer",
+  "search.highlight",
+  "content.code.copy",
+  "content.action.edit",
+  "toc.follow",
+]
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: light)"
+scheme = "default"
+primary = "indigo"
+accent = "pink"
+toggle.icon = "material/weather-night"
+toggle.name = "Switch to dark mode"
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: dark)"
+scheme = "slate"
+primary = "indigo"
+accent = "pink"
+toggle.icon = "material/weather-sunny"
+toggle.name = "Switch to light mode"
+
+[project.markdown_extensions]
+tables = {}
+admonition = {}
+attr_list = {}
+md_in_html = {}
+footnotes = {}
+toc.permalink = true
+toc.slugify.object = "pymdownx.slugs.slugify"
+toc.slugify.kwds.case = "lower"
+"pymdownx.highlight" = {}
+"pymdownx.inlinehilite" = {}
+"pymdownx.superfences" = {}
+"pymdownx.details" = {}
+
+[project.extra]
+social_image = "assets/github-social-preview.png"
