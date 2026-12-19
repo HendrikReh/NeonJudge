@@ -18,7 +18,9 @@ from sqlalchemy.orm import Session
 from ..db.database import get_db
 from ..blinding import blind_session_analytics
 from ..db.models import FailureMode, ReviewSession
-from ..evals.metrics import ConfusionMatrices, normalize_split, pct
+from ..evals.metrics import ConfusionMatrices, normalize_split, pct, rate_ci
+
+_TALLIES = ("total", "labeled", "human_pass", "code_pass", "blocker_pass_all", "full_pass_all")
 
 router = APIRouter(prefix="/api/analytics", tags=["analytics"])
 
@@ -61,6 +63,7 @@ def compute_session_analytics(session: ReviewSession, db: Session) -> dict:
                 "tps_sum": 0.0,
                 "latency_sum": 0,
                 "cost_sum": 0.0,
+                "per_item": {},
             }
         return container[key]
 
@@ -127,6 +130,14 @@ def compute_session_analytics(session: ReviewSession, db: Session) -> dict:
             )
 
         for b in b_list:
+            t = b["per_item"].setdefault(item.id, dict.fromkeys(_TALLIES, 0))
+            t["total"] += 1
+            t["code_pass"] += int(code_ok)
+            if is_labeled:
+                t["labeled"] += 1
+                t["human_pass"] += int(human_ok)
+                t["blocker_pass_all"] += int(blocker_pass_all)
+                t["full_pass_all"] += int(full_pass_all)
             b["total"] += 1
             if code_ok:
                 b["code_pass"] += 1
@@ -167,8 +178,22 @@ def compute_session_analytics(session: ReviewSession, db: Session) -> dict:
     def finalize_bucket(b: dict) -> dict:
         den_lbl = b["labeled"]
         den_tot = b["total"]
+        per_item = b["per_item"].values()
+
+        def ci(key: str, den: str):
+            return rate_ci((t[key], t[den]) for t in per_item)
+
         return {
-            **{k: v for k, v in b.items() if k not in ("tps_sum", "latency_sum", "cost_sum")},
+            **{k: v for k, v in b.items() if k not in ("tps_sum", "latency_sum", "cost_sum", "per_item")},
+            "items": len(b["per_item"]),
+            "samples_per_item": round(den_tot / max(1, len(b["per_item"])), 2),
+            # 95% intervals (Wilson; repeated samples of a position count once their correlation is known).
+            "ci": {
+                "human_pass_rate": ci("human_pass", "labeled"),
+                "code_eval_pass_rate": ci("code_pass", "total"),
+                "blocker_pass_all_rate": ci("blocker_pass_all", "labeled"),
+                "full_pass_all_rate": ci("full_pass_all", "labeled"),
+            },
             "human_pass_rate": pct(b["human_pass"], den_lbl),
             "code_eval_pass_rate": pct(b["code_pass"], den_tot),
             "blocker_pass_all_rate": pct(b["blocker_pass_all"], den_lbl),

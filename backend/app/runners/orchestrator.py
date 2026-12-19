@@ -148,6 +148,7 @@ def create_runs(db: Session, req: ExperimentLaunchRequest) -> List[ExperimentRun
                             "max_tokens": model.max_tokens,
                             "enable_thinking": model.enable_thinking,
                             "framing_override": req.framing_mode,
+                            "n_samples": req.n_samples,
                         }
                     ),
                     status="queued",
@@ -160,10 +161,8 @@ def create_runs(db: Session, req: ExperimentLaunchRequest) -> List[ExperimentRun
     return runs
 
 
-def run_progress(db: Session, run: ExperimentRun) -> dict:
-    total = db.query(BenchmarkItem).filter(BenchmarkItem.benchmark_id == run.benchmark_id).count()
-    done = db.query(LLMResponse).filter(LLMResponse.run_id == run.id).count()
-    return {"total_items": total, "done_items": done}
+def run_samples(run: ExperimentRun) -> int:
+    return int(json.loads(run.params_json or "{}").get("n_samples") or 1)
 
 
 def _status(session_factory: SessionFactory, run_id: int) -> str:
@@ -180,7 +179,9 @@ def _set_status(session_factory: SessionFactory, run_id: int, status: str, only_
             db.commit()
 
 
-async def _process_item(session_factory: SessionFactory, run_id: int, model: ModelSpec, item_id: int) -> bool:
+async def _process_item(
+    session_factory: SessionFactory, run_id: int, model: ModelSpec, item_id: int, sample_index: int
+) -> bool:
     """Generate, code-check and store one response. Returns True if the provider reported an error."""
     if _status(session_factory, run_id) != "running":
         return False
@@ -241,6 +242,7 @@ async def _process_item(session_factory: SessionFactory, run_id: int, model: Mod
             LLMResponse(
                 run_id=run_id,
                 benchmark_item_id=item_id,
+                sample_index=sample_index,
                 rendered_prompt_text=rendered.full_text,
                 rendered_image_path=rendered.image_path,
                 response_text=result.response_text,
@@ -283,22 +285,25 @@ async def _process_run(session_factory: SessionFactory, run_id: int) -> str:
         run.status = "running"
         db.commit()
         model = _model_spec(run)
-        done = {r.benchmark_item_id for r in run.responses}
+        n_samples = run_samples(run)
+        done = {(r.benchmark_item_id, r.sample_index) for r in run.responses}
         had_error = any(r.error_message for r in run.responses)
-        todo = [
+        item_ids = [
             i.id
             for i in db.query(BenchmarkItem)
             .filter(BenchmarkItem.benchmark_id == run.benchmark_id)
             .order_by(BenchmarkItem.id.asc())
         ]
-    todo = [i for i in todo if i not in done]
+    # Sample-major order: every item gets its first sample before any item gets a second.
+    todo = [(i, s) for s in range(n_samples) for i in item_ids if (i, s) not in done]
 
     # A few workers per run, so prompts (and vision PNGs) are only built for calls about to be made;
     # the shared per-provider semaphore bounds the total across runs.
     async def worker() -> bool:
         worker_error = False
         while todo:
-            if await _process_item(session_factory, run_id, model, todo.pop(0)):
+            item_id, sample_index = todo.pop(0)
+            if await _process_item(session_factory, run_id, model, item_id, sample_index):
                 worker_error = True
         return worker_error
 

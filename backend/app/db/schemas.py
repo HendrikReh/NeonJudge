@@ -71,6 +71,8 @@ class ExperimentLaunchRequest(BaseModel):
     prompt_modes: List[str] = Field(default_factory=lambda: ["position_only"])
     board_reps: List[str] = Field(default_factory=lambda: ["structured_xgid"])
     framing_mode: Optional[str] = None
+    # Repeated samples per item, so pass rates carry less sampling noise (confidence intervals in analytics).
+    n_samples: int = Field(default=1, ge=1, le=10)
 
 
 class ProviderSettingsUpdate(BaseModel):

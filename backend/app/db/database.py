@@ -35,7 +35,27 @@ SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 def init_db() -> None:
     from . import models  # noqa: F401
     Base.metadata.create_all(bind=engine)
+    add_missing_columns(engine)
     compact_stored_candidates(engine)
+
+
+# Columns added after a table first shipped: create_all() never alters existing tables.
+_ADDED_COLUMNS = {
+    "llm_responses": {"sample_index": "INTEGER NOT NULL DEFAULT 0"},
+}
+
+
+def add_missing_columns(eng) -> list[str]:
+    """Idempotent: ALTER TABLE ... ADD COLUMN for columns an older database lacks. Returns those added."""
+    added = []
+    with eng.begin() as conn:
+        for table, columns in _ADDED_COLUMNS.items():
+            existing = {row[1] for row in conn.execute(text(f"PRAGMA table_info({table})"))}
+            for name, ddl in columns.items():
+                if existing and name not in existing:
+                    conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {name} {ddl}"))
+                    added.append(f"{table}.{name}")
+    return added
 
 
 def compact_stored_candidates(eng) -> int:

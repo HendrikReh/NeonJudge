@@ -12,6 +12,15 @@ Rating an explanation `3` vs. `4` on a Likert scale wastes reviewer time, hides 
   - **Blocker Pass-All %:** Passes Human Verdict **and** all deterministic Code Evals **and** has zero `Blocker`-severity failure modes.
   - **Full Pass-All %:** Passes Blocker Pass-All **and** has zero `Tolerable` failure modes.
 
+### Sampling Noise: Repeated Samples & 95% Intervals
+
+An Eval Set of 18 positions moves a pass rate by ~5.5 points per verdict, so most leaderboard and ablation gaps sit inside sampling noise. NeonJudge therefore reports every pass rate (Human Pass, Blocker/Full Pass-All, Code Evals) with a **95% confidence interval**, shown in brackets under the estimate.
+
+- **Samples / position** in the Experiment Runner (1, 3, 5 or 10) repeats each position per configuration; each response stores its `sample_index`.
+- With one response per position the interval is the **Wilson score interval**, which stays sensible at small n and at 0% / 100%.
+- Repeated samples of one position are correlated, so pooling them as independent would overstate precision. The Wilson interval then uses the **effective sample size** n / deff (Kish design effect from the per-position spread): if every repeat agrees, the interval is as wide as counting positions only; the more repeats vary, the closer it narrows towards the pooled interval.
+- Treat two configurations as different only when their intervals clearly separate; more positions narrow intervals far more than more samples of the same positions.
+
 ## 2. Deterministic Code-Based Evaluators First
 
 Before spending time aligning an LLM-as-a-Judge, objective backgammon rules are checked deterministically in Python (`backend/app/evals/code_checks.py`) at zero cost on every generated response:

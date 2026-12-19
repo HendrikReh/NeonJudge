@@ -222,6 +222,8 @@ export interface ExperimentRunSummary {
   status: ExperimentRunStatus;
   created_at: string;
   total_items: number;
+  n_samples: number;
+  expected_responses: number;
   response_count: number;
   code_eval_pass_count: number;
   error_count: number;
