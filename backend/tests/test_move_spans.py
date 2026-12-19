@@ -34,9 +34,9 @@ def test_hover_verdicts_equal_code_check_verdicts():
         assert {s["label"].split("(")[0] for s in spans if s["type"] == "illegal"} == flagged, text
         for s in spans:
             assert text[s["start"]:s["end"]] == s["label"]
-    # Fractions and prose point lists are not move tokens.
-    labels = [s["label"] for s in hover_spans(b, dice, target, texts[0] + " " + texts[2])]
-    assert "15/36" not in labels and not any(lbl.startswith("4/6/8") for lbl in labels)
+    # Fractions (including markdown-bolded **20/36**) and prose point lists are not move tokens.
+    labels = [s["label"] for s in hover_spans(b, dice, target, texts[0] + " " + texts[2] + " Odds are **20/36** and **3/4**.")]
+    assert "15/36" not in labels and not any("20/36" in lbl for lbl in labels) and not any(lbl.startswith("4/6/8") for lbl in labels)
 
 
 def test_span_offsets_are_utf16_for_javascript():
