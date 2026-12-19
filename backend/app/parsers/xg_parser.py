@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import json
+import math
 import struct
 import zlib
-from typing import List, Optional, Tuple
+from typing import Dict, List, Optional, Sequence, Tuple
 
 from ..engine.board import BoardState
 from ..engine.moves import MoveStep, apply_move_notation, format_steps_notation, generate_legal_moves
@@ -26,15 +27,24 @@ def _normalize_zero(val: float) -> float:
     return 0.0 if val == 0 else val
 
 
-def _decode_xg_move_array(raw_moves: Tuple[int, ...], board: BoardState) -> Tuple[str, BoardState, List[MoveStep]]:
-    """Decode XG's 8-int move array (4 pairs of from/to; -1 terminates, 25=bar, 0=off)."""
+def _decode_xg_move_array(raw_moves: Sequence[int], board: BoardState) -> Tuple[str, BoardState, List[MoveStep]]:
+    """
+    Decode XG's 8-int/8-byte 0-based move array (4 pairs of from/to):
+    - from == -1 (or < 0 / > 24): terminates the move list
+    - from == 24: player bar (canonical 25)
+    - 0 <= from <= 23: canonical point (from + 1)
+    - to < 0: bear off (canonical 0)
+    - 0 <= to <= 23: canonical point (to + 1)
+    """
     curr = board.clone()
     steps: List[MoveStep] = []
     for i in range(0, 8, 2):
-        f_pt = raw_moves[i]
-        t_pt = raw_moves[i + 1]
-        if f_pt < 0 or f_pt > 25:
+        raw_from = raw_moves[i]
+        raw_to = raw_moves[i + 1]
+        if raw_from < 0 or raw_from > 24:
             break
+        f_pt = 25 if raw_from == 24 else raw_from + 1
+        t_pt = 0 if raw_to < 0 else (raw_to + 1 if raw_to <= 23 else 0)
         if curr.points[f_pt] <= 0:
             continue
         hit = False
@@ -45,8 +55,27 @@ def _decode_xg_move_array(raw_moves: Tuple[int, ...], board: BoardState) -> Tupl
                 curr.points[0] -= 1
                 hit = True
             curr.points[t_pt] += 1
-        steps.append(MoveStep(from_pt=f_pt, to_pt=max(0, t_pt), hit=hit))
+        steps.append(MoveStep(from_pt=f_pt, to_pt=t_pt, hit=hit))
     return format_steps_notation(steps), curr, steps
+
+
+def _resolve_xg_move(
+    board: BoardState,
+    target_points: Sequence[int],
+    legal_by_points: Dict[Tuple[int, ...], Tuple[List[MoveStep], BoardState]],
+    raw_moves: Sequence[int],
+) -> Tuple[str, BoardState, List[MoveStep]]:
+    """
+    Prefer exact legal-move resolution via resulting board parity (preserves intermediate hits
+    such as `bar/19*/16` when XG merges multi-die steps), falling back to raw 0-based decoding.
+    """
+    key = tuple(target_points)
+    if key in legal_by_points:
+        steps, after_board = legal_by_points[key]
+        return format_steps_notation(steps), after_board.clone(), steps
+    if not legal_by_points and list(target_points) == board.points:
+        return "Cannot move", board.clone(), []
+    return _decode_xg_move_array(raw_moves, board)
 
 
 def _parse_xg_save_records(stream: bytes, filename: str) -> ImportedMatch:
@@ -60,7 +89,7 @@ def _parse_xg_save_records(stream: bytes, filename: str) -> ImportedMatch:
     score_b = 0
     crawford = False
     cube_value = 1
-    cube_owner = 0
+    cube_owner_global = 0
     positions: List[ImportedPosition] = []
 
     offset = 0
@@ -90,7 +119,7 @@ def _parse_xg_save_records(stream: bytes, filename: str) -> ImportedMatch:
             game_num += 1
             move_num = 0
             cube_value = 1
-            cube_owner = 0
+            cube_owner_global = 0
             try:
                 score_a, score_b = struct.unpack_from("<ii", rec, 12)
                 crawford = bool(rec[20])
@@ -99,35 +128,45 @@ def _parse_xg_save_records(stream: bytes, filename: str) -> ImportedMatch:
 
         elif entry_type == XG_CUBE:
             try:
-                double_flag = struct.unpack_from("<i", rec, 44)[0]
-                take_flag = struct.unpack_from("<i", rec, 48)[0]
+                cube_active, double_flag, take_flag = struct.unpack_from("<3i", rec, 12)
                 if double_flag == 1 and take_flag == 1:
                     cube_value *= 2
+                    cube_owner_global = -1 if cube_active >= 0 else 1
             except Exception:
                 pass
 
         elif entry_type == XG_MOVE:
             try:
-                # Standard XG MoveRecord layout:
-                # PositionI: 26 signed bytes at offset 12..38
-                # ActiveP: int32 at offset 64 (1 = player_a, -1 = player_b)
-                # Moves: 8 int32 at offset 68..100
-                # Dice: 2 int32 at offset 100..108
-                raw_pts = list(struct.unpack_from("<26b", rec, 12))
+                # Standard eXtreme Gammon SaveRecord MoveEntry layout (2560 bytes):
+                # PositionI:   26 signed bytes at offset 9..35  (Player 1 perspective)
+                # PositionEnd: 26 signed bytes at offset 35..61 (player-on-roll perspective)
+                # ActiveP:     int32 at offset 64 (1 = player_a, -1 = player_b)
+                # Moves:       8 int32 at offset 68..100 (0-based from/to pairs; 24=bar, <0=off, -1=end)
+                # Dice:        2 int32 at offset 100..108
+                # DataMoves (EngineStructBestMoveRecord):
+                #   NMoves:    int32 at offset 188 (1..32)
+                #   PosPlayed: 32 x 26 signed bytes at offset 192..1024
+                #   Moves:     32 x 8 signed bytes at offset 1024..1280
+                #   Eval:      32 x 7 float32 at offset 1408..2304
+                #              [opp_bg, opp_g, opp_w, win, gammon, bg, cubeful_equity]
+                pos_i = list(struct.unpack_from("<26b", rec, 9))
+                pos_end = list(struct.unpack_from("<26b", rec, 35))
                 active_p = struct.unpack_from("<i", rec, 64)[0]
                 raw_moves = struct.unpack_from("<8i", rec, 68)
                 d1, d2 = struct.unpack_from("<2i", rec, 100)
                 if 1 <= d1 <= 6 and 1 <= d2 <= 6:
                     move_num += 1
-                    board = BoardState(raw_pts)
+                    board = BoardState(pos_i) if active_p >= 0 else BoardState(pos_i).swap_sides()
                     dice = (d1, d2)
-                    move_str, after_board, steps = _decode_xg_move_array(raw_moves, board)
                     legal = generate_legal_moves(board, dice)
+                    legal_by_points = {tuple(b.points): (st, b) for st, b in legal}
+                    move_str, after_board, steps = _resolve_xg_move(board, pos_end, legal_by_points, raw_moves)
 
                     p_score = score_a if active_p >= 0 else score_b
                     o_score = score_b if active_p >= 0 else score_a
                     away_p = max(0, match_length - p_score) if match_length > 0 else 0
                     away_o = max(0, match_length - o_score) if match_length > 0 else 0
+                    cube_owner = cube_owner_global if active_p >= 0 else -cube_owner_global
 
                     xgid = encode_xgid(
                         board=board,
@@ -141,23 +180,35 @@ def _parse_xg_save_records(stream: bytes, filename: str) -> ImportedMatch:
                         match_length=match_length,
                     )
 
-                    # Extract embedded XG candidate list if present at offset 160
+                    # Extract embedded XG DataMoves (EngineStructBestMoveRecord) candidates
                     candidates: List[CandidateMoveData] = []
-                    num_cands = struct.unpack_from("<i", rec, 160)[0]
-                    if 1 <= num_cands <= 12 and 164 + num_cands * 56 <= len(rec):
+                    num_cands = struct.unpack_from("<i", rec, 188)[0] if len(rec) >= 1436 else 0
+                    if 1 <= num_cands <= 32 and 1408 + num_cands * 28 <= len(rec):
                         for ci in range(num_cands):
-                            base = 164 + ci * 56
-                            c_moves = struct.unpack_from("<8i", rec, base)
-                            eq, win_p, gam_p, bg_p = struct.unpack_from("<4f", rec, base + 32)
-                            c_str, c_after, c_steps = _decode_xg_move_array(c_moves, board)
+                            c_pos_end = list(struct.unpack_from("<26b", rec, 192 + ci * 26))
+                            c_raw_moves = struct.unpack_from("<8b", rec, 1024 + ci * 8)
+                            _opp_bg, _opp_g, _opp_w, win_p, gam_p, bg_p, eq = struct.unpack_from(
+                                "<7f", rec, 1408 + ci * 28
+                            )
+                            if not (
+                                math.isfinite(eq)
+                                and math.isfinite(win_p)
+                                and math.isfinite(gam_p)
+                                and math.isfinite(bg_p)
+                                and -0.01 <= win_p <= 1.01
+                            ):
+                                continue
+                            c_str, c_after, c_steps = _resolve_xg_move(
+                                board, c_pos_end, legal_by_points, c_raw_moves
+                            )
                             candidates.append(
                                 CandidateMoveData(
                                     rank=ci + 1,
                                     move=c_str,
-                                    equity=round(float(eq), 3),
-                                    win_pct=round(float(win_p) * 100, 1) if win_p <= 1.0 else round(float(win_p), 1),
-                                    gammon_pct=round(float(gam_p) * 100, 1) if gam_p <= 1.0 else round(float(gam_p), 1),
-                                    bg_pct=round(float(bg_p) * 100, 1) if bg_p <= 1.0 else round(float(bg_p), 1),
+                                    equity=_normalize_zero(round(float(eq), 3)),
+                                    win_pct=round(max(0.0, min(1.0, float(win_p))) * 100.0, 1),
+                                    gammon_pct=round(max(0.0, min(1.0, float(gam_p))) * 100.0, 1),
+                                    bg_pct=round(max(0.0, min(1.0, float(bg_p))) * 100.0, 1),
                                     resulting_board=c_after.to_dict(),
                                     steps=[s.to_dict() for s in c_steps],
                                 )
@@ -350,6 +401,7 @@ def parse_xg_bytes(data: bytes, filename: str = "match.xg") -> ImportedMatch:
             body = data[body_start:]
         # Scan candidate zlib headers (skipping false-positive magic bytes inside thumbnails)
         decompressed: Optional[bytes] = None
+        fallback_decompressed: Optional[bytes] = None
         candidates_pos: List[int] = []
         for magic in (b"\x78\x9c", b"\x78\xda", b"\x78\x01"):
             idx = 0
@@ -361,11 +413,15 @@ def parse_xg_bytes(data: bytes, filename: str = "match.xg") -> ImportedMatch:
                 idx = pos + 1
         for pos in sorted(set(candidates_pos)):
             try:
-                decompressed = zlib.decompress(body[pos:])
-                break
+                out = zlib.decompress(body[pos:])
+                if fallback_decompressed is None:
+                    fallback_decompressed = out
+                if len(out) >= XG_RECORD_SIZE and len(out) % XG_RECORD_SIZE == 0:
+                    decompressed = out
+                    break
             except zlib.error:
                 continue
-        stream = decompressed if decompressed is not None else body
+        stream = decompressed if decompressed is not None else (fallback_decompressed if fallback_decompressed is not None else body)
     elif data[:2] in (b"\x78\x9c", b"\x78\xda", b"\x78\x01"):
         stream = zlib.decompress(data)
 
