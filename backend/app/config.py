@@ -2,13 +2,22 @@ from pathlib import Path
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
+_BACKEND_DIR = Path(__file__).resolve().parent.parent
+
+
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+    model_config = SettingsConfigDict(
+        env_file=(_BACKEND_DIR / ".env", ".env"),
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
 
     app_name: str = "NeonJudge — Backgammon LLM Checkerplay Evaluator"
-    data_dir: Path = Path(__file__).resolve().parent.parent / "data"
-    db_path: Path = Path(__file__).resolve().parent.parent / "data" / "neonjudge.db"
-    renders_dir: Path = Path(__file__).resolve().parent.parent / "data" / "renders"
+    backend_host: str = "127.0.0.1"
+    backend_port: int = 8001
+    data_dir: Path = _BACKEND_DIR / "data"
+    db_path: Path = _BACKEND_DIR / "data" / "neonjudge.db"
+    renders_dir: Path = _BACKEND_DIR / "data" / "renders"
 
     # Local oMLX (Apple Silicon OpenAI-compatible server)
     omlx_base_url: str = "http://127.0.0.1:8080/v1"

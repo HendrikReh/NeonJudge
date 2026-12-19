@@ -7,6 +7,7 @@ import type { HoverInspect, ResponseReviewData, ReviewSessionDetail } from '../t
 interface Props {
   sessionId: number | null;
   onOpenAnalytics: () => void;
+  onLabeledChange?: (sessionId: number, labeledTraces: number) => void;
 }
 
 const ANNO_CATEGORIES = [
@@ -19,7 +20,7 @@ const ANNO_CATEGORIES = [
   'Clear Coaching',
 ];
 
-export const ExpertReviewPage: React.FC<Props> = ({ sessionId, onOpenAnalytics }) => {
+export const ExpertReviewPage: React.FC<Props> = ({ sessionId, onOpenAnalytics, onLabeledChange }) => {
   const [session, setSession] = useState<ReviewSessionDetail | null>(null);
   const [itemIdx, setItemIdx] = useState(0);
   const [activeReviewId, setActiveReviewId] = useState<number | null>(null);
@@ -51,6 +52,7 @@ export const ExpertReviewPage: React.FC<Props> = ({ sessionId, onOpenAnalytics }
   const [annoComment, setAnnoComment] = useState('');
 
   const noteRefs = useRef<Record<number, HTMLTextAreaElement | null>>({});
+  const pendingFocusNoteId = useRef<number | null>(null);
 
   const flash = (msg: string) => {
     setToast(msg);
@@ -109,6 +111,12 @@ export const ExpertReviewPage: React.FC<Props> = ({ sessionId, onOpenAnalytics }
       return { ...prev, items, labeled_traces: labeled };
     });
   };
+
+  useEffect(() => {
+    if (session) {
+      onLabeledChange?.(session.id, session.labeled_traces);
+    }
+  }, [session?.id, session?.labeled_traces]);
 
   const handleVerdict = async (rev: ResponseReviewData, verdict: 'pass' | 'fail') => {
     const next = rev.verdict === verdict ? '' : verdict;
@@ -202,15 +210,27 @@ export const ExpertReviewPage: React.FC<Props> = ({ sessionId, onOpenAnalytics }
         setActiveReviewId(filteredReviews[(idx - 1 + filteredReviews.length) % filteredReviews.length].review_id);
       } else if (k === 'e' && activeReview) {
         e.preventDefault();
-        noteRefs.current[activeReview.review_id]?.focus();
+        e.stopPropagation();
+        pendingFocusNoteId.current = activeReview.review_id;
       } else if (e.key === 'Escape') {
         setPendingAnno(null);
         setPromptInspectReview(null);
         setShowRankModal(false);
       }
     };
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() === 'e' && pendingFocusNoteId.current !== null) {
+        const targetId = pendingFocusNoteId.current;
+        pendingFocusNoteId.current = null;
+        noteRefs.current[targetId]?.focus();
+      }
+    };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    window.addEventListener('keyup', onKeyUp);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('keyup', onKeyUp);
+    };
   }, [activeReview, filteredReviews]);
 
   if (!sessionId || !session || !currentBlock) {
@@ -547,6 +567,16 @@ export const ExpertReviewPage: React.FC<Props> = ({ sessionId, onOpenAnalytics }
                   </div>
 
                   <div className="p-4 space-y-3">
+                    {rev.error_message && (
+                      <div className="px-3 py-2 rounded-lg bg-rose-950/60 border border-rose-800 text-rose-200 text-xs font-mono">
+                        Provider error: {rev.error_message}
+                      </div>
+                    )}
+                    {!rev.error_message && !rev.response_text?.trim() && rev.thinking_trace && (
+                      <div className="px-3 py-2 rounded-lg bg-amber-950/50 border border-amber-800 text-amber-200 text-xs">
+                        Empty final response — the model spent its <span className="font-mono">max_tokens</span> budget inside the hidden thinking trace (open Trace Details below or raise Max Tokens in Experiment Runner).
+                      </div>
+                    )}
                     {/* Prose with Cross-Highlighting + Inline Text Selection */}
                     <div
                       onMouseUp={e => {

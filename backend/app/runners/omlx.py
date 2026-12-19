@@ -68,6 +68,21 @@ async def call_openai_compatible(
             resp = await client.post(url, headers=headers, json=body)
             resp.raise_for_status()
             data = resp.json()
+    except httpx.HTTPStatusError as exc:
+        elapsed_ms = int((time.perf_counter() - t0) * 1000)
+        detail = ""
+        try:
+            err_json = exc.response.json()
+            if isinstance(err_json, dict):
+                err_obj = err_json.get("error")
+                if isinstance(err_obj, dict) and err_obj.get("message"):
+                    detail = str(err_obj["message"])
+                elif err_json.get("detail"):
+                    detail = str(err_json["detail"])
+        except Exception:
+            detail = (exc.response.text or "").strip()[:300]
+        msg_str = f"HTTP {exc.response.status_code}: {detail}" if detail else str(exc)
+        return LLMCallResult(response_text="", latency_ms=elapsed_ms, error_message=msg_str)
     except Exception as exc:
         elapsed_ms = int((time.perf_counter() - t0) * 1000)
         return LLMCallResult(response_text="", latency_ms=elapsed_ms, error_message=str(exc))

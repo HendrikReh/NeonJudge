@@ -129,7 +129,13 @@ export const App: React.FC = () => {
           />
         )}
         {tab === 'review' && (
-          <ExpertReviewPage sessionId={activeSessionId} onOpenAnalytics={() => setTab('analytics')} />
+          <ExpertReviewPage
+            sessionId={activeSessionId}
+            onOpenAnalytics={() => setTab('analytics')}
+            onLabeledChange={(sid, labeled) =>
+              setSessions(prev => prev.map(s => (s.id === sid ? { ...s, labeled_traces: labeled } : s)))
+            }
+          />
         )}
         {tab === 'axial' && <AxialCodingPage benchmarkId={activeBenchmarkId} />}
         {tab === 'analytics' && <AnalyticsDashboardPage sessionId={activeSessionId} />}

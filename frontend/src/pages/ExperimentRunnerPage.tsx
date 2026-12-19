@@ -23,6 +23,7 @@ export const ExperimentRunnerPage: React.FC<Props> = ({
   onSessionCreated,
 }) => {
   const [omlxUrl, setOmlxUrl] = useState('http://127.0.0.1:8080/v1');
+  const [omlxKey, setOmlxKey] = useState('');
   const [omlxModels, setOmlxModels] = useState<string[]>([]);
   const [omlxReachable, setOmlxReachable] = useState<boolean | null>(null);
   const [providerStatus, setProviderStatus] = useState<any>(null);
@@ -41,6 +42,7 @@ export const ExperimentRunnerPage: React.FC<Props> = ({
   const [customModelId, setCustomModelId] = useState('');
   const [promptModes, setPromptModes] = useState<string[]>(['position_only', 'engine_grounded']);
   const [boardReps, setBoardReps] = useState<string[]>(['structured_xgid']);
+  const [maxTokens, setMaxTokens] = useState<number>(4096);
 
   const [runs, setRuns] = useState<any[]>([]);
   const [running, setRunning] = useState(false);
@@ -67,6 +69,11 @@ export const ExperimentRunnerPage: React.FC<Props> = ({
 
   const handleDiscoverOmlx = async () => {
     setMsg('Discovering local oMLX models...');
+    const payload: Record<string, string> = { omlx_base_url: omlxUrl };
+    if (omlxKey.trim()) payload.omlx_api_key = omlxKey.trim();
+    const updated = await api.updateProviderSettings(payload);
+    setProviderStatus(updated);
+    if (omlxKey.trim()) setOmlxKey('');
     const res = await api.discoverOmlxModels(omlxUrl);
     setOmlxReachable(res.reachable);
     setOmlxModels(res.models);
@@ -79,11 +86,13 @@ export const ExperimentRunnerPage: React.FC<Props> = ({
 
   const handleSaveProviders = async () => {
     const payload: Record<string, string> = { omlx_base_url: omlxUrl };
+    if (omlxKey.trim()) payload.omlx_api_key = omlxKey.trim();
     if (openaiKey.trim()) payload.openai_api_key = openaiKey.trim();
     if (anthropicKey.trim()) payload.anthropic_api_key = anthropicKey.trim();
     if (geminiKey.trim()) payload.gemini_api_key = geminiKey.trim();
     const updated = await api.updateProviderSettings(payload);
     setProviderStatus(updated);
+    setOmlxKey('');
     setOpenaiKey('');
     setAnthropicKey('');
     setGeminiKey('');
@@ -106,7 +115,7 @@ export const ExperimentRunnerPage: React.FC<Props> = ({
     try {
       const res = await api.runExperiments({
         benchmark_id: activeBenchmarkId,
-        models: selectedModels,
+        models: selectedModels.map(m => ({ ...m, max_tokens: maxTokens })),
         prompt_modes: promptModes,
         board_reps: boardReps,
       });
@@ -167,6 +176,13 @@ export const ExperimentRunnerPage: React.FC<Props> = ({
                   Discover
                 </button>
               </div>
+              <input
+                type="password"
+                value={omlxKey}
+                onChange={e => setOmlxKey(e.target.value)}
+                placeholder={`oMLX API Key ${providerStatus?.has_omlx_key ? '(configured)' : '(optional)'}`}
+                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5"
+              />
               {omlxReachable !== null && (
                 <div className={omlxReachable ? 'text-emerald-400' : 'text-amber-400'}>
                   {omlxReachable ? `Online: ${omlxModels.length} model(s) found` : 'Offline (check oMLX port)'}
@@ -269,7 +285,21 @@ export const ExperimentRunnerPage: React.FC<Props> = ({
               </div>
             </div>
 
-            <div className="flex justify-end pt-2">
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-800">
+              <label className="flex items-center gap-2 text-slate-400">
+                <span>Max Tokens (reasoning + answer):</span>
+                <select
+                  value={maxTokens}
+                  onChange={e => setMaxTokens(Number(e.target.value))}
+                  className="rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 font-mono text-slate-100"
+                >
+                  {[1024, 2048, 4096, 8192].map(v => (
+                    <option key={v} value={v}>
+                      {v}
+                    </option>
+                  ))}
+                </select>
+              </label>
               <button
                 disabled={running || selectedModels.length === 0 || promptModes.length === 0 || boardReps.length === 0}
                 onClick={handleRunMatrix}
@@ -296,7 +326,16 @@ export const ExperimentRunnerPage: React.FC<Props> = ({
                 <tbody>
                   {runs.map(r => (
                     <tr key={r.id} className="border-b border-slate-800/70">
-                      <td className="py-2 px-3 font-mono">{r.model_provider}: <span className="text-slate-100">{r.model_id}</span></td>
+                      <td className="py-2 px-3 font-mono">
+                        <div>
+                          {r.model_provider}: <span className="text-slate-100">{r.model_id}</span>
+                        </div>
+                        {r.error_count > 0 && (
+                          <div className="text-[11px] text-rose-400 truncate max-w-[340px]" title={r.first_error || ''}>
+                            {r.error_count} error(s): {r.first_error}
+                          </div>
+                        )}
+                      </td>
                       <td className="py-2 px-2 font-mono text-slate-300">{r.prompt_mode}</td>
                       <td className="py-2 px-2 font-mono text-slate-300">{r.board_rep}</td>
                       <td className="py-2 px-2 text-right font-mono">
