@@ -1,0 +1,253 @@
+"""Portable JSON/CSV exports and Hamel-style Narrative Error Analysis Findings Report."""
+
+from __future__ import annotations
+
+import csv
+import io
+import json
+
+from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import PlainTextResponse
+from sqlalchemy.orm import Session
+
+from ..db.database import get_db
+from ..db.models import Benchmark, BenchmarkItem, FailureMode, Match, Position, ReviewSession
+from ..db.schemas import BundleImportRequest
+from .analytics import compute_session_analytics
+
+router = APIRouter(prefix="/api/export", tags=["export"])
+
+
+@router.get("/session/{session_id}/json")
+def export_session_json(session_id: int, db: Session = Depends(get_db)):
+    session = db.query(ReviewSession).filter(ReviewSession.id == session_id).first()
+    if not session:
+        raise HTTPException(status_code=404, detail="Review session not found")
+    bm = session.benchmark
+    analytics = compute_session_analytics(session, db)
+    modes = db.query(FailureMode).filter(FailureMode.benchmark_id == bm.id).all()
+
+    return {
+        "schema_version": "2.0-hamel-evals",
+        "benchmark": {
+            "name": bm.name,
+            "description": bm.description,
+            "failure_modes": [
+                {"code": m.code, "name": m.name, "definition": m.definition, "severity": m.severity}
+                for m in modes
+            ],
+            "items": [
+                {
+                    "xgid": it.position.xgid,
+                    "board": json.loads(it.position.board_json),
+                    "dice": it.position.dice,
+                    "match_length": it.position.match_length,
+                    "away_player": it.position.away_player,
+                    "away_opp": it.position.away_opp,
+                    "crawford": it.position.crawford,
+                    "cube_value": it.position.cube_value,
+                    "cube_owner": it.position.cube_owner,
+                    "recorded_move": it.position.recorded_move,
+                    "best_move": it.position.best_move,
+                    "candidates": json.loads(it.position.candidates_json or "[]"),
+                    "framing_mode": it.framing_mode,
+                    "dataset_split": it.dataset_split,
+                    "target_move": it.target_move,
+                    "contrast_move": it.contrast_move,
+                    "archetype_tags": json.loads(it.archetype_tags_json or "[]"),
+                    "gold_checklist": json.loads(it.gold_checklist_json or "[]"),
+                    "expert_reference_note": it.expert_reference_note,
+                }
+                for it in bm.items
+            ],
+        },
+        "session": {
+            "id": session.id,
+            "name": session.name,
+            "reveal_policy": session.reveal_policy,
+            "status": session.status,
+            "traces": [
+                {
+                    "blind_alias": r.blind_alias,
+                    "model_provider": r.response.run.model_provider,
+                    "model_id": r.response.run.model_id,
+                    "prompt_mode": r.response.run.prompt_mode,
+                    "board_rep": r.response.run.board_rep,
+                    "xgid": r.response.benchmark_item.position.xgid,
+                    "dataset_split": r.response.benchmark_item.dataset_split,
+                    "verdict": r.verdict,
+                    "code_eval_passed": r.response.code_eval_passed,
+                    "open_coding_note": r.open_coding_note,
+                    "non_model_issue": r.non_model_issue,
+                    "failure_mode_ids": json.loads(r.failure_mode_ids_json or "[]"),
+                    "checked_concepts": json.loads(r.checked_concepts_json or "[]"),
+                    "rank_order": r.rank_order,
+                    "tokens_per_sec": r.response.tokens_per_sec,
+                    "cost_usd": r.response.cost_usd,
+                    "annotations": [
+                        {"selected_text": a.selected_text, "category": a.category, "comment": a.comment}
+                        for a in r.annotations
+                    ],
+                }
+                for r in session.reviews
+            ],
+        },
+        "analytics": analytics,
+    }
+
+
+@router.get("/session/{session_id}/csv", response_class=PlainTextResponse)
+def export_session_csv(session_id: int, db: Session = Depends(get_db)):
+    session = db.query(ReviewSession).filter(ReviewSession.id == session_id).first()
+    if not session:
+        raise HTTPException(status_code=404, detail="Review session not found")
+
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow([
+        "review_id", "blind_alias", "model_provider", "model_id", "prompt_mode", "board_rep",
+        "dataset_split", "xgid", "dice", "target_move", "verdict", "code_eval_passed",
+        "non_model_issue", "failure_mode_ids", "checked_concepts_count", "rank_order",
+        "tokens_per_sec", "latency_ms", "cost_usd", "open_coding_note",
+    ])
+    for r in session.reviews:
+        resp = r.response
+        run = resp.run
+        item = resp.benchmark_item
+        writer.writerow([
+            r.id, r.blind_alias, run.model_provider, run.model_id, run.prompt_mode, run.board_rep,
+            item.dataset_split, item.position.xgid, item.position.dice,
+            item.target_move or item.position.recorded_move,
+            r.verdict or "", resp.code_eval_passed, r.non_model_issue,
+            r.failure_mode_ids_json, len(json.loads(r.checked_concepts_json or "[]")),
+            r.rank_order or "", resp.tokens_per_sec, resp.latency_ms, resp.cost_usd,
+            r.open_coding_note,
+        ])
+    return PlainTextResponse(buf.getvalue(), media_type="text/csv")
+
+
+@router.get("/session/{session_id}/narrative.md", response_class=PlainTextResponse)
+def export_narrative_report(session_id: int, db: Session = Depends(get_db)):
+    """
+    Generate a Hamel-style Narrative Error Analysis Findings Report telling the story
+    of discovered failure modes, frequencies, concrete trace examples, and next fixes.
+    """
+    session = db.query(ReviewSession).filter(ReviewSession.id == session_id).first()
+    if not session:
+        raise HTTPException(status_code=404, detail="Review session not found")
+    data = compute_session_analytics(session, db)
+
+    lines = [
+        f"# Backgammon LLM Error Analysis Report — {session.name}",
+        "",
+        f"- **Traces Reviewed:** {data['labeled_traces']} / {data['total_traces']}",
+        f"- **Non-Model / Prompt Issues Logged:** {data['non_model_issue_count']}",
+        "",
+        "## 1. Pass-All Leaderboard (Binary Outcomes)",
+        "",
+        "| Model | Provider | Prompt Mode | Board Rep | Human Pass % | Blocker Pass-All % | Full Pass-All % | Code-Eval Pass % | Concepts Hit % | Speed (tok/s) | Cost/100 |",
+        "| :--- | :--- | :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
+    ]
+    for row in data["leaderboard"]:
+        lines.append(
+            f"| `{row['model_id']}` | {row['provider']} | {row['prompt_mode']} | {row['board_rep']} | "
+            f"{row['human_pass_rate']}% | **{row['blocker_pass_all_rate']}%** | {row['full_pass_all_rate']}% | "
+            f"{row['code_eval_pass_rate']}% | {row['concepts_hit_pct']}% | {row['avg_tps']} | ${row['cost_per_100_usd']:.3f} |"
+        )
+
+    lines.extend(["", "## 2. Top Emergent Failure Modes (Axial Coding Pareto)", ""])
+    if data["failure_pareto"]:
+        for fm in data["failure_pareto"]:
+            lines.append(f"- **{fm['name']}** (`{fm['code']}`, *{fm['severity']}*): **{fm['count']} trace(s)**")
+    else:
+        lines.append("- No axial failure modes defined yet. Cluster your Open Coding notes in the Axial Coding Studio.")
+
+    lines.extend(["", "## 3. Deterministic Code-Based Evaluator Validation (TPR / TNR)", ""])
+    all_val = data["evaluator_validation"]["all"]
+    lines.append(
+        f"- **Overall TPR (Failure Recall):** `{all_val['tpr']}%` (TP={all_val['tp']}, FN={all_val['fn']})"
+        if all_val["tpr"] is not None
+        else "- **Overall TPR:** N/A (label failed traces first)"
+    )
+    lines.append(
+        f"- **Overall TNR (Pass Specificity):** `{all_val['tnr']}%` (TN={all_val['tn']}, FP={all_val['fp']})"
+        if all_val["tnr"] is not None
+        else "- **Overall TNR:** N/A (label passing traces first)"
+    )
+
+    lines.extend(["", "## 4. Representative Open-Coding Failure Notes", ""])
+    fail_notes = [r for r in session.reviews if r.verdict == "fail" and r.open_coding_note.strip()][:8]
+    if fail_notes:
+        for r in fail_notes:
+            lines.append(
+                f"- **{r.response.run.model_id}** ({r.response.run.prompt_mode} / {r.response.run.board_rep}, "
+                f"Dice `{r.response.benchmark_item.position.dice}`): {r.open_coding_note.strip()}"
+            )
+    else:
+        lines.append("- No failed trace open-coding notes recorded yet.")
+
+    return PlainTextResponse("\n".join(lines) + "\n", media_type="text/markdown")
+
+
+@router.post("/import-bundle")
+def import_benchmark_bundle(req: BundleImportRequest, db: Session = Depends(get_db)):
+    b_data = req.bundle.get("benchmark")
+    if not b_data:
+        raise HTTPException(status_code=400, detail="Bundle missing 'benchmark' object")
+
+    bm = Benchmark(name=b_data.get("name", "Imported Benchmark"), description=b_data.get("description", ""))
+    db.add(bm)
+    db.flush()
+
+    m = Match(filename=f"{bm.name}.bundle.json", format="bundle", player_a="You", player_b="Opponent")
+    db.add(m)
+    db.flush()
+
+    for fm in b_data.get("failure_modes", []):
+        db.add(
+            FailureMode(
+                benchmark_id=bm.id,
+                code=fm["code"],
+                name=fm["name"],
+                definition=fm.get("definition", ""),
+                severity=fm.get("severity", "blocker"),
+            )
+        )
+
+    for idx, it in enumerate(b_data.get("items", []), start=1):
+        pos = Position(
+            match_id=m.id,
+            game_num=1,
+            move_num=idx,
+            xgid=it["xgid"],
+            board_json=json.dumps(it["board"]),
+            dice=it["dice"],
+            match_length=int(it.get("match_length", 0)),
+            away_player=int(it.get("away_player", 0)),
+            away_opp=int(it.get("away_opp", 0)),
+            crawford=bool(it.get("crawford", False)),
+            cube_value=int(it.get("cube_value", 1)),
+            cube_owner=int(it.get("cube_owner", 0)),
+            recorded_move=it.get("recorded_move", "Cannot move"),
+            best_move=it.get("best_move"),
+            candidates_json=json.dumps(it.get("candidates", [])),
+            analysis_source="bundle",
+        )
+        db.add(pos)
+        db.flush()
+        db.add(
+            BenchmarkItem(
+                benchmark_id=bm.id,
+                position_id=pos.id,
+                framing_mode=it.get("framing_mode", "contrast"),
+                dataset_split=it.get("dataset_split", "dev"),
+                target_move=it.get("target_move"),
+                contrast_move=it.get("contrast_move"),
+                archetype_tags_json=json.dumps(it.get("archetype_tags", [])),
+                gold_checklist_json=json.dumps(it.get("gold_checklist", [])),
+                expert_reference_note=it.get("expert_reference_note", ""),
+            )
+        )
+
+    db.commit()
+    return {"benchmark_id": bm.id, "imported_items": len(b_data.get("items", []))}

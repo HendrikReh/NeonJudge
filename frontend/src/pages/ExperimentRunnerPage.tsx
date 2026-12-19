@@ -1,0 +1,325 @@
+import React, { useEffect, useState } from 'react';
+import { api } from '../api/client';
+import type { BenchmarkSummary } from '../types';
+
+interface Props {
+  benchmarks: BenchmarkSummary[];
+  activeBenchmarkId: number | null;
+  onSelectBenchmark: (id: number) => void;
+  onSessionCreated: (sessionId: number) => void;
+}
+
+const BOARD_REPS = [
+  { id: 'structured_xgid', label: 'Structured Point List + XGID' },
+  { id: 'ascii_board', label: 'GNUbg ASCII Board' },
+  { id: 'before_after_diff', label: 'Before + After Diff' },
+  { id: 'vision_png', label: 'Rendered Board PNG (Vision)' },
+];
+
+export const ExperimentRunnerPage: React.FC<Props> = ({
+  benchmarks,
+  activeBenchmarkId,
+  onSelectBenchmark,
+  onSessionCreated,
+}) => {
+  const [omlxUrl, setOmlxUrl] = useState('http://127.0.0.1:8080/v1');
+  const [omlxModels, setOmlxModels] = useState<string[]>([]);
+  const [omlxReachable, setOmlxReachable] = useState<boolean | null>(null);
+  const [providerStatus, setProviderStatus] = useState<any>(null);
+
+  const [openaiKey, setOpenaiKey] = useState('');
+  const [anthropicKey, setAnthropicKey] = useState('');
+  const [geminiKey, setGeminiKey] = useState('');
+
+  // Selected experiment matrix
+  const [selectedModels, setSelectedModels] = useState<Array<{ provider: string; model_id: string }>>([
+    { provider: 'mock', model_id: 'demo-grandmaster-opus' },
+    { provider: 'mock', model_id: 'demo-local-quant-omlx' },
+    { provider: 'mock', model_id: 'demo-concise-gemini' },
+  ]);
+  const [customProvider, setCustomProvider] = useState('omlx');
+  const [customModelId, setCustomModelId] = useState('');
+  const [promptModes, setPromptModes] = useState<string[]>(['position_only', 'engine_grounded']);
+  const [boardReps, setBoardReps] = useState<string[]>(['structured_xgid']);
+
+  const [runs, setRuns] = useState<any[]>([]);
+  const [running, setRunning] = useState(false);
+  const [sessionName, setSessionName] = useState('Open Coding Session');
+  const [revealPolicy, setRevealPolicy] = useState<'per_position' | 'strict_blind'>('per_position');
+  const [msg, setMsg] = useState('');
+
+  const loadRuns = async () => {
+    if (!activeBenchmarkId) return;
+    const r = await api.listRuns(activeBenchmarkId);
+    setRuns(r);
+  };
+
+  useEffect(() => {
+    api.getProviderSettings().then(s => {
+      setProviderStatus(s);
+      setOmlxUrl(s.omlx_base_url);
+    }).catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    loadRuns().catch(() => {});
+  }, [activeBenchmarkId]);
+
+  const handleDiscoverOmlx = async () => {
+    setMsg('Discovering local oMLX models...');
+    const res = await api.discoverOmlxModels(omlxUrl);
+    setOmlxReachable(res.reachable);
+    setOmlxModels(res.models);
+    setMsg(
+      res.reachable
+        ? `Connected to oMLX (${res.models.length} model(s) discovered).`
+        : `oMLX not reachable at ${res.base_url} (${res.error}). Start oMLX locally or use Mock/Hyperscaler models.`
+    );
+  };
+
+  const handleSaveProviders = async () => {
+    const payload: Record<string, string> = { omlx_base_url: omlxUrl };
+    if (openaiKey.trim()) payload.openai_api_key = openaiKey.trim();
+    if (anthropicKey.trim()) payload.anthropic_api_key = anthropicKey.trim();
+    if (geminiKey.trim()) payload.gemini_api_key = geminiKey.trim();
+    const updated = await api.updateProviderSettings(payload);
+    setProviderStatus(updated);
+    setOpenaiKey('');
+    setAnthropicKey('');
+    setGeminiKey('');
+    setMsg('Provider settings saved for this local session.');
+  };
+
+  const addModel = (provider: string, model_id: string) => {
+    if (!model_id.trim()) return;
+    if (selectedModels.some(m => m.provider === provider && m.model_id === model_id.trim())) return;
+    setSelectedModels([...selectedModels, { provider, model_id: model_id.trim() }]);
+  };
+
+  const handleRunMatrix = async () => {
+    if (!activeBenchmarkId) {
+      setMsg('Select an Eval Set first.');
+      return;
+    }
+    setRunning(true);
+    setMsg('Running experiment matrix and deterministic code-based evaluators...');
+    try {
+      const res = await api.runExperiments({
+        benchmark_id: activeBenchmarkId,
+        models: selectedModels,
+        prompt_modes: promptModes,
+        board_reps: boardReps,
+      });
+      await loadRuns();
+      setMsg(`Completed ${res.runs_created} experiment run(s) with automatic deterministic code checks!`);
+    } catch (err) {
+      setMsg(`Run error: ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      setRunning(false);
+    }
+  };
+
+  const handleCreateReviewSession = async () => {
+    if (!activeBenchmarkId) return;
+    const s = await api.createSession({
+      benchmark_id: activeBenchmarkId,
+      name: sessionName.trim() || 'Open Coding Session',
+      blind_mode: true,
+      reveal_policy: revealPolicy,
+    });
+    onSessionCreated(s.id);
+  };
+
+  return (
+    <div className="space-y-4 text-xs">
+      <div className="bg-slate-900 border border-slate-800 rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-sm font-semibold">2. Experiment Matrix Runner (oMLX + Hyperscalers + Code Evals)</h2>
+          <p className="text-slate-400">
+            Test Models × Prompt Modes (Position-Only vs. Engine-Grounded) × Board Representations. Deterministic code checks run automatically on every output.
+          </p>
+        </div>
+        <select
+          value={activeBenchmarkId ?? ''}
+          onChange={e => onSelectBenchmark(Number(e.target.value))}
+          className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5"
+        >
+          {benchmarks.map(b => (
+            <option key={b.id} value={b.id}>
+              {b.name} ({b.item_count} pos)
+            </option>
+          ))}
+        </select>
+      </div>
+
+      {msg && <div className="px-3.5 py-2 rounded-lg border border-sky-800 bg-sky-950/50 text-sky-200">{msg}</div>}
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        {/* Left: oMLX + API Keys */}
+        <div className="lg:col-span-5 space-y-3">
+          <div className="bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-3">
+            <h3 className="text-sm font-semibold">Local oMLX (Apple Silicon) &amp; Hyperscaler Keys</h3>
+            <div className="space-y-1">
+              <label className="text-slate-400">oMLX OpenAI-Compatible Base URL</label>
+              <div className="flex gap-2">
+                <input value={omlxUrl} onChange={e => setOmlxUrl(e.target.value)} className="flex-1 rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 font-mono" />
+                <button onClick={handleDiscoverOmlx} className="px-3 py-1.5 rounded-lg bg-sky-700 hover:bg-sky-600 text-white font-medium">
+                  Discover
+                </button>
+              </div>
+              {omlxReachable !== null && (
+                <div className={omlxReachable ? 'text-emerald-400' : 'text-amber-400'}>
+                  {omlxReachable ? `Online: ${omlxModels.length} model(s) found` : 'Offline (check oMLX port)'}
+                </div>
+              )}
+              {omlxModels.length > 0 && (
+                <div className="flex flex-wrap gap-1.5 pt-1">
+                  {omlxModels.map(mid => (
+                    <button key={mid} onClick={() => addModel('omlx', mid)} className="px-2 py-0.5 rounded bg-slate-800 border border-slate-700 hover:border-sky-500 font-mono">
+                      + {mid}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 gap-2 pt-2 border-t border-slate-800">
+              <input type="password" value={openaiKey} onChange={e => setOpenaiKey(e.target.value)} placeholder={`OpenAI API Key ${providerStatus?.has_openai_key ? '(configured)' : ''}`} className="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5" />
+              <input type="password" value={anthropicKey} onChange={e => setAnthropicKey(e.target.value)} placeholder={`Anthropic API Key ${providerStatus?.has_anthropic_key ? '(configured)' : ''}`} className="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5" />
+              <input type="password" value={geminiKey} onChange={e => setGeminiKey(e.target.value)} placeholder={`Google Gemini API Key ${providerStatus?.has_gemini_key ? '(configured)' : ''}`} className="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5" />
+              <button onClick={handleSaveProviders} className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 font-medium">
+                Save Provider Config
+              </button>
+            </div>
+          </div>
+
+          {/* Launch Blinded Open Coding Session */}
+          <div className="bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-2.5">
+            <h3 className="text-sm font-semibold">Start Blinded Open Coding Session</h3>
+            <p className="text-slate-400">Shuffles model aliases independently per position so you can evaluate traces without brand bias.</p>
+            <input value={sessionName} onChange={e => setSessionName(e.target.value)} className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5" />
+            <select value={revealPolicy} onChange={e => setRevealPolicy(e.target.value as any)} className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5">
+              <option value="per_position">Reveal Per Position (default)</option>
+              <option value="strict_blind">Strict Blind (lock identities until finalized)</option>
+            </select>
+            <button onClick={handleCreateReviewSession} className="w-full py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold">
+              Launch Blinded Trace Review →
+            </button>
+          </div>
+        </div>
+
+        {/* Right: Matrix Builder + Runs Table */}
+        <div className="lg:col-span-7 space-y-3">
+          <div className="bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-3">
+            <h3 className="text-sm font-semibold">Configure Experiment Matrix</h3>
+            <div>
+              <div className="text-slate-400 mb-1.5">Models in Run ({selectedModels.length})</div>
+              <div className="flex flex-wrap gap-1.5 mb-2">
+                {selectedModels.map((m, i) => (
+                  <span key={`${m.provider}-${m.model_id}`} className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-800 border border-slate-700 font-mono">
+                    <span className="text-sky-400">{m.provider}:</span>{m.model_id}
+                    <button onClick={() => setSelectedModels(selectedModels.filter((_, idx) => idx !== i))} className="text-slate-400 hover:text-rose-400">✕</button>
+                  </span>
+                ))}
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <select value={customProvider} onChange={e => setCustomProvider(e.target.value)} className="rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5">
+                  <option value="omlx">omlx (local)</option>
+                  <option value="openai">openai</option>
+                  <option value="anthropic">anthropic</option>
+                  <option value="gemini">gemini</option>
+                  <option value="openrouter">openrouter</option>
+                  <option value="mock">mock (demo)</option>
+                </select>
+                <input value={customModelId} onChange={e => setCustomModelId(e.target.value)} placeholder="e.g. mlx-community/Qwen3-32B-4bit or claude-opus-4-6" className="flex-1 min-w-[200px] rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 font-mono" />
+                <button onClick={() => { addModel(customProvider, customModelId); setCustomModelId(''); }} className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700">
+                  + Add Model
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-slate-800">
+              <div>
+                <div className="text-slate-400 mb-1.5">Prompt Modes</div>
+                {['position_only', 'engine_grounded'].map(pm => (
+                  <label key={pm} className="flex items-center gap-2 py-0.5 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={promptModes.includes(pm)}
+                      onChange={e => setPromptModes(e.target.checked ? [...promptModes, pm] : promptModes.filter(x => x !== pm))}
+                      className="accent-sky-500"
+                    />
+                    <span className="font-mono">{pm}</span>
+                  </label>
+                ))}
+              </div>
+              <div>
+                <div className="text-slate-400 mb-1.5">Board Representation Axis</div>
+                {BOARD_REPS.map(rep => (
+                  <label key={rep.id} className="flex items-center gap-2 py-0.5 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={boardReps.includes(rep.id)}
+                      onChange={e => setBoardReps(e.target.checked ? [...boardReps, rep.id] : boardReps.filter(x => x !== rep.id))}
+                      className="accent-sky-500"
+                    />
+                    <span>{rep.label}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex justify-end pt-2">
+              <button
+                disabled={running || selectedModels.length === 0 || promptModes.length === 0 || boardReps.length === 0}
+                onClick={handleRunMatrix}
+                className="px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 disabled:opacity-45 text-white font-semibold"
+              >
+                {running ? 'Running Matrix...' : `Run ${selectedModels.length * promptModes.length * boardReps.length} Experiment(s)`}
+              </button>
+            </div>
+          </div>
+
+          <div className="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden">
+            <div className="px-4 py-2.5 border-b border-slate-800 font-semibold">Completed Experiment Runs ({runs.length})</div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-slate-800 text-slate-400 bg-slate-950/60">
+                    <th className="py-2 px-3">Model</th>
+                    <th className="py-2 px-2">Prompt</th>
+                    <th className="py-2 px-2">Board Rep</th>
+                    <th className="py-2 px-2 text-right">Code Evals</th>
+                    <th className="py-2 px-3 text-right">Speed / Cost</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {runs.map(r => (
+                    <tr key={r.id} className="border-b border-slate-800/70">
+                      <td className="py-2 px-3 font-mono">{r.model_provider}: <span className="text-slate-100">{r.model_id}</span></td>
+                      <td className="py-2 px-2 font-mono text-slate-300">{r.prompt_mode}</td>
+                      <td className="py-2 px-2 font-mono text-slate-300">{r.board_rep}</td>
+                      <td className="py-2 px-2 text-right font-mono">
+                        <span className={r.code_eval_pass_count === r.response_count ? 'text-emerald-400' : 'text-rose-400'}>
+                          {r.code_eval_pass_count}/{r.response_count} pass
+                        </span>
+                      </td>
+                      <td className="py-2 px-3 text-right font-mono text-slate-400">
+                        {r.avg_tps} tok/s · ${r.total_cost_usd.toFixed(3)}
+                      </td>
+                    </tr>
+                  ))}
+                  {runs.length === 0 && (
+                    <tr>
+                      <td colSpan={5} className="py-6 text-center text-slate-500">No runs yet for this Eval Set.</td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};

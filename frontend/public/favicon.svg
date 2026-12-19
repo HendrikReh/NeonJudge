@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" role="img" aria-labelledby="title">
+  <title id="title">NeonJudge</title>
+  <rect width="16" height="16" rx="3.5" fill="#13152e"/>
+  <g fill="#3df2e0">
+    <path d="M8 3.2 L9.7 13 H6.3 Z"/>
+    <path d="M2 5 L14 3.9 L13.8 5 L2.2 6.1 Z"/>
+    <rect x="3" y="13.2" width="10" height="1" rx=".5" opacity=".65"/>
+  </g>
+  <g fill="none" stroke="#3df2e0" stroke-width=".9" stroke-linecap="round">
+    <path d="M2.2 10.2 Q4 12.1 5.8 10.2"/>
+    <path d="M10.2 9.1 Q12 11 13.8 9.1"/>
+  </g>
+  <circle cx="4" cy="9" r="1.9" fill="#ff4fa3"/>
+  <circle cx="12" cy="7.9" r="1.9" fill="#ff4fa3"/>
+</svg>

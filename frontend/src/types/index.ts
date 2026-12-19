@@ -1,0 +1,190 @@
+export interface BoardDict {
+  points: number[];
+  you: Record<string, number>;
+  opp: Record<string, number>;
+  you_bar: number;
+  opp_bar: number;
+  you_off: number;
+  opp_off: number;
+  you_pips: number;
+  opp_pips: number;
+  pip_diff: number;
+  is_contact: boolean;
+}
+
+export interface MoveStep {
+  from: number;
+  to: number;
+  hit: boolean;
+}
+
+export interface CandidateMove {
+  rank: number;
+  move: string;
+  equity: number | null;
+  diff: number | null;
+  win_pct: number | null;
+  gammon_pct: number | null;
+  bg_pct: number | null;
+  resulting_board?: BoardDict | null;
+  steps?: MoveStep[];
+}
+
+export interface PositionData {
+  id: number;
+  match_id: number;
+  game_num: number;
+  move_num: number;
+  player_name: string;
+  xgid: string;
+  board: BoardDict;
+  dice: string;
+  match_length: number;
+  away_player: number;
+  away_opp: number;
+  crawford: boolean;
+  cube_value: number;
+  cube_owner: number;
+  recorded_move: string;
+  best_move: string | null;
+  equity_loss: number | null;
+  top_equity_gap: number | null;
+  legal_move_count: number;
+  candidates: CandidateMove[];
+  analysis_source: string;
+}
+
+export interface MatchSummary {
+  id: number;
+  filename: string;
+  format: string;
+  player_a: string;
+  player_b: string;
+  match_length: number;
+  imported_at: string;
+  position_count: number;
+}
+
+export interface GoldConcept {
+  id: string;
+  text: string;
+  core: boolean;
+}
+
+export interface BenchmarkItemData {
+  id: number;
+  benchmark_id: number;
+  position_id: number;
+  framing_mode: 'single_best' | 'contrast';
+  dataset_split: 'train' | 'dev' | 'test';
+  target_move: string;
+  contrast_move: string | null;
+  archetype_tags: string[];
+  gold_checklist: GoldConcept[];
+  expert_reference_note: string;
+  position: PositionData;
+}
+
+export interface BenchmarkSummary {
+  id: number;
+  name: string;
+  description: string;
+  created_at: string;
+  item_count: number;
+  run_count: number;
+  session_count: number;
+  failure_mode_count: number;
+}
+
+export interface FailureModeData {
+  id: number;
+  code: string;
+  name: string;
+  definition: string;
+  severity: 'blocker' | 'tolerable';
+  count?: number;
+}
+
+export interface CodeCheckItem {
+  id: string;
+  name: string;
+  passed: boolean;
+  details: string;
+  offending_tokens?: unknown[];
+}
+
+export interface CodeEvalResult {
+  passed: boolean;
+  failed_count: number;
+  checks: CodeCheckItem[];
+}
+
+export interface InlineAnnotationData {
+  id: number;
+  start_offset: number;
+  end_offset: number;
+  selected_text: string;
+  category: string;
+  comment: string;
+}
+
+export interface ResponseReviewData {
+  review_id: number;
+  response_id: number;
+  benchmark_item_id: number;
+  blind_alias: string;
+  revealed: boolean;
+  response_text: string;
+  thinking_trace: string | null;
+  rendered_prompt_text: string;
+  rendered_image_url: string | null;
+  code_eval_passed: boolean;
+  code_eval: CodeEvalResult;
+  error_message: string | null;
+  verdict: 'pass' | 'fail' | null;
+  open_coding_note: string;
+  non_model_issue: boolean;
+  failure_mode_ids: number[];
+  checked_concepts: string[];
+  rank_order: number | null;
+  reviewed_at: string | null;
+  annotations: InlineAnnotationData[];
+  model_provider: string | null;
+  model_id: string | null;
+  prompt_mode: string | null;
+  board_rep: string | null;
+  framing_mode: string | null;
+  latency_ms: number | null;
+  tokens_per_sec: number | null;
+  cost_usd: number | null;
+}
+
+export interface ReviewSessionItemBlock {
+  item: BenchmarkItemData;
+  revealed: boolean;
+  reviews: ResponseReviewData[];
+}
+
+export interface ReviewSessionDetail {
+  id: number;
+  benchmark_id: number;
+  name: string;
+  blind_mode: boolean;
+  reveal_policy: 'per_position' | 'strict_blind';
+  status: string;
+  total_traces: number;
+  labeled_traces: number;
+  open_coding_target: number;
+  failure_modes: FailureModeData[];
+  items: ReviewSessionItemBlock[];
+}
+
+export interface HoverInspect {
+  type: 'point' | 'move' | 'illegal';
+  point?: number;
+  from?: number;
+  to?: number;
+  hit?: boolean;
+  label?: string;
+  reason?: string;
+}

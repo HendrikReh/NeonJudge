@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-labelledby="title">
+  <title id="title">NeonJudge</title>
+  <defs>
+    <linearGradient id="point" x2=".3" y2="1">
+      <stop stop-color="#81ffef"/>
+      <stop offset="1" stop-color="#22e6df"/>
+    </linearGradient>
+    <linearGradient id="checker" x2=".3" y2="1">
+      <stop stop-color="#ff83bf"/>
+      <stop offset="1" stop-color="#ff3193"/>
+    </linearGradient>
+    <filter id="glow" x="-35%" y="-35%" width="170%" height="170%">
+      <feGaussianBlur stdDeviation="4" result="blur"/>
+      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <rect x="46" y="212" width="164" height="6" rx="3" fill="#3df2e0" opacity=".55"/>
+  <g filter="url(#glow)">
+    <path d="M128 64 L152 208 L104 208 Z" fill="url(#point)"/>
+    <path d="M36 78 Q128 60 220 62 L218 74 Q128 72 38 90 Z" fill="url(#point)"/>
+    <circle cx="128" cy="68" r="11" fill="#81ffef"/>
+    <g fill="none" stroke="url(#point)" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M62 84 L32 154 M62 84 L92 154" stroke-width="3.6"/>
+      <path d="M30 154 Q62 184 94 154" stroke-width="7"/>
+      <path d="M194 69 L164 138 M194 69 L224 138" stroke-width="3.6"/>
+      <path d="M162 138 Q194 168 226 138" stroke-width="7"/>
+    </g>
+    <g fill="url(#checker)">
+      <circle cx="62" cy="140" r="24"/>
+      <circle cx="194" cy="124" r="24"/>
+    </g>
+    <g fill="none" stroke="#160f2b" stroke-opacity=".4" stroke-width="4">
+      <circle cx="62" cy="140" r="15.5"/>
+      <circle cx="194" cy="124" r="15.5"/>
+    </g>
+  </g>
+</svg>

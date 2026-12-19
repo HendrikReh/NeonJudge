@@ -1,0 +1,65 @@
+"""Base runner protocol, thinking-trace extractor, and pricing table."""
+
+from __future__ import annotations
+
+import base64
+import re
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Optional, Tuple
+
+# Approximate USD per 1M tokens (input, output) for cost telemetry estimation
+MODEL_PRICING_PER_1M: dict[str, Tuple[float, float]] = {
+    "gpt-4o": (2.50, 10.00),
+    "gpt-4o-mini": (0.15, 0.60),
+    "gpt-4.1": (2.00, 8.00),
+    "o3": (2.00, 8.00),
+    "o4-mini": (1.10, 4.40),
+    "claude-opus-4": (15.00, 75.00),
+    "claude-sonnet-4": (3.00, 15.00),
+    "claude-3-7-sonnet": (3.00, 15.00),
+    "gemini-2.5-pro": (1.25, 10.00),
+    "gemini-2.5-flash": (0.15, 0.60),
+}
+
+
+@dataclass
+class LLMCallResult:
+    response_text: str
+    thinking_trace: Optional[str] = None
+    latency_ms: int = 0
+    tokens_per_sec: float = 0.0
+    input_tokens: int = 0
+    output_tokens: int = 0
+    thinking_tokens: int = 0
+    cost_usd: float = 0.0
+    error_message: Optional[str] = None
+
+
+def estimate_cost_usd(provider: str, model_id: str, input_tokens: int, output_tokens: int) -> float:
+    if provider in ("omlx", "mock"):
+        return 0.0
+    mid = model_id.lower()
+    for prefix, (in_rate, out_rate) in MODEL_PRICING_PER_1M.items():
+        if prefix in mid:
+            return round((input_tokens / 1_000_000) * in_rate + (output_tokens / 1_000_000) * out_rate, 5)
+    # Conservative fallback estimate
+    return round((input_tokens / 1_000_000) * 2.0 + (output_tokens / 1_000_000) * 8.0, 5)
+
+
+def extract_think_tags(text: str, existing_thinking: Optional[str] = None) -> Tuple[str, Optional[str]]:
+    """Separate `<think>...</think>` reasoning blocks from final user-facing explanation."""
+    matches = re.findall(r"<think>(.*?)</think>", text, flags=re.DOTALL | re.IGNORECASE)
+    cleaned = re.sub(r"<think>.*?</think>", "", text, flags=re.DOTALL | re.IGNORECASE).strip()
+    parts = [p for p in [existing_thinking, *matches] if p and p.strip()]
+    thinking = "\n\n".join(p.strip() for p in parts) if parts else None
+    return cleaned, thinking
+
+
+def encode_image_base64(image_path: Optional[str]) -> Optional[str]:
+    if not image_path:
+        return None
+    p = Path(image_path)
+    if not p.exists():
+        return None
+    return base64.b64encode(p.read_bytes()).decode("ascii")

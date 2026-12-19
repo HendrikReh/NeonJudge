@@ -1,0 +1,203 @@
+"""SQLAlchemy ORM models aligned with Hamel Husain's Evals FAQ (Binary Pass/Fail, Open->Axial Coding, Code Evals, Train/Dev/Test splits)."""
+
+from __future__ import annotations
+
+from datetime import datetime, timezone
+from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, String, Text
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from .database import Base
+
+
+def _utcnow() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+class Match(Base):
+    __tablename__ = "matches"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    filename: Mapped[str] = mapped_column(String(255), nullable=False)
+    format: Mapped[str] = mapped_column(String(16), nullable=False)
+    player_a: Mapped[str] = mapped_column(String(128), default="Player 1")
+    player_b: Mapped[str] = mapped_column(String(128), default="Player 2")
+    match_length: Mapped[int] = mapped_column(Integer, default=0)
+    imported_at: Mapped[datetime] = mapped_column(DateTime, default=_utcnow)
+    raw_metadata_json: Mapped[str] = mapped_column(Text, default="{}")
+
+    positions: Mapped[list["Position"]] = relationship(back_populates="match", cascade="all, delete-orphan")
+
+
+class Position(Base):
+    __tablename__ = "positions"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    match_id: Mapped[int] = mapped_column(ForeignKey("matches.id", ondelete="CASCADE"), index=True)
+    game_num: Mapped[int] = mapped_column(Integer, default=1)
+    move_num: Mapped[int] = mapped_column(Integer, default=1)
+    player_name: Mapped[str] = mapped_column(String(128), default="Player 1")
+    xgid: Mapped[str] = mapped_column(String(128), nullable=False)
+    board_json: Mapped[str] = mapped_column(Text, nullable=False)
+    dice: Mapped[str] = mapped_column(String(8), nullable=False)
+    match_length: Mapped[int] = mapped_column(Integer, default=0)
+    away_player: Mapped[int] = mapped_column(Integer, default=0)
+    away_opp: Mapped[int] = mapped_column(Integer, default=0)
+    crawford: Mapped[bool] = mapped_column(Boolean, default=False)
+    cube_value: Mapped[int] = mapped_column(Integer, default=1)
+    cube_owner: Mapped[int] = mapped_column(Integer, default=0)
+    recorded_move: Mapped[str] = mapped_column(String(64), nullable=False)
+    best_move: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    equity_loss: Mapped[float | None] = mapped_column(Float, nullable=True)
+    legal_move_count: Mapped[int] = mapped_column(Integer, default=1)
+    candidates_json: Mapped[str] = mapped_column(Text, default="[]")
+    analysis_source: Mapped[str] = mapped_column(String(32), default="none")
+
+    match: Mapped["Match"] = relationship(back_populates="positions")
+    benchmark_items: Mapped[list["BenchmarkItem"]] = relationship(back_populates="position", cascade="all, delete-orphan")
+
+
+class Benchmark(Base):
+    __tablename__ = "benchmarks"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    description: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=_utcnow)
+
+    items: Mapped[list["BenchmarkItem"]] = relationship(back_populates="benchmark", cascade="all, delete-orphan")
+    runs: Mapped[list["ExperimentRun"]] = relationship(back_populates="benchmark", cascade="all, delete-orphan")
+    sessions: Mapped[list["ReviewSession"]] = relationship(back_populates="benchmark", cascade="all, delete-orphan")
+    failure_modes: Mapped[list["FailureMode"]] = relationship(back_populates="benchmark", cascade="all, delete-orphan")
+
+
+class BenchmarkItem(Base):
+    __tablename__ = "benchmark_items"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    benchmark_id: Mapped[int] = mapped_column(ForeignKey("benchmarks.id", ondelete="CASCADE"), index=True)
+    position_id: Mapped[int] = mapped_column(ForeignKey("positions.id", ondelete="CASCADE"), index=True)
+    framing_mode: Mapped[str] = mapped_column(String(32), default="contrast")  # 'single_best' | 'contrast'
+    dataset_split: Mapped[str] = mapped_column(String(16), default="dev")  # 'train' | 'dev' | 'test'
+    target_move: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    contrast_move: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    archetype_tags_json: Mapped[str] = mapped_column(Text, default="[]")
+    gold_checklist_json: Mapped[str] = mapped_column(Text, default="[]")
+    expert_reference_note: Mapped[str] = mapped_column(Text, default="")
+
+    benchmark: Mapped["Benchmark"] = relationship(back_populates="items")
+    position: Mapped["Position"] = relationship(back_populates="benchmark_items")
+    responses: Mapped[list["LLMResponse"]] = relationship(back_populates="benchmark_item", cascade="all, delete-orphan")
+
+
+class FailureMode(Base):
+    """Emergent failure taxonomy categories discovered during Axial Coding."""
+
+    __tablename__ = "failure_modes"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    benchmark_id: Mapped[int] = mapped_column(ForeignKey("benchmarks.id", ondelete="CASCADE"), index=True)
+    code: Mapped[str] = mapped_column(String(64), nullable=False)
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    definition: Mapped[str] = mapped_column(Text, default="")
+    severity: Mapped[str] = mapped_column(String(16), default="blocker")  # 'blocker' | 'tolerable'
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=_utcnow)
+
+    benchmark: Mapped["Benchmark"] = relationship(back_populates="failure_modes")
+
+
+class ExperimentRun(Base):
+    __tablename__ = "experiment_runs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    benchmark_id: Mapped[int] = mapped_column(ForeignKey("benchmarks.id", ondelete="CASCADE"), index=True)
+    model_provider: Mapped[str] = mapped_column(String(64), nullable=False)
+    model_id: Mapped[str] = mapped_column(String(160), nullable=False)
+    prompt_mode: Mapped[str] = mapped_column(String(32), default="position_only")
+    board_rep: Mapped[str] = mapped_column(String(32), default="structured_xgid")
+    framing_mode: Mapped[str] = mapped_column(String(32), default="contrast")
+    params_json: Mapped[str] = mapped_column(Text, default="{}")
+    status: Mapped[str] = mapped_column(String(32), default="completed")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=_utcnow)
+
+    benchmark: Mapped["Benchmark"] = relationship(back_populates="runs")
+    responses: Mapped[list["LLMResponse"]] = relationship(back_populates="run", cascade="all, delete-orphan")
+
+
+class LLMResponse(Base):
+    __tablename__ = "llm_responses"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    run_id: Mapped[int] = mapped_column(ForeignKey("experiment_runs.id", ondelete="CASCADE"), index=True)
+    benchmark_item_id: Mapped[int] = mapped_column(ForeignKey("benchmark_items.id", ondelete="CASCADE"), index=True)
+    rendered_prompt_text: Mapped[str] = mapped_column(Text, default="")
+    rendered_image_path: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    response_text: Mapped[str] = mapped_column(Text, default="")
+    thinking_trace: Mapped[str | None] = mapped_column(Text, nullable=True)
+    code_eval_passed: Mapped[bool] = mapped_column(Boolean, default=True)
+    code_eval_json: Mapped[str] = mapped_column(Text, default="{}")
+    latency_ms: Mapped[int] = mapped_column(Integer, default=0)
+    tokens_per_sec: Mapped[float] = mapped_column(Float, default=0.0)
+    input_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    output_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    thinking_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    cost_usd: Mapped[float] = mapped_column(Float, default=0.0)
+    error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=_utcnow)
+
+    run: Mapped["ExperimentRun"] = relationship(back_populates="responses")
+    benchmark_item: Mapped["BenchmarkItem"] = relationship(back_populates="responses")
+    reviews: Mapped[list["ResponseReview"]] = relationship(back_populates="response", cascade="all, delete-orphan")
+
+
+class ReviewSession(Base):
+    __tablename__ = "review_sessions"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    benchmark_id: Mapped[int] = mapped_column(ForeignKey("benchmarks.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(200), default="Expert Error Analysis Session")
+    blind_mode: Mapped[bool] = mapped_column(Boolean, default=True)
+    reveal_policy: Mapped[str] = mapped_column(String(32), default="per_position")  # 'per_position' | 'strict_blind'
+    seed: Mapped[int] = mapped_column(Integer, default=42)
+    revealed_items_json: Mapped[str] = mapped_column(Text, default="[]")
+    status: Mapped[str] = mapped_column(String(32), default="in_progress")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=_utcnow)
+    finalized_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+    benchmark: Mapped["Benchmark"] = relationship(back_populates="sessions")
+    reviews: Mapped[list["ResponseReview"]] = relationship(back_populates="session", cascade="all, delete-orphan")
+
+
+class ResponseReview(Base):
+    """Binary Pass/Fail verdict + Open Coding journal + Axial Coding emergent taxonomy tags."""
+
+    __tablename__ = "response_reviews"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    session_id: Mapped[int] = mapped_column(ForeignKey("review_sessions.id", ondelete="CASCADE"), index=True)
+    response_id: Mapped[int] = mapped_column(ForeignKey("llm_responses.id", ondelete="CASCADE"), index=True)
+    blind_alias: Mapped[str] = mapped_column(String(64), nullable=False)
+    verdict: Mapped[str | None] = mapped_column(String(16), nullable=True)  # 'pass' | 'fail' | None
+    open_coding_note: Mapped[str] = mapped_column(Text, default="")
+    non_model_issue: Mapped[bool] = mapped_column(Boolean, default=False)
+    failure_mode_ids_json: Mapped[str] = mapped_column(Text, default="[]")
+    checked_concepts_json: Mapped[str] = mapped_column(Text, default="[]")
+    rank_order: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+    session: Mapped["ReviewSession"] = relationship(back_populates="reviews")
+    response: Mapped["LLMResponse"] = relationship(back_populates="reviews")
+    annotations: Mapped[list["InlineAnnotation"]] = relationship(back_populates="review", cascade="all, delete-orphan")
+
+
+class InlineAnnotation(Base):
+    __tablename__ = "inline_annotations"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    review_id: Mapped[int] = mapped_column(ForeignKey("response_reviews.id", ondelete="CASCADE"), index=True)
+    start_offset: Mapped[int] = mapped_column(Integer, default=0)
+    end_offset: Mapped[int] = mapped_column(Integer, default=0)
+    selected_text: Mapped[str] = mapped_column(Text, nullable=False)
+    category: Mapped[str] = mapped_column(String(64), nullable=False)
+    comment: Mapped[str] = mapped_column(Text, default="")
+
+    review: Mapped["ResponseReview"] = relationship(back_populates="annotations")
