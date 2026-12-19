@@ -15,8 +15,21 @@ MODEL_PRICING_PER_1M: dict[str, Tuple[float, float]] = {
     "gpt-4.1": (2.00, 8.00),
     "o3": (2.00, 8.00),
     "o4-mini": (1.10, 4.40),
+    "claude-fable-5-2": (8.00, 40.00),
+    "claude-fable-5": (10.00, 50.00),
+    "claude-mythos-5-2": (8.00, 40.00),
+    "claude-mythos-5": (10.00, 50.00),
+    "claude-opus-5-5": (4.00, 20.00),
+    "claude-opus-5": (5.00, 25.00),
+    "claude-opus-4-8": (5.00, 25.00),
+    "claude-opus-4-7": (5.00, 25.00),
+    "claude-opus-4-6": (5.00, 25.00),
+    "claude-opus-4-5": (5.00, 25.00),
     "claude-opus-4": (15.00, 75.00),
+    "claude-sonnet-5": (2.00, 10.00),
     "claude-sonnet-4": (3.00, 15.00),
+    "claude-haiku-5-5": (0.10, 0.50),
+    "claude-haiku-4-5": (1.00, 5.00),
     "claude-3-7-sonnet": (3.00, 15.00),
     "gemini-2.5-pro": (1.25, 10.00),
     "gemini-2.5-flash": (0.15, 0.60),
@@ -40,7 +53,9 @@ def estimate_cost_usd(provider: str, model_id: str, input_tokens: int, output_to
     if provider in ("omlx", "mock"):
         return 0.0
     mid = model_id.lower()
-    for prefix, (in_rate, out_rate) in MODEL_PRICING_PER_1M.items():
+    # Longest key first, so "claude-opus-4-8" wins over the older "claude-opus-4" rate.
+    for prefix in sorted(MODEL_PRICING_PER_1M, key=len, reverse=True):
+        in_rate, out_rate = MODEL_PRICING_PER_1M[prefix]
         if prefix in mid:
             return round((input_tokens / 1_000_000) * in_rate + (output_tokens / 1_000_000) * out_rate, 5)
     # Conservative fallback estimate

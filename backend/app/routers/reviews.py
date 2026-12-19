@@ -115,7 +115,7 @@ def _serialize_review(rev: ResponseReview, revealed: bool) -> dict:
     identity = {
         "response_id": resp.id,
         "model_provider": run.model_provider,
-        "model_id": run.model_id,
+        "model_id": run.model_label,
         "prompt_mode": run.prompt_mode,
         "board_rep": run.board_rep,
         "framing_mode": run.framing_mode,

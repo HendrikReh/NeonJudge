@@ -279,7 +279,7 @@ export const ExperimentRunnerPage: React.FC<Props> = ({
                   <option value="openrouter">openrouter</option>
                   <option value="mock">mock (demo)</option>
                 </select>
-                <input value={customModelId} onChange={e => setCustomModelId(e.target.value)} placeholder="e.g. mlx-community/Qwen3-32B-4bit or claude-opus-4-6" className="flex-1 min-w-[200px] rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 font-mono" />
+                <input value={customModelId} onChange={e => setCustomModelId(e.target.value)} placeholder="e.g. mlx-community/Qwen3-32B-4bit or claude-opus-5-5" className="flex-1 min-w-[200px] rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 font-mono" />
                 <button onClick={() => { addModel(customProvider, customModelId); setCustomModelId(''); }} className={BUTTON_SECONDARY}>
                   + Add Model
                 </button>
@@ -411,7 +411,7 @@ export const ExperimentRunnerPage: React.FC<Props> = ({
                     <tr key={r.id} className="border-b border-slate-800/70">
                       <td className="py-2 px-3 font-mono">
                         <div>
-                          {r.model_provider}: <span className="text-slate-100">{r.model_id}</span>
+                          {r.model_provider}: <span className="text-slate-100">{r.model_label}</span>
                         </div>
                         <RunProgress run={r} onAction={handleRunAction} />
                         {r.error_count > 0 && (

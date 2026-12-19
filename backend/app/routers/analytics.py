@@ -114,18 +114,18 @@ def compute_session_analytics(session: ReviewSession, db: Session) -> dict:
         # Track failure mode counts
         for fid in fm_ids:
             failure_counts_global[fid] += 1
-            failure_counts_by_model[run.model_id][fid] += 1
+            failure_counts_by_model[run.model_label][fid] += 1
 
         # Update model / prompt_mode / board_rep / archetype buckets
         # Framing is part of the configuration: explaining a given play and finding one are different tasks.
-        m_key = (run.model_provider, run.model_id, run.prompt_mode, run.board_rep, run.framing_mode)
+        m_key = (run.model_provider, run.model_label, run.prompt_mode, run.board_rep, run.framing_mode)
         b_list = [
             ensure_bucket(
                 model_buckets,
                 m_key,
                 {
                     "provider": run.model_provider,
-                    "model_id": run.model_id,
+                    "model_id": run.model_label,
                     "prompt_mode": run.prompt_mode,
                     "board_rep": run.board_rep,
                     "framing_mode": run.framing_mode,
@@ -139,8 +139,8 @@ def compute_session_analytics(session: ReviewSession, db: Session) -> dict:
             b_list.append(
                 ensure_bucket(
                     archetype_buckets[tag],
-                    run.model_id,
-                    {"archetype": tag, "model_id": run.model_id},
+                    run.model_label,
+                    {"archetype": tag, "model_id": run.model_label},
                 )
             )
 
@@ -194,7 +194,7 @@ def compute_session_analytics(session: ReviewSession, db: Session) -> dict:
                 disagreement=lambda kind, rev=rev, run=run, code_ok=code_ok, split=split: {
                     "type": kind,
                     "review_id": rev.id,
-                    "model_id": run.model_id,
+                    "model_id": run.model_label,
                     "blind_alias": rev.blind_alias,
                     "human_verdict": rev.verdict,
                     "code_eval_passed": code_ok,

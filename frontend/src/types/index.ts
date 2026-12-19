@@ -228,6 +228,8 @@ export interface ExperimentRunSummary {
   benchmark_id: number;
   model_provider: string;
   model_id: string;
+  effort: string | null;
+  model_label: string;
   prompt_mode: string;
   board_rep: string;
   framing_mode: string;

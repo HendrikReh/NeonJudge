@@ -395,7 +395,7 @@ def compute_judge_validation(judge_run: LLMJudgeRun, failure_mode: Optional[Fail
             "review_id": jv.review_id,
             "response_id": jv.response_id,
             "dataset_split": split,
-            "model_id": run.model_id,
+            "model_id": run.model_label,
             "prompt_mode": run.prompt_mode,
             "target_move": item.target_move,
             "human_verdict": rev.verdict,
@@ -416,7 +416,7 @@ def compute_judge_validation(judge_run: LLMJudgeRun, failure_mode: Optional[Fail
                 disagreement=lambda kind, rev=rev, run=run, jv=jv, split=split, human_err=human_err: {
                     "type": kind,
                     "review_id": rev.id,
-                    "model_id": run.model_id,
+                    "model_id": run.model_label,
                     "dataset_split": split,
                     "human_verdict": "fail" if human_err else "pass",
                     "judge_verdict": jv.verdict,

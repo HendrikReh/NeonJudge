@@ -100,6 +100,7 @@ async def _invoke_provider(
         temperature=model.temperature,
         max_tokens=model.max_tokens,
         enable_thinking=model.enable_thinking,
+        effort=model.effort,
     )
 
 
@@ -130,6 +131,7 @@ def _model_spec(run: ExperimentRun) -> ModelSpec:
         temperature=params.get("temperature", 0.2),
         max_tokens=params.get("max_tokens", 4096),
         enable_thinking=params.get("enable_thinking"),
+        effort=params.get("effort"),
     )
 
 
@@ -163,6 +165,7 @@ def create_runs(db: Session, req: ExperimentLaunchRequest) -> List[ExperimentRun
                             "temperature": model.temperature,
                             "max_tokens": model.max_tokens,
                             "enable_thinking": model.enable_thinking,
+                            "effort": model.effort,
                             "framing_override": req.framing_mode,
                             "n_samples": req.n_samples,
                         }

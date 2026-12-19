@@ -2,12 +2,31 @@
 
 from __future__ import annotations
 
+import re
 import time
 from typing import Optional
 
 import httpx
 
 from .base import LLMCallResult, encode_image_base64, estimate_cost_usd, extract_think_tags, redact_secrets
+
+
+_CLAUDE_VERSION_RE = re.compile(r"claude-(opus|sonnet|haiku|fable|mythos)-(\d+)(?:-(\d{1,2}))?(?!\d)")
+
+
+def anthropic_uses_adaptive_thinking(model_id: str) -> bool:
+    """
+    True for Claude 4.7+ and 5.x models: they reject temperature/top_p/top_k and take
+    adaptive thinking. Older ids ("claude-sonnet-4-20250514", "claude-3-7-sonnet-...")
+    keep the legacy sampling request shape.
+    """
+    m = _CLAUDE_VERSION_RE.search(model_id.lower())
+    if not m:
+        return False
+    family, major, minor = m.group(1), int(m.group(2)), int(m.group(3) or 0)
+    if family in ("fable", "mythos"):
+        return True
+    return major >= 5 or (major == 4 and minor >= 7)
 
 
 async def call_anthropic(
@@ -18,6 +37,7 @@ async def call_anthropic(
     image_path: Optional[str] = None,
     temperature: float = 0.2,
     max_tokens: int = 1024,
+    effort: Optional[str] = None,
 ) -> LLMCallResult:
     if not api_key:
         return LLMCallResult(response_text="", error_message="Anthropic API key is not configured.")
@@ -34,10 +54,16 @@ async def call_anthropic(
     body = {
         "model": model_id,
         "max_tokens": max_tokens,
-        "temperature": temperature,
         "system": system_prompt,
         "messages": [{"role": "user", "content": content}],
     }
+    if anthropic_uses_adaptive_thinking(model_id):
+        # Sampling parameters return 400 on these models; depth follows `effort` (model default when unset).
+        body["thinking"] = {"type": "adaptive", "display": "summarized"}
+        if effort:
+            body["output_config"] = {"effort": effort}
+    else:
+        body["temperature"] = temperature
     headers = {
         "x-api-key": api_key,
         "anthropic-version": "2023-06-01",
@@ -54,6 +80,13 @@ async def call_anthropic(
         return LLMCallResult(response_text="", latency_ms=int((time.perf_counter() - t0) * 1000), error_message=redact_secrets(str(exc), api_key))
 
     elapsed_s = max(0.001, time.perf_counter() - t0)
+    if data.get("stop_reason") == "refusal":
+        category = (data.get("stop_details") or {}).get("category")
+        return LLMCallResult(
+            response_text="",
+            latency_ms=int(elapsed_s * 1000),
+            error_message=f"Model declined the request (stop_reason=refusal, category={category}).",
+        )
     text_parts = []
     think_parts = []
     for block in data.get("content", []):

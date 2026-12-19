@@ -74,6 +74,8 @@ def _serialize_run(r: ExperimentRun, total_items: int) -> dict:
         "benchmark_id": r.benchmark_id,
         "model_provider": r.model_provider,
         "model_id": r.model_id,
+        "effort": r.effort,
+        "model_label": r.model_label,
         "prompt_mode": r.prompt_mode,
         "board_rep": r.board_rep,
         "framing_mode": r.framing_mode,
