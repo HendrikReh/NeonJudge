@@ -17,6 +17,17 @@ SYSTEM_PROMPT = (
     "Never invent checkers on empty points or suggest illegal moves."
 )
 
+CHOOSE_MOVE_SYSTEM_PROMPT = (
+    "You are a world-class backgammon player. Find the best checkerplay for the roll shown and explain your choice. "
+    "Always reference exact point numbers from the player-on-roll's perspective (moving 24 -> 1). "
+    "Be concrete about blots, hits, primes, anchors, timing, and match-score / gammon implications. "
+    "Only choose a legal play that uses the whole roll where possible."
+)
+
+CHOOSE_MOVE = "choose_move"
+# Board formats that show the target play cannot be used when the model must find it.
+CHOOSE_MOVE_EXCLUDED_REPS = ("before_after_diff",)
+
 
 def format_match_label(match_length: int, away_player: int, away_opp: int, crawford: bool) -> str:
     """Match/score context line shown to models and judges, e.g. `13-pt match | 10-away / 1-away (Crawford)`."""
@@ -53,6 +64,10 @@ def build_checkerplay_prompt(
     renders_dir: Optional[Path] = None,
 ) -> RenderedPrompt:
     match_label = format_match_label(match_length, away_player, away_opp, crawford)
+    choose = framing_mode == CHOOSE_MOVE
+    if choose and prompt_mode != "position_only":
+        # Engine data would hand the model the answer: blind move selection is position-only by construction.
+        raise ValueError("choose_move framing requires prompt_mode 'position_only'")
 
     cube_owner_txt = "Centered" if cube_owner == 0 else ("Owned by You" if cube_owner > 0 else "Owned by Opponent")
     cube_label = f"{cube_value} ({cube_owner_txt})"
@@ -63,7 +78,7 @@ def build_checkerplay_prompt(
         dice=dice,
         match_label=match_label,
         cube_label=cube_label,
-        target_move=target_move,
+        target_move=None if choose else target_move,
         board_rep=board_rep,
         renders_dir=renders_dir,
     )
@@ -90,7 +105,14 @@ def build_checkerplay_prompt(
 
     # Task framing
     sections.append("")
-    if framing_mode == "contrast" and contrast_move and contrast_move != target_move:
+    if choose:
+        sections.append(
+            "Task: Find the best checkerplay for this roll. Start your answer with exactly one line "
+            "`MOVE: <your move>` in standard notation (e.g. `MOVE: 13/8 6/5*`, `MOVE: bar/22 13/11`), "
+            "then explain why it is best: board structure, tactical risks/shots, game plan, the main "
+            "alternatives you rejected, and match-score / cube implications where relevant."
+        )
+    elif framing_mode == "contrast" and contrast_move and contrast_move != target_move:
         sections.append(
             f"Task: Explain clearly why `{target_move}` is the best checkerplay here, "
             f"and specifically why it outperforms `{contrast_move}`. "
@@ -102,10 +124,11 @@ def build_checkerplay_prompt(
             f"Cover board structure, tactical risks/shots, game plan, main alternatives, and match-score / cube implications where relevant."
         )
 
+    system_prompt = CHOOSE_MOVE_SYSTEM_PROMPT if choose else SYSTEM_PROMPT
     user_prompt = "\n".join(sections)
-    full_text = f"SYSTEM:\n{SYSTEM_PROMPT}\n\nUSER:\n{user_prompt}"
+    full_text = f"SYSTEM:\n{system_prompt}\n\nUSER:\n{user_prompt}"
     return RenderedPrompt(
-        system_prompt=SYSTEM_PROMPT,
+        system_prompt=system_prompt,
         user_prompt=user_prompt,
         full_text=full_text,
         image_path=img_path,

@@ -34,6 +34,15 @@ Before spending time aligning an LLM-as-a-Judge, objective backgammon rules are 
 
 Failed code checks automatically float likely-failing traces to the top of the review queue (**Sort: Code-Eval Failed First**).
 
+### Blind Move Selection (Find the Move)
+
+Every other prompt hands the model the engine's best play ("Explain why X is best"), so it measures explanation quality only. The **Find the move (blind)** task in the Experiment Runner (`framing_mode: choose_move`) asks the model to choose the play itself, starting its answer with `MOVE: <notation>`:
+
+- **No answer leaks:** the prompt shows the position only — no target, contrast or candidate list, no engine data (`position_only` is enforced) and no board format that draws the play (`before_after_diff` is excluded; `vision_png` renders without arrows).
+- **Scored deterministically at zero cost:** the chosen play is matched to the stored XG/GNUbg candidates by its resulting board, so any notation of the same play counts. Equity loss = difference to the best play; a legal play outside the analysed list scores at least the worst listed loss; an illegal play or a missing `MOVE:` line is a failure.
+- **Analytics:** per configuration, Best Play %, average equity loss (legal choices), blunder rate (loss ≥ 0.080, illegal or missing; with 95% interval) and illegal / missing rates. Choose-move runs form their own leaderboard rows, apart from explain-the-target runs.
+- The explanation is still graded as usual; its code checks and hover chips use the model's own play.
+
 ## 3. Open Coding → Axial Coding
 
 1. **Open Coding (Trace Journaling):** Review at least **30+ blinded traces** first without locking a rigid rubric. Record the **first/primary failure** observed in the Open Coding journal, highlight exact offending text spans, and check **Non-model / prompt issue** when the problem comes from missing context or board formatting.

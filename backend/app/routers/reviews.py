@@ -70,8 +70,11 @@ def _serialize_review(rev: ResponseReview, revealed: bool) -> dict:
     code_eval = json.loads(resp.code_eval_json or "{}")
     item = resp.benchmark_item
     pos = item.position
+    # Blind move selection: the model's own play (shown on its MOVE: line) is what its prose explains.
+    move_choice = json.loads(resp.move_choice_json) if resp.move_choice_json else None
+    explained = (move_choice.get("chosen") or "") if move_choice else item.resolved_target
     # Computed from text + position only (no run identity), so safe before reveal.
-    move_spans = hover_spans(pos.board_state, pos.dice_pair or (0, 0), item.resolved_target, resp.response_text or "")
+    move_spans = hover_spans(pos.board_state, pos.dice_pair or (0, 0), explained, resp.response_text or "")
     img_url = f"/api/experiments/renders/{Path(resp.rendered_image_path).name}" if resp.rendered_image_path else None
 
     payload = {
@@ -83,6 +86,8 @@ def _serialize_review(rev: ResponseReview, revealed: bool) -> dict:
         "code_eval_passed": resp.code_eval_passed,
         "code_eval": code_eval,
         "move_spans": move_spans,
+        # Scored from the response's own MOVE: line, which the reviewer reads anyway.
+        "move_choice": move_choice,
         "verdict": rev.verdict,
         "open_coding_note": rev.open_coding_note,
         "non_model_issue": rev.non_model_issue,

@@ -19,8 +19,12 @@ from ..db.database import get_db
 from ..blinding import blind_session_analytics
 from ..db.models import FailureMode, ReviewSession
 from ..evals.metrics import ConfusionMatrices, normalize_split, pct, rate_ci
+from ..evals.move_choice import BLUNDER_THRESHOLD
 
-_TALLIES = ("total", "labeled", "human_pass", "code_pass", "blocker_pass_all", "full_pass_all")
+_TALLIES = (
+    "total", "labeled", "human_pass", "code_pass", "blocker_pass_all", "full_pass_all",
+    "mc_total", "mc_blunder",
+)
 
 router = APIRouter(prefix="/api/analytics", tags=["analytics"])
 
@@ -63,6 +67,14 @@ def compute_session_analytics(session: ReviewSession, db: Session) -> dict:
                 "tps_sum": 0.0,
                 "latency_sum": 0,
                 "cost_sum": 0.0,
+                # Blind move selection (choose_move responses only)
+                "mc_total": 0,
+                "mc_scored": 0,
+                "mc_best": 0,
+                "mc_blunder": 0,
+                "mc_illegal": 0,
+                "mc_missing": 0,
+                "mc_loss_sum": 0.0,
                 "per_item": {},
             }
         return container[key]
@@ -77,6 +89,7 @@ def compute_session_analytics(session: ReviewSession, db: Session) -> dict:
         fm_ids: List[int] = json.loads(rev.failure_mode_ids_json or "[]")
         code_eval = json.loads(resp.code_eval_json or "{}")
         code_ok = bool(resp.code_eval_passed)
+        move_choice = json.loads(resp.move_choice_json) if resp.move_choice_json else None
 
         if rev.non_model_issue:
             non_model_issues += 1
@@ -104,7 +117,8 @@ def compute_session_analytics(session: ReviewSession, db: Session) -> dict:
             failure_counts_by_model[run.model_id][fid] += 1
 
         # Update model / prompt_mode / board_rep / archetype buckets
-        m_key = (run.model_provider, run.model_id, run.prompt_mode, run.board_rep)
+        # Framing is part of the configuration: explaining a given play and finding one are different tasks.
+        m_key = (run.model_provider, run.model_id, run.prompt_mode, run.board_rep, run.framing_mode)
         b_list = [
             ensure_bucket(
                 model_buckets,
@@ -114,6 +128,7 @@ def compute_session_analytics(session: ReviewSession, db: Session) -> dict:
                     "model_id": run.model_id,
                     "prompt_mode": run.prompt_mode,
                     "board_rep": run.board_rep,
+                    "framing_mode": run.framing_mode,
                 },
             ),
             ensure_bucket(rep_buckets, run.board_rep, {"board_rep": run.board_rep}),
@@ -133,6 +148,19 @@ def compute_session_analytics(session: ReviewSession, db: Session) -> dict:
             t = b["per_item"].setdefault(item.id, dict.fromkeys(_TALLIES, 0))
             t["total"] += 1
             t["code_pass"] += int(code_ok)
+            if move_choice is not None:
+                # Illegal plays and missing MOVE: lines count as blunders: the model failed to find a play.
+                blundered = move_choice["status"] in ("illegal", "missing") or bool(move_choice.get("blunder"))
+                t["mc_total"] += 1
+                t["mc_blunder"] += int(blundered)
+                b["mc_total"] += 1
+                b["mc_blunder"] += int(blundered)
+                b["mc_illegal"] += int(move_choice["status"] == "illegal")
+                b["mc_missing"] += int(move_choice["status"] == "missing")
+                b["mc_best"] += int(move_choice["status"] == "best")
+                if move_choice.get("equity_loss") is not None:
+                    b["mc_scored"] += 1
+                    b["mc_loss_sum"] += float(move_choice["equity_loss"])
             if is_labeled:
                 t["labeled"] += 1
                 t["human_pass"] += int(human_ok)
@@ -183,8 +211,27 @@ def compute_session_analytics(session: ReviewSession, db: Session) -> dict:
         def ci(key: str, den: str):
             return rate_ci((t[key], t[den]) for t in per_item)
 
+        move_selection = None
+        if b["mc_total"]:
+            move_selection = {
+                "choices": b["mc_total"],
+                "scored": b["mc_scored"],
+                "best_rate": pct(b["mc_best"], b["mc_total"]),
+                # Mean over legal, scored choices; unlisted plays enter with their lower-bound loss.
+                "avg_equity_loss": round(b["mc_loss_sum"] / b["mc_scored"], 3) if b["mc_scored"] else None,
+                "blunder_rate": pct(b["mc_blunder"], b["mc_total"]),
+                "blunder_rate_ci": ci("mc_blunder", "mc_total"),
+                "illegal_rate": pct(b["mc_illegal"], b["mc_total"]),
+                "missing_rate": pct(b["mc_missing"], b["mc_total"]),
+                "blunder_threshold": BLUNDER_THRESHOLD,
+            }
         return {
-            **{k: v for k, v in b.items() if k not in ("tps_sum", "latency_sum", "cost_sum", "per_item")},
+            **{
+                k: v
+                for k, v in b.items()
+                if k not in ("tps_sum", "latency_sum", "cost_sum", "per_item") and not k.startswith("mc_")
+            },
+            "move_selection": move_selection,
             "items": len(b["per_item"]),
             "samples_per_item": round(den_tot / max(1, len(b["per_item"])), 2),
             # 95% intervals (Wilson; repeated samples of a position count once their correlation is known).

@@ -82,6 +82,7 @@ def export_session_json(session_id: int, db: Session = Depends(get_db)):
                     "prompt_mode": r.response.run.prompt_mode,
                     "board_rep": r.response.run.board_rep,
                     "sample_index": r.response.sample_index,
+                    "move_choice": json.loads(r.response.move_choice_json) if r.response.move_choice_json else None,
                     "xgid": r.response.benchmark_item.position.xgid,
                     "dataset_split": r.response.benchmark_item.dataset_split,
                     "verdict": r.verdict,
@@ -106,6 +107,14 @@ def export_session_json(session_id: int, db: Session = Depends(get_db)):
     }
 
 
+def _move_choice_cells(raw: str | None) -> list:
+    mc = json.loads(raw) if raw else None
+    if not mc:
+        return ["", "", ""]
+    loss = mc.get("equity_loss")
+    return [mc.get("chosen") or "", mc.get("status") or "", "" if loss is None else loss]
+
+
 @router.get("/session/{session_id}/csv", response_class=PlainTextResponse)
 def export_session_csv(session_id: int, db: Session = Depends(get_db)):
     session = db.query(ReviewSession).filter(ReviewSession.id == session_id).first()
@@ -127,6 +136,7 @@ def export_session_csv(session_id: int, db: Session = Depends(get_db)):
         "non_model_issue", "failure_mode_ids", "checked_concepts_count", "rank_order",
         "tokens_per_sec", "latency_ms", "cost_usd", "open_coding_note",
         "latest_judge_verdict", "latest_judge_model", "latest_judge_reasoning", "sample_index",
+        "framing_mode", "chosen_move", "move_status", "equity_loss",
     ])
     for r in session.reviews:
         resp = r.response
@@ -145,6 +155,8 @@ def export_session_csv(session_id: int, db: Session = Depends(get_db)):
             latest_jr["judge_model_id"] if (jv and latest_jr) else "",
             (jv.get("reasoning") or "") if jv else "",
             resp.sample_index,
+            run.framing_mode,
+            *_move_choice_cells(resp.move_choice_json),
         ])
     return PlainTextResponse(buf.getvalue(), media_type="text/csv")
 

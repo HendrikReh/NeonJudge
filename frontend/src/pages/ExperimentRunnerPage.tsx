@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../api/client';
 import type { BenchmarkSummary, ExperimentRunStatus, ExperimentRunSummary } from '../types';
-import { BUTTON_SECONDARY, CARD, FIELD, cx } from '../components/ui/primitives';
+import { BUTTON_SECONDARY, CARD, FIELD, SegmentedControl, cx } from '../components/ui/primitives';
 
 interface Props {
   benchmarks: BenchmarkSummary[];
@@ -17,6 +17,10 @@ const BOARD_REPS = [
   { id: 'before_after_diff', label: 'Before + After Diff' },
   { id: 'vision_png', label: 'Rendered Board PNG (Vision)' },
 ];
+
+type Task = 'explain' | 'choose_move';
+// Blind move selection must not see the answer: no engine data, no board format that draws the target play.
+const CHOOSE_MOVE_BLOCKED = new Set(['engine_grounded', 'before_after_diff']);
 
 export const ExperimentRunnerPage: React.FC<Props> = ({
   benchmarks,
@@ -47,6 +51,11 @@ export const ExperimentRunnerPage: React.FC<Props> = ({
   const [maxTokens, setMaxTokens] = useState<number>(4096);
   const [enableThinking, setEnableThinking] = useState<'default' | 'off' | 'on'>('default');
   const [nSamples, setNSamples] = useState<number>(1);
+  const [task, setTask] = useState<Task>('explain');
+  const allowed = (id: string) => task === 'explain' || !CHOOSE_MOVE_BLOCKED.has(id);
+  const activePromptModes = promptModes.filter(allowed);
+  const activeBoardReps = boardReps.filter(allowed);
+  const matrixSize = selectedModels.length * activePromptModes.length * activeBoardReps.length;
 
   const [runs, setRuns] = useState<ExperimentRunSummary[]>([]);
   const [launching, setLaunching] = useState(false);
@@ -137,8 +146,9 @@ export const ExperimentRunnerPage: React.FC<Props> = ({
       const res = await api.runExperiments({
         benchmark_id: activeBenchmarkId,
         models: selectedModels.map(m => ({ ...m, max_tokens: maxTokens, enable_thinking: thinkingFlag })),
-        prompt_modes: promptModes,
-        board_reps: boardReps,
+        prompt_modes: activePromptModes,
+        board_reps: activeBoardReps,
+        framing_mode: task === 'choose_move' ? 'choose_move' : undefined,
         n_samples: nSamples,
       });
       await loadRuns();
@@ -276,14 +286,33 @@ export const ExperimentRunnerPage: React.FC<Props> = ({
               </div>
             </div>
 
+            <div className="pt-2 border-t border-slate-800 flex flex-wrap items-center gap-3">
+              <span className="text-slate-400">Task:</span>
+              <SegmentedControl
+                size="sm"
+                value={task}
+                onChange={setTask}
+                options={[
+                  { value: 'explain', label: "Explain the engine's play" },
+                  { value: 'choose_move', label: 'Find the move (blind)' },
+                ]}
+              />
+              <span className="text-slate-500">
+                {task === 'explain'
+                  ? 'The prompt names the best play; humans grade the explanation.'
+                  : 'The model must find the play itself; scored by engine equity loss. Position-only prompts.'}
+              </span>
+            </div>
+
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-slate-800">
               <div>
                 <div className="text-slate-400 mb-1.5">Prompt Modes</div>
                 {['position_only', 'engine_grounded'].map(pm => (
-                  <label key={pm} className="flex items-center gap-2 py-0.5 cursor-pointer">
+                  <label key={pm} className={`flex items-center gap-2 py-0.5 cursor-pointer ${allowed(pm) ? '' : 'opacity-40'}`}>
                     <input
                       type="checkbox"
-                      checked={promptModes.includes(pm)}
+                      disabled={!allowed(pm)}
+                      checked={allowed(pm) && promptModes.includes(pm)}
                       onChange={e => setPromptModes(e.target.checked ? [...promptModes, pm] : promptModes.filter(x => x !== pm))}
                       className="accent-sky-500"
                     />
@@ -294,10 +323,11 @@ export const ExperimentRunnerPage: React.FC<Props> = ({
               <div>
                 <div className="text-slate-400 mb-1.5">Board Representation Axis</div>
                 {BOARD_REPS.map(rep => (
-                  <label key={rep.id} className="flex items-center gap-2 py-0.5 cursor-pointer">
+                  <label key={rep.id} className={`flex items-center gap-2 py-0.5 cursor-pointer ${allowed(rep.id) ? '' : 'opacity-40'}`}>
                     <input
                       type="checkbox"
-                      checked={boardReps.includes(rep.id)}
+                      disabled={!allowed(rep.id)}
+                      checked={allowed(rep.id) && boardReps.includes(rep.id)}
                       onChange={e => setBoardReps(e.target.checked ? [...boardReps, rep.id] : boardReps.filter(x => x !== rep.id))}
                       className="accent-sky-500"
                     />
@@ -354,11 +384,11 @@ export const ExperimentRunnerPage: React.FC<Props> = ({
                 </label>
               </div>
               <button
-                disabled={launching || selectedModels.length === 0 || promptModes.length === 0 || boardReps.length === 0}
+                disabled={launching || matrixSize === 0}
                 onClick={handleRunMatrix}
                 className="px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 disabled:opacity-45 text-white font-semibold"
               >
-                {launching ? 'Queuing Matrix...' : `Run ${selectedModels.length * promptModes.length * boardReps.length} Experiment(s)`}
+                {launching ? 'Queuing Matrix...' : `Run ${matrixSize} Experiment(s)`}
               </button>
             </div>
           </div>

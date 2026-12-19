@@ -140,6 +140,17 @@ export interface MoveSpan {
   reason: string;
 }
 
+/** Blind move selection: the play on the response's MOVE: line, scored by engine equity loss. */
+export interface MoveChoice {
+  chosen: string | null;
+  status: 'best' | 'listed' | 'unlisted' | 'unscored' | 'illegal' | 'missing';
+  matched_move: string | null;
+  rank: number | null;
+  equity_loss: number | null;
+  lower_bound: boolean;
+  blunder: boolean | null;
+}
+
 export interface ResponseReviewData {
   review_id: number;
   response_id: number | null; // null until revealed (groups responses by run)
@@ -153,6 +164,7 @@ export interface ResponseReviewData {
   code_eval_passed: boolean;
   code_eval: CodeEvalResult;
   move_spans: MoveSpan[];
+  move_choice: MoveChoice | null; // choose_move runs only
   error_message: string | null;
   verdict: 'pass' | 'fail' | null;
   open_coding_note: string;

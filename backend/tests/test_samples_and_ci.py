@@ -50,7 +50,7 @@ def test_older_databases_gain_the_sample_index_column(tmp_path):
     with eng.begin() as conn:
         conn.execute(text("CREATE TABLE llm_responses (id INTEGER PRIMARY KEY, run_id INTEGER)"))
         conn.execute(text("INSERT INTO llm_responses (id, run_id) VALUES (1, 1)"))
-    assert add_missing_columns(eng) == ["llm_responses.sample_index"]
+    assert "llm_responses.sample_index" in add_missing_columns(eng)
     assert add_missing_columns(eng) == []  # idempotent
     with eng.begin() as conn:
         assert conn.execute(text("SELECT sample_index FROM llm_responses")).scalar() == 0
