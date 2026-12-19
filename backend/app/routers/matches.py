@@ -11,7 +11,6 @@ from sqlalchemy.orm import Session
 from ..db.database import get_db
 from ..db.models import Match, Position
 from ..db.schemas import ValidateMoveRequest
-from ..engine.board import BoardState
 from ..engine.gnubg_cli import analyze_position_with_gnubg, is_gnubg_available
 from ..engine.moves import apply_move_notation, validate_move_step
 from ..parsers.registry import parse_match_file
@@ -169,9 +168,8 @@ def analyze_position_gnubg(position_id: int, ply: int = Query(default=2, ge=0, l
     pos = db.query(Position).filter(Position.id == position_id).first()
     if not pos:
         raise HTTPException(status_code=404, detail="Position not found")
-    board = BoardState.from_dict(json.loads(pos.board_json))
-    d_parts = [int(x) for x in pos.dice.split("-") if x.isdigit()]
-    dice = (d_parts[0], d_parts[1]) if len(d_parts) == 2 else (0, 0)
+    board = pos.board_state
+    dice = pos.dice_pair or (0, 0)
     try:
         candidates = analyze_position_with_gnubg(pos.xgid, board, dice, ply=ply)
     except RuntimeError as exc:
@@ -204,7 +202,4 @@ def validate_position_move(position_id: int, req: ValidateMoveRequest, db: Sessi
     pos = db.query(Position).filter(Position.id == position_id).first()
     if not pos:
         raise HTTPException(status_code=404, detail="Position not found")
-    board = BoardState.from_dict(json.loads(pos.board_json))
-    d_parts = [int(x) for x in pos.dice.split("-") if x.isdigit()]
-    dice = (d_parts[0], d_parts[1]) if len(d_parts) == 2 else None
-    return validate_move_step(board, req.from_pt, req.to_pt, dice=dice)
+    return validate_move_step(pos.board_state, req.from_pt, req.to_pt, dice=pos.dice_pair)

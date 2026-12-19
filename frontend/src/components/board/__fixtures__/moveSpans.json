@@ -1,0 +1,146 @@
+[
+  {
+    "name": "fractions, point lists and point references",
+    "text": "Play 8/5* 7/5 to make the 5-point; 15/36 rolls hit back. Avoid 9/6 and 24/21. The midpoint and bar point stay; 4/6/8/11/13 is just a list.",
+    "move_spans": [
+      {
+        "start": 5,
+        "end": 9,
+        "type": "move",
+        "from": 8,
+        "to": 5,
+        "hit": true,
+        "label": "8/5*",
+        "reason": "Legal move 8/5* (hits blot)."
+      },
+      {
+        "start": 10,
+        "end": 13,
+        "type": "move",
+        "from": 7,
+        "to": 5,
+        "hit": false,
+        "label": "7/5",
+        "reason": "Legal move 7/5."
+      },
+      {
+        "start": 63,
+        "end": 66,
+        "type": "illegal",
+        "from": 9,
+        "to": 6,
+        "hit": false,
+        "label": "9/6",
+        "reason": "No checker on the 9-point (hallucinated checker)."
+      },
+      {
+        "start": 71,
+        "end": 76,
+        "type": "illegal",
+        "from": 24,
+        "to": 21,
+        "hit": false,
+        "label": "24/21",
+        "reason": "Blocked: Opponent owns the 21-point (2 checkers)."
+      }
+    ]
+  },
+  {
+    "name": "bar entry",
+    "text": "Enter with bar/21, then 13/11. Entering with bar/19 is impossible: he owns that point.",
+    "move_spans": [
+      {
+        "start": 11,
+        "end": 17,
+        "type": "move",
+        "from": 25,
+        "to": 21,
+        "hit": false,
+        "label": "bar/21",
+        "reason": "Legal move bar/21."
+      },
+      {
+        "start": 24,
+        "end": 29,
+        "type": "move",
+        "from": 13,
+        "to": 11,
+        "hit": false,
+        "label": "13/11",
+        "reason": "Legal move 13/11."
+      },
+      {
+        "start": 45,
+        "end": 51,
+        "type": "illegal",
+        "from": 25,
+        "to": 19,
+        "hit": false,
+        "label": "bar/19",
+        "reason": "Blocked: Opponent owns the 19-point (5 checkers)."
+      }
+    ]
+  },
+  {
+    "name": "bear-off",
+    "text": "Bear off with 6/off 5/off. 13/7 would move a checker that is not there.",
+    "move_spans": [
+      {
+        "start": 14,
+        "end": 19,
+        "type": "move",
+        "from": 6,
+        "to": 0,
+        "hit": false,
+        "label": "6/off",
+        "reason": "Legal move 6/off."
+      },
+      {
+        "start": 20,
+        "end": 25,
+        "type": "move",
+        "from": 5,
+        "to": 0,
+        "hit": false,
+        "label": "5/off",
+        "reason": "Legal move 5/off."
+      },
+      {
+        "start": 27,
+        "end": 31,
+        "type": "illegal",
+        "from": 13,
+        "to": 7,
+        "hit": false,
+        "label": "13/7",
+        "reason": "No checker on the 13-point (hallucinated checker)."
+      }
+    ]
+  },
+  {
+    "name": "chains and repeats",
+    "text": "8/5*/3 is a chained alternative, and 6/off is impossible here.",
+    "move_spans": [
+      {
+        "start": 0,
+        "end": 6,
+        "type": "move",
+        "from": 8,
+        "to": 3,
+        "hit": true,
+        "label": "8/5*/3",
+        "reason": "Legal move 8/5* (hits blot).; Legal move 5/3."
+      },
+      {
+        "start": 37,
+        "end": 42,
+        "type": "illegal",
+        "from": 6,
+        "to": 0,
+        "hit": false,
+        "label": "6/off",
+        "reason": "Cannot bear off while checkers remain outside home board."
+      }
+    ]
+  }
+]

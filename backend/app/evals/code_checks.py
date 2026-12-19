@@ -213,41 +213,26 @@ def _detect_pip_direction_flips(text: str, board: BoardState, after_board: Board
     return flips
 
 
-def run_code_checks(
+def _parse_landing(part: str) -> Optional[int]:
+    p_ = part.replace("*", "").lower()
+    return 0 if p_ == "off" else (int(p_) if p_.isdigit() else None)
+
+
+def classify_move_tokens(
     board: BoardState,
     dice: Tuple[int, int],
-    target_move: str,
-    response_text: str,
-) -> dict:
+    text: str,
+    after_board: BoardState,
+) -> List[dict]:
     """
-    Run deterministic backgammon code-based assertions on an LLM response:
-    1. CODE_NO_ILLEGAL_MOVE: No move token in the response violates board occupancy,
-       bar entry, opponent-blocked points, bear-off rules, or dice distance.
-    2. CODE_NO_GHOST_CHECKER: Specifically flags moving from an empty point.
-    3. CODE_TARGET_MENTIONED: Verifies the response actually addresses `target_move`.
-    4. CODE_PIP_MATH_OK: Any explicit `NNN pips` claim must match canonical before/after pip counts.
+    Every move token the code checks read in `text`, with a verdict per step. Single source of
+    truth for CODE_NO_ILLEGAL_MOVE / CODE_NO_GHOST_CHECKER and for the review page's hover
+    highlighting. Fractions ("15/36") and prose point lists ("4/6/8/11/13") are not move tokens.
 
-    A move token that fails the player-side checks is not flagged when its sentence explains it:
-    a move given to the opponent that is plausible for them (in either numbering), or a move for
-    a different named roll ("with a 6-1 you'd play 8/2 6/5") that is legal with that roll.
-    Context only ever clears a flag, it never adds one.
+    Each span: {start, end, raw, steps: [{from, to, status, hit, reason}]} with status one of
+    legal | continuation | opponent | other_roll | ghost | illegal.
     """
-    text = response_text or ""
-    is_empty = not text.strip()
-    after_board, _ = apply_move_notation(board, target_move)
-
-    if is_empty:
-        empty_details = {
-            "CODE_NON_EMPTY": "Empty response (no visible answer emitted).",
-            "CODE_TARGET_MENTIONED": f"Did not explicitly reference `{target_move}` (empty response).",
-        }
-        return _summary([
-            _check(cid, False, empty_details.get(cid, "Cannot verify: empty response."))
-            for cid, _ in CODE_CHECKS
-        ])
-
-    illegal_moves: List[dict] = []
-    ghost_checkers: List[dict] = []
+    spans: List[dict] = []
     legal_step_pairs = {
         (s.from_pt, s.to_pt)
         for move_steps, _ in generate_legal_moves(board, dice)
@@ -283,28 +268,114 @@ def run_code_checks(
             elif len(steps) > 4:
                 continue
 
+        # Landing points the token marks as hits ("8/5*", "24/20*/18"); unmarked blots are not claimed.
+        marked_hits = {_parse_landing(p_) for p_ in parts[1:] if "*" in p_}
+        step_verdicts: List[dict] = []
         for from_pt, to_pt in steps:
+            label = f"{'bar' if from_pt == 25 else from_pt}/{'off' if to_pt == 0 else to_pt}"
+            hit = 1 <= to_pt <= 24 and board.points[to_pt] == -1 and to_pt in marked_hits
             if (from_pt, to_pt) in legal_step_pairs:
-                continue
-            res = validate_move_step(board, from_pt, to_pt, dice=dice)
-            if not res["valid"]:
-                # Check if valid on the *after_board* (in case LLM refers to a chained continuation)
-                res_after = validate_move_step(after_board, from_pt, to_pt, dice=None)
-                if res_after["valid"]:
-                    continue
-                clause_before, sentence = _sentence_around(text, m.start(), m.end())
-                if _is_opponent_move(clause_before) and _plausible_opponent_step(board, after_board, from_pt, to_pt):
-                    continue
-                if any(
-                    validate_move_step(board, from_pt, to_pt, dice=roll)["valid"]
-                    for roll in _other_rolls(sentence, dice)
-                ):
-                    continue
-                entry = {"token": raw_tok, "from": from_pt, "to": to_pt, "reason": res["reason"]}
-                if "No checker" in res["reason"]:
-                    ghost_checkers.append(entry)
+                status, reason = "legal", f"Legal move {label}{'* (hits blot)' if hit else ''}."
+            else:
+                res = validate_move_step(board, from_pt, to_pt, dice=dice)
+                if res["valid"]:
+                    status, reason = "legal", f"Legal move {label}{'* (hits blot)' if hit else ''}."
+                # Valid on the *after_board* (the LLM refers to a chained continuation)
+                elif validate_move_step(after_board, from_pt, to_pt, dice=None)["valid"]:
+                    status, reason = "continuation", f"Legal as a continuation after the target play ({label})."
                 else:
-                    illegal_moves.append(entry)
+                    clause_before, sentence = _sentence_around(text, m.start(), m.end())
+                    roll = next(
+                        (r for r in _other_rolls(sentence, dice) if validate_move_step(board, from_pt, to_pt, dice=r)["valid"]),
+                        None,
+                    )
+                    if _is_opponent_move(clause_before) and _plausible_opponent_step(board, after_board, from_pt, to_pt):
+                        status, reason, hit = "opponent", f"Opponent's move {label}: not checked as a move of yours.", False
+                    elif roll is not None:
+                        status, reason = "other_roll", f"Legal with the {roll[0]}-{roll[1]} named in this sentence ({label})."
+                    else:
+                        status = "ghost" if "No checker" in res["reason"] else "illegal"
+                        reason = res["reason"]
+            step_verdicts.append({"from": from_pt, "to": to_pt, "status": status, "hit": hit, "reason": reason})
+        spans.append({"start": m.start(), "end": m.end(), "raw": raw_tok, "steps": step_verdicts})
+    return spans
+
+
+def _utf16_offsets(text: str) -> List[int]:
+    """Map Python string index -> UTF-16 code-unit offset (what JavaScript string indices use)."""
+    out = [0] * (len(text) + 1)
+    for i, ch in enumerate(text):
+        out[i + 1] = out[i] + (2 if ord(ch) > 0xFFFF else 1)
+    return out
+
+
+def hover_spans(board: BoardState, dice: Tuple[int, int], target_move: str, text: str) -> List[dict]:
+    """
+    Move-token spans for the review page, in JavaScript (UTF-16) offsets, shaped like the
+    frontend HoverInspect: {start, end, type: move|illegal, from, to, hit, label, reason}.
+    """
+    if not text or not text.strip():
+        return []
+    after_board, _ = apply_move_notation(board, target_move)
+    js = _utf16_offsets(text)
+    out = []
+    for span in classify_move_tokens(board, dice, text, after_board):
+        steps = span["steps"]
+        bad = next((st for st in steps if st["status"] in ("ghost", "illegal")), None)
+        shown = bad or steps[0]
+        out.append({
+            "start": js[span["start"]],
+            "end": js[span["end"]],
+            "type": "illegal" if bad else "move",
+            "from": steps[0]["from"],
+            "to": steps[-1]["to"],
+            "hit": any(st["hit"] for st in steps),
+            "label": text[span["start"]:span["end"]],
+            "reason": shown["reason"] if bad or len(steps) == 1 else "; ".join(st["reason"] for st in steps),
+        })
+    return out
+
+
+def run_code_checks(
+    board: BoardState,
+    dice: Tuple[int, int],
+    target_move: str,
+    response_text: str,
+) -> dict:
+    """
+    Run deterministic backgammon code-based assertions on an LLM response:
+    1. CODE_NO_ILLEGAL_MOVE: No move token in the response violates board occupancy,
+       bar entry, opponent-blocked points, bear-off rules, or dice distance.
+    2. CODE_NO_GHOST_CHECKER: Specifically flags moving from an empty point.
+    3. CODE_TARGET_MENTIONED: Verifies the response actually addresses `target_move`.
+    4. CODE_PIP_MATH_OK: Any explicit `NNN pips` claim must match canonical before/after pip counts.
+
+    A move token that fails the player-side checks is not flagged when its sentence explains it:
+    a move given to the opponent that is plausible for them (in either numbering), or a move for
+    a different named roll ("with a 6-1 you'd play 8/2 6/5") that is legal with that roll.
+    Context only ever clears a flag, it never adds one.
+    """
+    text = response_text or ""
+    is_empty = not text.strip()
+    after_board, _ = apply_move_notation(board, target_move)
+
+    if is_empty:
+        empty_details = {
+            "CODE_NON_EMPTY": "Empty response (no visible answer emitted).",
+            "CODE_TARGET_MENTIONED": f"Did not explicitly reference `{target_move}` (empty response).",
+        }
+        return _summary([
+            _check(cid, False, empty_details.get(cid, "Cannot verify: empty response."))
+            for cid, _ in CODE_CHECKS
+        ])
+
+    illegal_moves: List[dict] = []
+    ghost_checkers: List[dict] = []
+    for span in classify_move_tokens(board, dice, text, after_board):
+        for st in span["steps"]:
+            if st["status"] in ("ghost", "illegal"):
+                entry = {"token": span["raw"], "from": st["from"], "to": st["to"], "reason": st["reason"]}
+                (ghost_checkers if st["status"] == "ghost" else illegal_moves).append(entry)
 
     # 3. Target move coverage (board-equivalent notation, not substring match)
     target_ok = _mentions_target_play(board, target_move, text)

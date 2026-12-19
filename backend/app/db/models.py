@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import json
 from datetime import datetime, timezone
+from typing import Optional, Tuple
+
 from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -54,6 +57,19 @@ class Position(Base):
 
     match: Mapped["Match"] = relationship(back_populates="positions")
     benchmark_items: Mapped[list["BenchmarkItem"]] = relationship(back_populates="position", cascade="all, delete-orphan")
+
+    @property
+    def board_state(self):
+        """Stored board as a BoardState (player-on-roll perspective)."""
+        from ..engine.board import BoardState
+
+        return BoardState.from_dict(json.loads(self.board_json))
+
+    @property
+    def dice_pair(self) -> Optional[Tuple[int, int]]:
+        """Dice as (d1, d2), or None when the position has no roll (e.g. a cube decision)."""
+        parts = [int(x) for x in self.dice.split("-") if x.isdigit()]
+        return (parts[0], parts[1]) if len(parts) == 2 else None
 
 
 class Benchmark(Base):

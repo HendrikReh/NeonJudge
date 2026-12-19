@@ -9,7 +9,7 @@ The sticky left column displays the canonical position oriented to the player on
 - **Before (`B`) / After (`A`) / Arrows (`V`):** Inspect the pre-move board, resulting blots, and numbered trajectory arrows with hit markers (`*`).
 - **Home Board Orientation (`O`):** Flip between Home Board **Right** and **Left** to match your playing habit.
 - **Clickable Candidate Table:** Click any engine candidate move to immediately preview its resulting board, pip differential, and arrows.
-- **Board–Text Cross-Highlighting:** Move notations (`8/5*`, `24/21`, `bar/22`) and point references (`5-point`, `bar point`, `midpoint`) inside every LLM response become interactive hover chips. Hovering illuminates the point/arrow on the live SVG board—and pulses **red** with an explanation banner if the LLM invented a ghost checker or suggested a blocked point.
+- **Board–Text Cross-Highlighting:** Move notations (`8/5*`, `24/21`, `bar/22`) and point references (`5-point`, `bar point`, `midpoint`) inside every LLM response become interactive hover chips. Hovering illuminates the point/arrow on the live SVG board—and pulses **red** with an explanation banner if the LLM invented a ghost checker or suggested a blocked point. Move verdicts come from the same server-side classifier as the deterministic code checks, so a red chip always matches a failed `CODE_NO_ILLEGAL_MOVE` / `CODE_NO_GHOST_CHECKER`. Moves the sentence gives to the opponent, or plays for a different named roll, are not marked as your errors.
 
 ## Blindness Protocol
 
