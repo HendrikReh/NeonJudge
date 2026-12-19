@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../api/client';
+import { BUTTON_PRIMARY, BUTTON_SECONDARY, CARD, FIELD, INSET, cx } from '../components/ui/primitives';
 
 interface Props {
   sessionId: number | null;
@@ -71,7 +72,7 @@ export const AnalyticsDashboardPage: React.FC<Props> = ({ sessionId }) => {
 
   if (!sessionId || !data) {
     return (
-      <div className="bg-slate-900 border border-slate-800 rounded-xl p-10 text-center text-xs text-slate-400">
+      <div className={cx(CARD, 'p-10 text-center text-xs text-slate-400')}>
         Select or seed a review session to view Pass-All metrics, Failure Mode Pareto, and TPR/TNR validation.
       </div>
     );
@@ -85,7 +86,7 @@ export const AnalyticsDashboardPage: React.FC<Props> = ({ sessionId }) => {
   return (
     <div className="space-y-4 text-xs">
       {/* Header + Hamel Narrative / Portable Exports */}
-      <div className="bg-slate-900 border border-slate-800 rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
+      <div className={cx(CARD, 'p-4 flex flex-wrap items-center justify-between gap-3')}>
         <div>
           <h2 className="text-sm font-semibold">5. Pass-All Analytics, TPR / TNR Validation &amp; Narrative Export</h2>
           <p className="text-slate-400">
@@ -102,13 +103,13 @@ export const AnalyticsDashboardPage: React.FC<Props> = ({ sessionId }) => {
             </span>
           ) : (
             <>
-              <a href={`/api/export/session/${sessionId}/narrative.md`} download={`error_analysis_report_${sessionId}.md`} className="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-medium">
+              <a href={`/api/export/session/${sessionId}/narrative.md`} download={`error_analysis_report_${sessionId}.md`} className={BUTTON_PRIMARY}>
                 Export Narrative Report (.md)
               </a>
-              <a href={`/api/export/session/${sessionId}/json`} download={`eval_bundle_${sessionId}.json`} className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700">
+              <a href={`/api/export/session/${sessionId}/json`} download={`eval_bundle_${sessionId}.json`} className={BUTTON_SECONDARY}>
                 JSON Bundle
               </a>
-              <a href={`/api/export/session/${sessionId}/csv`} download={`eval_traces_${sessionId}.csv`} className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700">
+              <a href={`/api/export/session/${sessionId}/csv`} download={`eval_traces_${sessionId}.csv`} className={BUTTON_SECONDARY}>
                 CSV Traces
               </a>
             </>
@@ -125,7 +126,7 @@ export const AnalyticsDashboardPage: React.FC<Props> = ({ sessionId }) => {
       )}
 
       {/* 1. Pass-All Leaderboard */}
-      <div className="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden">
+      <div className={cx(CARD, 'overflow-hidden')}>
         <div className="px-4 py-2.5 border-b border-slate-800 flex justify-between items-center">
           <h3 className="text-sm font-semibold">Pass-All Leaderboard (Binary Outcomes — No Likert Composites)</h3>
           <span className="text-slate-400">Blocker Pass-All = Human PASS + All Code Evals PASS + 0 Blocker Failure Modes</span>
@@ -212,7 +213,7 @@ export const AnalyticsDashboardPage: React.FC<Props> = ({ sessionId }) => {
       </div>
 
       {/* 3. Hamel Evaluator Validation: TPR / TNR by Train/Dev/Test Split */}
-      <div className="bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-3">
+      <div className={cx(CARD, 'p-4 space-y-3')}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 className="text-sm font-semibold">Automated Evaluator Validation — TPR &amp; TNR vs. Human Labels</h3>
@@ -236,22 +237,22 @@ export const AnalyticsDashboardPage: React.FC<Props> = ({ sessionId }) => {
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          <div className="p-3 rounded-lg bg-slate-950 border border-slate-800">
+          <div className={INSET}>
             <div className="text-slate-400">TPR (Failure Recall)</div>
             <div className="text-lg font-mono font-bold text-sky-400">{val.tpr !== null ? `${val.tpr}%` : 'N/A'}</div>
             <div className="text-slate-500 font-mono">TP={val.tp} / FN={val.fn}</div>
           </div>
-          <div className="p-3 rounded-lg bg-slate-950 border border-slate-800">
+          <div className={INSET}>
             <div className="text-slate-400">TNR (Pass Specificity)</div>
             <div className="text-lg font-mono font-bold text-emerald-400">{val.tnr !== null ? `${val.tnr}%` : 'N/A'}</div>
             <div className="text-slate-500 font-mono">TN={val.tn} / FP={val.fp}</div>
           </div>
-          <div className="p-3 rounded-lg bg-slate-950 border border-slate-800">
+          <div className={INSET}>
             <div className="text-slate-400">False Negatives (Missed by Code)</div>
             <div className="text-lg font-mono font-bold text-amber-400">{val.fn}</div>
             <div className="text-slate-500">Candidates for LLM-as-Judge</div>
           </div>
-          <div className="p-3 rounded-lg bg-slate-950 border border-slate-800">
+          <div className={INSET}>
             <div className="text-slate-400">False Positives (False Alarms)</div>
             <div className="text-lg font-mono font-bold text-rose-400">{val.fp}</div>
             <div className="text-slate-500">Tighten code-check rules</div>
@@ -277,7 +278,7 @@ export const AnalyticsDashboardPage: React.FC<Props> = ({ sessionId }) => {
       </div>
 
       {/* 3b. Binary LLM-as-Judge Lab & TPR / TNR Validation */}
-      <div className="bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-3">
+      <div className={cx(CARD, 'p-4 space-y-3')}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 className="text-sm font-semibold">Binary LLM-as-Judge Lab — TPR &amp; TNR Validation (Train-Only Few-Shot)</h3>
@@ -395,7 +396,7 @@ export const AnalyticsDashboardPage: React.FC<Props> = ({ sessionId }) => {
               rows={6}
               value={judgePrompt}
               onChange={e => setJudgePrompt(e.target.value)}
-              className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 font-mono text-[11px] leading-relaxed"
+              className={cx(FIELD, 'font-mono text-[11px] leading-relaxed')}
             />
           </div>
         </div>
@@ -417,28 +418,28 @@ export const AnalyticsDashboardPage: React.FC<Props> = ({ sessionId }) => {
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              <div className="p-3 rounded-lg bg-slate-950 border border-slate-800">
+              <div className={INSET}>
                 <div className="text-slate-400">Judge TPR (Failure Recall)</div>
                 <div className="text-lg font-mono font-bold text-violet-400">
                   {judgeVal.tpr !== null ? `${judgeVal.tpr}%` : 'N/A'}
                 </div>
                 <div className="text-slate-500 font-mono">TP={judgeVal.tp} / FN={judgeVal.fn}</div>
               </div>
-              <div className="p-3 rounded-lg bg-slate-950 border border-slate-800">
+              <div className={INSET}>
                 <div className="text-slate-400">Judge TNR (Pass Specificity)</div>
                 <div className="text-lg font-mono font-bold text-emerald-400">
                   {judgeVal.tnr !== null ? `${judgeVal.tnr}%` : 'N/A'}
                 </div>
                 <div className="text-slate-500 font-mono">TN={judgeVal.tn} / FP={judgeVal.fp}</div>
               </div>
-              <div className="p-3 rounded-lg bg-slate-950 border border-slate-800">
+              <div className={INSET}>
                 <div className="text-slate-400">Combined (Code + Judge) TPR</div>
                 <div className="text-lg font-mono font-bold text-sky-400">
                   {combinedVal.tpr !== null ? `${combinedVal.tpr}%` : 'N/A'}
                 </div>
                 <div className="text-slate-500 font-mono">TP={combinedVal.tp} / FN={combinedVal.fn}</div>
               </div>
-              <div className="p-3 rounded-lg bg-slate-950 border border-slate-800">
+              <div className={INSET}>
                 <div className="text-slate-400">Combined (Code + Judge) TNR</div>
                 <div className="text-lg font-mono font-bold text-emerald-300">
                   {combinedVal.tnr !== null ? `${combinedVal.tnr}%` : 'N/A'}
@@ -475,7 +476,7 @@ export const AnalyticsDashboardPage: React.FC<Props> = ({ sessionId }) => {
 
       {/* 4. Board Representation & Prompt Mode Ablations */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <div className="bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-2">
+        <div className={cx(CARD, 'p-4 space-y-2')}>
           <h3 className="text-sm font-semibold">Board Representation Ablation</h3>
           {data.representation_ablation.map((r: any) => (
             <div key={r.board_rep} className="p-2.5 rounded-lg bg-slate-950 border border-slate-800 flex justify-between font-mono">
@@ -484,7 +485,7 @@ export const AnalyticsDashboardPage: React.FC<Props> = ({ sessionId }) => {
             </div>
           ))}
         </div>
-        <div className="bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-2">
+        <div className={cx(CARD, 'p-4 space-y-2')}>
           <h3 className="text-sm font-semibold">Prompt Mode Ablation (Position-Only vs. Engine-Grounded)</h3>
           {data.prompt_mode_ablation.map((p: any) => (
             <div key={p.prompt_mode} className="p-2.5 rounded-lg bg-slate-950 border border-slate-800 flex justify-between font-mono">

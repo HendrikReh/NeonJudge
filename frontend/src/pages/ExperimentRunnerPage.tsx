@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../api/client';
 import type { BenchmarkSummary } from '../types';
+import { BUTTON_SECONDARY, CARD, FIELD, cx } from '../components/ui/primitives';
 
 interface Props {
   benchmarks: BenchmarkSummary[];
@@ -144,7 +145,7 @@ export const ExperimentRunnerPage: React.FC<Props> = ({
 
   return (
     <div className="space-y-4 text-xs">
-      <div className="bg-slate-900 border border-slate-800 rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
+      <div className={cx(CARD, 'p-4 flex flex-wrap items-center justify-between gap-3')}>
         <div>
           <h2 className="text-sm font-semibold">2. Experiment Matrix Runner (oMLX + Hyperscalers + Code Evals)</h2>
           <p className="text-slate-400">
@@ -169,7 +170,7 @@ export const ExperimentRunnerPage: React.FC<Props> = ({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         {/* Left: oMLX + API Keys */}
         <div className="lg:col-span-5 space-y-3">
-          <div className="bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-3">
+          <div className={cx(CARD, 'p-4 space-y-3')}>
             <h3 className="text-sm font-semibold">Local oMLX (Apple Silicon) &amp; Hyperscaler Keys</h3>
             <div className="space-y-1">
               <label className="text-slate-400">oMLX OpenAI-Compatible Base URL</label>
@@ -184,7 +185,7 @@ export const ExperimentRunnerPage: React.FC<Props> = ({
                 value={omlxKey}
                 onChange={e => setOmlxKey(e.target.value)}
                 placeholder={`oMLX API Key ${providerStatus?.has_omlx_key ? '(configured)' : '(optional)'}`}
-                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5"
+                className={FIELD}
               />
               {omlxReachable !== null && (
                 <div className={omlxReachable ? 'text-emerald-400' : 'text-amber-400'}>
@@ -206,18 +207,18 @@ export const ExperimentRunnerPage: React.FC<Props> = ({
               <input type="password" value={openaiKey} onChange={e => setOpenaiKey(e.target.value)} placeholder={`OpenAI API Key ${providerStatus?.has_openai_key ? '(configured)' : ''}`} className="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5" />
               <input type="password" value={anthropicKey} onChange={e => setAnthropicKey(e.target.value)} placeholder={`Anthropic API Key ${providerStatus?.has_anthropic_key ? '(configured)' : ''}`} className="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5" />
               <input type="password" value={geminiKey} onChange={e => setGeminiKey(e.target.value)} placeholder={`Google Gemini API Key ${providerStatus?.has_gemini_key ? '(configured)' : ''}`} className="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5" />
-              <button onClick={handleSaveProviders} className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 font-medium">
+              <button onClick={handleSaveProviders} className={cx(BUTTON_SECONDARY, 'font-medium')}>
                 Save Provider Config
               </button>
             </div>
           </div>
 
           {/* Launch Blinded Open Coding Session */}
-          <div className="bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-2.5">
+          <div className={cx(CARD, 'p-4 space-y-2.5')}>
             <h3 className="text-sm font-semibold">Start Blinded Open Coding Session</h3>
             <p className="text-slate-400">Shuffles model aliases independently per position so you can evaluate traces without brand bias.</p>
-            <input value={sessionName} onChange={e => setSessionName(e.target.value)} className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5" />
-            <select value={revealPolicy} onChange={e => setRevealPolicy(e.target.value as any)} className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5">
+            <input value={sessionName} onChange={e => setSessionName(e.target.value)} className={FIELD} />
+            <select value={revealPolicy} onChange={e => setRevealPolicy(e.target.value as any)} className={FIELD}>
               <option value="per_position">Reveal Per Position (default)</option>
               <option value="strict_blind">Strict Blind (lock identities until finalized)</option>
             </select>
@@ -229,7 +230,7 @@ export const ExperimentRunnerPage: React.FC<Props> = ({
 
         {/* Right: Matrix Builder + Runs Table */}
         <div className="lg:col-span-7 space-y-3">
-          <div className="bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-3">
+          <div className={cx(CARD, 'p-4 space-y-3')}>
             <h3 className="text-sm font-semibold">Configure Experiment Matrix</h3>
             <div>
               <div className="text-slate-400 mb-1.5">Models in Run ({selectedModels.length})</div>
@@ -251,7 +252,7 @@ export const ExperimentRunnerPage: React.FC<Props> = ({
                   <option value="mock">mock (demo)</option>
                 </select>
                 <input value={customModelId} onChange={e => setCustomModelId(e.target.value)} placeholder="e.g. mlx-community/Qwen3-32B-4bit or claude-opus-4-6" className="flex-1 min-w-[200px] rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 font-mono" />
-                <button onClick={() => { addModel(customProvider, customModelId); setCustomModelId(''); }} className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700">
+                <button onClick={() => { addModel(customProvider, customModelId); setCustomModelId(''); }} className={BUTTON_SECONDARY}>
                   + Add Model
                 </button>
               </div>
@@ -327,7 +328,7 @@ export const ExperimentRunnerPage: React.FC<Props> = ({
             </div>
           </div>
 
-          <div className="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden">
+          <div className={cx(CARD, 'overflow-hidden')}>
             <div className="px-4 py-2.5 border-b border-slate-800 font-semibold">Completed Experiment Runs ({runs.length})</div>
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse">
