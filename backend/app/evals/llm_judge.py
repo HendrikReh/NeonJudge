@@ -556,3 +556,21 @@ def compute_judge_validation(judge_run: LLMJudgeRun, failure_mode: Optional[Fail
         "combined_validation": _finalize(combined_cm),
         "verdicts": verdict_rows,
     }
+
+
+def summarize_session_judge_runs(db: Session, session: ReviewSession) -> List[dict]:
+    """Validation summaries (TPR/TNR, confusion matrices, verdicts) for every judge run in a session, newest first."""
+    modes = {
+        m.id: m
+        for m in db.query(FailureMode).filter(FailureMode.benchmark_id == session.benchmark_id).all()
+    }
+    runs = (
+        db.query(LLMJudgeRun)
+        .filter(LLMJudgeRun.session_id == session.id)
+        .order_by(LLMJudgeRun.created_at.desc())
+        .all()
+    )
+    return [
+        compute_judge_validation(jr, modes.get(jr.failure_mode_id) if jr.failure_mode_id else None)
+        for jr in runs
+    ]

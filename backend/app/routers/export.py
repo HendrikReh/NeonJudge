@@ -11,29 +11,12 @@ from fastapi.responses import PlainTextResponse
 from sqlalchemy.orm import Session
 
 from ..db.database import get_db
-from ..db.models import Benchmark, BenchmarkItem, FailureMode, LLMJudgeRun, Match, Position, ReviewSession
+from ..db.models import Benchmark, BenchmarkItem, FailureMode, Match, Position, ReviewSession
 from ..db.schemas import BundleImportRequest
-from ..evals.llm_judge import compute_judge_validation
+from ..evals.llm_judge import summarize_session_judge_runs
 from .analytics import compute_session_analytics
 
 router = APIRouter(prefix="/api/export", tags=["export"])
-
-
-def _load_session_judge_summaries(session: ReviewSession, db: Session) -> list[dict]:
-    modes = {
-        m.id: m
-        for m in db.query(FailureMode).filter(FailureMode.benchmark_id == session.benchmark_id).all()
-    }
-    runs = (
-        db.query(LLMJudgeRun)
-        .filter(LLMJudgeRun.session_id == session.id)
-        .order_by(LLMJudgeRun.created_at.desc())
-        .all()
-    )
-    return [
-        compute_judge_validation(jr, modes.get(jr.failure_mode_id) if jr.failure_mode_id else None)
-        for jr in runs
-    ]
 
 
 @router.get("/session/{session_id}/json")
@@ -43,7 +26,7 @@ def export_session_json(session_id: int, db: Session = Depends(get_db)):
         raise HTTPException(status_code=404, detail="Review session not found")
     bm = session.benchmark
     analytics = compute_session_analytics(session, db)
-    judge_runs = _load_session_judge_summaries(session, db)
+    judge_runs = summarize_session_judge_runs(db, session)
     modes = db.query(FailureMode).filter(FailureMode.benchmark_id == bm.id).all()
 
     return {
@@ -122,7 +105,7 @@ def export_session_csv(session_id: int, db: Session = Depends(get_db)):
     if not session:
         raise HTTPException(status_code=404, detail="Review session not found")
 
-    judge_runs = _load_session_judge_summaries(session, db)
+    judge_runs = summarize_session_judge_runs(db, session)
     latest_jr = judge_runs[0] if judge_runs else None
     latest_verdicts = {
         v["review_id"]: v for v in (latest_jr["verdicts"] if latest_jr else [])
@@ -167,7 +150,7 @@ def export_narrative_report(session_id: int, db: Session = Depends(get_db)):
     if not session:
         raise HTTPException(status_code=404, detail="Review session not found")
     data = compute_session_analytics(session, db)
-    judge_runs = _load_session_judge_summaries(session, db)
+    judge_runs = summarize_session_judge_runs(db, session)
 
     lines = [
         f"# Backgammon LLM Error Analysis Report — {session.name}",
