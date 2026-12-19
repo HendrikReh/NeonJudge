@@ -1,1 +1,0 @@
-{"root":["./src/App.tsx","./src/main.tsx","./src/api/client.ts","./src/components/board/BackgammonBoardSVG.tsx","./src/components/board/moveTokenParser.ts","./src/pages/AnalyticsDashboardPage.tsx","./src/pages/AxialCodingPage.tsx","./src/pages/ExperimentRunnerPage.tsx","./src/pages/ExpertReviewPage.tsx","./src/pages/ImportPickerPage.tsx","./src/types/index.ts"],"version":"5.9.3"}
