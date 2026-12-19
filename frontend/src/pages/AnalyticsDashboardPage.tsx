@@ -9,10 +9,65 @@ export const AnalyticsDashboardPage: React.FC<Props> = ({ sessionId }) => {
   const [data, setData] = useState<any>(null);
   const [splitTab, setSplitTab] = useState<'all' | 'train' | 'dev' | 'test'>('all');
 
+  // LLM-as-Judge Lab state
+  const [judgeRuns, setJudgeRuns] = useState<any[]>([]);
+  const [activeJudgeId, setActiveJudgeId] = useState<number | null>(null);
+  const [judgeFailureModeId, setJudgeFailureModeId] = useState<string>('overall');
+  const [judgeProvider, setJudgeProvider] = useState<string>('omlx');
+  const [judgeModelId, setJudgeModelId] = useState<string>('Qwen4-35B-A3B-4bit');
+  const [judgeFewShot, setJudgeFewShot] = useState<number>(4);
+  const [judgeSplits, setJudgeSplits] = useState<string[]>(['train', 'dev', 'test']);
+  const [judgePrompt, setJudgePrompt] = useState<string>('');
+  const [runningJudge, setRunningJudge] = useState<boolean>(false);
+  const [judgeMsg, setJudgeMsg] = useState<string>('');
+
+  const loadJudgeRuns = async (sid: number) => {
+    const runs = await api.listJudgeRuns(sid);
+    setJudgeRuns(runs);
+    if (runs.length && !runs.some(r => r.id === activeJudgeId)) {
+      setActiveJudgeId(runs[0].id);
+    }
+  };
+
   useEffect(() => {
     if (!sessionId) return;
     api.getSessionAnalytics(sessionId).then(setData).catch(() => {});
+    loadJudgeRuns(sessionId).catch(() => {});
   }, [sessionId]);
+
+  useEffect(() => {
+    const fmId = judgeFailureModeId === 'overall' ? null : Number(judgeFailureModeId);
+    api
+      .getDefaultJudgePrompt(fmId)
+      .then(r => setJudgePrompt(r.prompt_template))
+      .catch(() => {});
+  }, [judgeFailureModeId]);
+
+  const handleRunJudge = async () => {
+    if (!sessionId) return;
+    setRunningJudge(true);
+    setJudgeMsg('Running binary LLM-as-Judge with train-only few-shot calibration...');
+    try {
+      const created = await api.runLLMJudge({
+        session_id: sessionId,
+        failure_mode_id: judgeFailureModeId === 'overall' ? null : Number(judgeFailureModeId),
+        judge_provider: judgeProvider,
+        judge_model_id: judgeModelId.trim() || 'Qwen4-35B-A3B-4bit',
+        prompt_template: judgePrompt.trim() || undefined,
+        few_shot_count: judgeFewShot,
+        target_splits: judgeSplits,
+        labeled_only: true,
+        enable_thinking: false,
+      });
+      await loadJudgeRuns(sessionId);
+      setActiveJudgeId(created.id);
+      setJudgeMsg(`Completed "${created.name}" — judged ${created.total_judged} trace(s) using ${created.few_shot_count} train-split few-shot example(s).`);
+    } catch (err) {
+      setJudgeMsg(`Judge error: ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      setRunningJudge(false);
+    }
+  };
 
   if (!sessionId || !data) {
     return (
@@ -23,6 +78,9 @@ export const AnalyticsDashboardPage: React.FC<Props> = ({ sessionId }) => {
   }
 
   const val = data.evaluator_validation[splitTab];
+  const activeJudge = judgeRuns.find(r => r.id === activeJudgeId) || judgeRuns[0] || null;
+  const judgeVal = activeJudge ? activeJudge.validation[splitTab] : null;
+  const combinedVal = activeJudge ? activeJudge.combined_validation[splitTab] : null;
 
   return (
     <div className="space-y-4 text-xs">
@@ -195,6 +253,203 @@ export const AnalyticsDashboardPage: React.FC<Props> = ({ sessionId }) => {
                 <span className="font-mono text-slate-400">Human: {d.human_verdict} | Code: {d.code_eval_passed ? 'PASS' : 'FAIL'}</span>
               </div>
             ))}
+          </div>
+        )}
+      </div>
+
+      {/* 3b. Binary LLM-as-Judge Lab & TPR / TNR Validation */}
+      <div className="bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="text-sm font-semibold">Binary LLM-as-Judge Lab — TPR &amp; TNR Validation (Train-Only Few-Shot)</h3>
+            <p className="text-slate-400">
+              Build binary PASS/FAIL judges for high-impact emergent failure modes. Few-shot examples are drawn strictly from <span className="font-mono text-slate-200">train</span> to keep <span className="font-mono text-slate-200">dev/test</span> leak-free.
+            </p>
+          </div>
+          {judgeRuns.length > 0 && (
+            <select
+              value={activeJudge?.id ?? ''}
+              onChange={e => setActiveJudgeId(Number(e.target.value))}
+              className="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 font-mono max-w-[320px]"
+            >
+              {judgeRuns.map(jr => (
+                <option key={jr.id} value={jr.id}>
+                  #{jr.id} {jr.name} ({jr.total_judged} judged)
+                </option>
+              ))}
+            </select>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 p-3 rounded-lg bg-slate-950/70 border border-slate-800">
+          <div className="lg:col-span-5 space-y-2">
+            <div className="grid grid-cols-2 gap-2">
+              <label className="space-y-1">
+                <span className="text-slate-400">Target Failure Mode</span>
+                <select
+                  value={judgeFailureModeId}
+                  onChange={e => setJudgeFailureModeId(e.target.value)}
+                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5"
+                >
+                  <option value="overall">Overall Coaching Quality</option>
+                  {data.failure_pareto.map((fm: any) => (
+                    <option key={fm.id} value={String(fm.id)}>
+                      {fm.code} ({fm.severity})
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="space-y-1">
+                <span className="text-slate-400">Judge Provider</span>
+                <select
+                  value={judgeProvider}
+                  onChange={e => {
+                    setJudgeProvider(e.target.value);
+                    if (e.target.value === 'mock') setJudgeModelId('mock-binary-judge');
+                    else if (e.target.value === 'omlx') setJudgeModelId('Qwen4-35B-A3B-4bit');
+                  }}
+                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5"
+                >
+                  <option value="omlx">omlx (local)</option>
+                  <option value="mock">mock (deterministic)</option>
+                  <option value="openai">openai</option>
+                  <option value="anthropic">anthropic</option>
+                  <option value="gemini">gemini</option>
+                  <option value="openrouter">openrouter</option>
+                </select>
+              </label>
+            </div>
+
+            <div className="grid grid-cols-3 gap-2">
+              <label className="col-span-2 space-y-1">
+                <span className="text-slate-400">Judge Model ID</span>
+                <input
+                  value={judgeModelId}
+                  onChange={e => setJudgeModelId(e.target.value)}
+                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 font-mono"
+                />
+              </label>
+              <label className="space-y-1">
+                <span className="text-slate-400">Train Few-Shot</span>
+                <select
+                  value={judgeFewShot}
+                  onChange={e => setJudgeFewShot(Number(e.target.value))}
+                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 font-mono"
+                >
+                  {[0, 2, 4, 6].map(n => (
+                    <option key={n} value={n}>{n}</option>
+                  ))}
+                </select>
+              </label>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <div className="flex items-center gap-3">
+                <span className="text-slate-400">Splits:</span>
+                {(['train', 'dev', 'test'] as const).map(sp => (
+                  <label key={sp} className="inline-flex items-center gap-1 cursor-pointer font-mono">
+                    <input
+                      type="checkbox"
+                      checked={judgeSplits.includes(sp)}
+                      onChange={e =>
+                        setJudgeSplits(e.target.checked ? [...judgeSplits, sp] : judgeSplits.filter(x => x !== sp))
+                      }
+                      className="accent-violet-500"
+                    />
+                    {sp}
+                  </label>
+                ))}
+              </div>
+              <button
+                disabled={runningJudge || judgeSplits.length === 0}
+                onClick={handleRunJudge}
+                className="px-3.5 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-500 disabled:opacity-45 text-white font-semibold"
+              >
+                {runningJudge ? 'Judging...' : 'Run Binary Judge'}
+              </button>
+            </div>
+          </div>
+
+          <div className="lg:col-span-7 space-y-1">
+            <label className="text-slate-400">Binary Judge Rubric Prompt (strict PASS / FAIL JSON)</label>
+            <textarea
+              rows={6}
+              value={judgePrompt}
+              onChange={e => setJudgePrompt(e.target.value)}
+              className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 font-mono text-[11px] leading-relaxed"
+            />
+          </div>
+        </div>
+
+        {judgeMsg && (
+          <div className="px-3 py-2 rounded-lg border border-violet-800 bg-violet-950/40 text-violet-200">{judgeMsg}</div>
+        )}
+
+        {activeJudge && judgeVal && combinedVal && (
+          <div className="space-y-3 pt-1">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-slate-400">
+              <span>
+                Active Run: <strong className="text-slate-200">{activeJudge.name}</strong> · Criterion:{' '}
+                <span className="font-mono text-violet-300">{activeJudge.failure_mode_code}</span> · Few-shot (train):{' '}
+                <span className="font-mono">{activeJudge.few_shot_count}</span> · Cost:{' '}
+                <span className="font-mono">${activeJudge.total_cost_usd.toFixed(4)}</span>
+              </span>
+              <span className="font-mono uppercase text-sky-300">Viewing split: {splitTab}</span>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div className="p-3 rounded-lg bg-slate-950 border border-slate-800">
+                <div className="text-slate-400">Judge TPR (Failure Recall)</div>
+                <div className="text-lg font-mono font-bold text-violet-400">
+                  {judgeVal.tpr !== null ? `${judgeVal.tpr}%` : 'N/A'}
+                </div>
+                <div className="text-slate-500 font-mono">TP={judgeVal.tp} / FN={judgeVal.fn}</div>
+              </div>
+              <div className="p-3 rounded-lg bg-slate-950 border border-slate-800">
+                <div className="text-slate-400">Judge TNR (Pass Specificity)</div>
+                <div className="text-lg font-mono font-bold text-emerald-400">
+                  {judgeVal.tnr !== null ? `${judgeVal.tnr}%` : 'N/A'}
+                </div>
+                <div className="text-slate-500 font-mono">TN={judgeVal.tn} / FP={judgeVal.fp}</div>
+              </div>
+              <div className="p-3 rounded-lg bg-slate-950 border border-slate-800">
+                <div className="text-slate-400">Combined (Code + Judge) TPR</div>
+                <div className="text-lg font-mono font-bold text-sky-400">
+                  {combinedVal.tpr !== null ? `${combinedVal.tpr}%` : 'N/A'}
+                </div>
+                <div className="text-slate-500 font-mono">TP={combinedVal.tp} / FN={combinedVal.fn}</div>
+              </div>
+              <div className="p-3 rounded-lg bg-slate-950 border border-slate-800">
+                <div className="text-slate-400">Combined (Code + Judge) TNR</div>
+                <div className="text-lg font-mono font-bold text-emerald-300">
+                  {combinedVal.tnr !== null ? `${combinedVal.tnr}%` : 'N/A'}
+                </div>
+                <div className="text-slate-500 font-mono">TN={combinedVal.tn} / FP={combinedVal.fp}</div>
+              </div>
+            </div>
+
+            {judgeVal.disagreements.length > 0 && (
+              <div className="space-y-1.5 pt-2 border-t border-slate-800">
+                <div className="font-semibold text-slate-300">Judge vs. Human Disagreements ({judgeVal.disagreements.length})</div>
+                {judgeVal.disagreements.map((d: any, idx: number) => (
+                  <div key={idx} className="p-2.5 rounded bg-slate-950 border border-slate-800 space-y-1">
+                    <div className="flex flex-wrap justify-between gap-2">
+                      <span>
+                        <span className={`px-1.5 py-0.5 rounded font-mono font-bold mr-2 ${d.type === 'FN' ? 'bg-amber-950 text-amber-300' : 'bg-rose-950 text-rose-300'}`}>
+                          {d.type}
+                        </span>
+                        <span className="font-mono">{d.model_id}</span> [{d.dataset_split}]
+                      </span>
+                      <span className="font-mono text-slate-400">
+                        Human: {d.human_verdict.toUpperCase()} | Judge: {String(d.judge_verdict).toUpperCase()}
+                      </span>
+                    </div>
+                    <div className="text-slate-300">Judge: {d.judge_reasoning}</div>
+                    {d.open_coding_note && <div className="text-slate-500">Human note: {d.open_coding_note}</div>}
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         )}
       </div>

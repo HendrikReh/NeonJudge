@@ -211,6 +211,18 @@ export const api = {
       }>;
     }>(`/api/taxonomy/${benchmarkId}/suggest-clusters`, { method: 'POST' }),
 
-  // Analytics
+  // Analytics & LLM-as-Judge Validation
   getSessionAnalytics: (sessionId: number) => request<any>(`/api/analytics/session/${sessionId}`),
+  getDefaultJudgePrompt: (failureModeId?: number | null) =>
+    request<{ failure_mode_id: number | null; prompt_template: string }>(
+      `/api/judges/default-prompt${failureModeId ? `?failure_mode_id=${failureModeId}` : ''}`
+    ),
+  listJudgeRuns: (sessionId: number) => request<any[]>(`/api/judges/session/${sessionId}`),
+  runLLMJudge: (payload: Record<string, unknown>) =>
+    request<any>('/api/judges/run', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+  deleteJudgeRun: (judgeRunId: number) => request(`/api/judges/${judgeRunId}`, { method: 'DELETE' }),
 };
