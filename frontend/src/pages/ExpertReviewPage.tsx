@@ -9,7 +9,13 @@ import {
   RankRevealModal,
 } from '../components/review/ReviewDialogs';
 import { ResponseCard } from '../components/review/ResponseCard';
-import { ReviewHeader, type ReviewLayout, ReviewQueueBar, type Triage } from '../components/review/ReviewToolbars';
+import {
+  type ProseRenderMode,
+  ReviewHeader,
+  type ReviewLayout,
+  ReviewQueueBar,
+  type Triage,
+} from '../components/review/ReviewToolbars';
 import { useReviewSession } from '../components/review/useReviewSession';
 import { useReviewShortcuts } from '../components/review/useReviewShortcuts';
 import type { HoverInspect, ResponseReviewData } from '../types';
@@ -27,6 +33,7 @@ export const ExpertReviewPage: React.FC<Props> = ({ sessionId, onOpenAnalytics, 
   const [itemIdx, setItemIdx] = useState(0);
   const [activeReviewId, setActiveReviewId] = useState<number | null>(null);
   const [layout, setLayout] = useState<ReviewLayout>('focus');
+  const [renderMode, setRenderMode] = useState<ProseRenderMode>('rendered');
   const [triage, setTriage] = useState<Triage>('code_failed_first');
   const [searchQ, setSearchQ] = useState('');
 
@@ -143,6 +150,8 @@ export const ExpertReviewPage: React.FC<Props> = ({ sessionId, onOpenAnalytics, 
         }}
         layout={layout}
         onLayout={setLayout}
+        renderMode={renderMode}
+        onRenderMode={setRenderMode}
         onOpenRank={() => setShowRankModal(true)}
       />
 
@@ -188,6 +197,7 @@ export const ExpertReviewPage: React.FC<Props> = ({ sessionId, onOpenAnalytics, 
               <ResponseCard
                 key={rev.review_id}
                 rev={rev}
+                renderMode={renderMode}
                 highlighted={activeReview?.review_id === rev.review_id && layout !== 'focus'}
                 gradingLocked={gradingLocked}
                 failureModes={session.failure_modes}

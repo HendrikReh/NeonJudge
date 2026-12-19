@@ -3,6 +3,7 @@ import type { ResponseReviewData, ReviewSessionDetail, ReviewSessionItemBlock } 
 import { Button, Card, SegmentedControl } from '../ui/primitives';
 
 export type ReviewLayout = 'focus' | 'stack' | 'two-up';
+export type ProseRenderMode = 'rendered' | 'raw';
 export type Triage = 'code_failed_first' | 'default' | 'unreviewed';
 
 /** Session name, progress and blinding badges, position navigation, layout switch and Rank & Reveal. */
@@ -14,8 +15,21 @@ export const ReviewHeader: React.FC<{
   onPosition: (idx: number) => void;
   layout: ReviewLayout;
   onLayout: (layout: ReviewLayout) => void;
+  renderMode: ProseRenderMode;
+  onRenderMode: (mode: ProseRenderMode) => void;
   onOpenRank: () => void;
-}> = ({ session, block, itemIdx, gradingLocked, onPosition, layout, onLayout, onOpenRank }) => (
+}> = ({
+  session,
+  block,
+  itemIdx,
+  gradingLocked,
+  onPosition,
+  layout,
+  onLayout,
+  renderMode,
+  onRenderMode,
+  onOpenRank,
+}) => (
   <Card className="px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
     <div className="flex flex-wrap items-center gap-2">
       <span className="font-semibold text-sm">{session.name}</span>
@@ -49,6 +63,15 @@ export const ReviewHeader: React.FC<{
           Next Pos →
         </button>
       </div>
+
+      <SegmentedControl
+        value={renderMode}
+        onChange={onRenderMode}
+        options={[
+          { value: 'rendered', label: 'Rendered' },
+          { value: 'raw', label: 'Raw .md' },
+        ]}
+      />
 
       <SegmentedControl
         value={layout}
