@@ -3,6 +3,7 @@
 </h1>
 
 <p align="center">
+  <img src="https://img.shields.io/badge/status-experimental-f59e0b?style=flat" alt="Status: Experimental">
   <a href="https://github.com/HendrikReh/NeonJudge/actions/workflows/ci.yml"><img src="https://github.com/HendrikReh/NeonJudge/actions/workflows/ci.yml/badge.svg" alt="CI Tests"></a>
   <a href="https://github.com/HendrikReh/NeonJudge/actions/workflows/docs.yml"><img src="https://github.com/HendrikReh/NeonJudge/actions/workflows/docs.yml/badge.svg" alt="Documentation"></a>
   <a href="https://hendrikreh.github.io/NeonJudge/"><img src="https://img.shields.io/badge/docs-GitHub%20Pages-29ebd1?style=flat&logo=githubpages&logoColor=091019" alt="GitHub Pages Handbook"></a>
