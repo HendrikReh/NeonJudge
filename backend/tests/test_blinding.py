@@ -139,3 +139,58 @@ def test_unblinded_session_is_never_locked(tmp_path):
     assert rev["model_id"]
     assert client.patch(f"/api/reviews/{rev['review_id']}", json={"verdict": "pass"}).status_code == 200
     assert client.patch(f"/api/reviews/{rev['review_id']}", json={"verdict": "fail"}).status_code == 200
+
+
+def test_open_blind_session_leaks_no_identity_through_analytics_judges_or_exports(tmp_path):
+    """NeonJudge-xn1.18: nothing outside the review payload pairs grades with models before finalize."""
+    import json
+
+    from app.db.models import ExperimentRun
+
+    client, sess_id = _seed(tmp_path, reveal_policy="strict_blind")
+    reviews = [r for blk in _items(client, sess_id) for r in blk["reviews"]]
+    for r in reviews:
+        client.patch(f"/api/reviews/{r['review_id']}", json={"verdict": "fail" if not r["code_eval_passed"] else "pass"})
+    judge = client.post(
+        "/api/judges/run",
+        json={"session_id": sess_id, "judge_provider": "mock", "judge_model_id": "mock-binary-judge", "labeled_only": True},
+    )
+    assert judge.status_code == 200
+
+    db = app.dependency_overrides[get_db]().__next__()
+    identities = {s for run in db.query(ExperimentRun).all() for s in (run.model_id, run.model_provider)}
+    db.close()
+    assert identities
+
+    def leaked(payload) -> set:
+        # judge_provider / judge_model_id name the judge, not the evaluated model (both "mock" here).
+        strip = lambda p: {k: v for k, v in p.items() if not k.startswith("judge_")}  # noqa: E731
+        payload = [strip(p) for p in payload] if isinstance(payload, list) else strip(payload)
+        dumped = json.dumps(payload)
+        return {s for s in identities if f'"{s}"' in dumped}
+
+    analytics = client.get(f"/api/analytics/session/{sess_id}").json()
+    assert analytics["identities_hidden"] is True
+    assert analytics["labeled_traces"] == len(reviews)
+    assert analytics["leaderboard"] == [] and analytics["archetype_matrix"] == []
+    assert leaked(analytics) == set()
+    assert leaked(judge.json()) == set()
+    assert leaked(client.get(f"/api/judges/session/{sess_id}").json()) == set()
+    for fmt in ("json", "csv", "narrative.md"):
+        resp = client.get(f"/api/export/session/{sess_id}/{fmt}")
+        assert resp.status_code == 403 and "finalized" in resp.json()["detail"]
+
+    # Finalized: everything is back, unchanged.
+    assert client.post(f"/api/reviews/sessions/{sess_id}/finalize").status_code == 200
+    analytics = client.get(f"/api/analytics/session/{sess_id}").json()
+    assert analytics["identities_hidden"] is False and analytics["leaderboard"]
+    assert leaked(analytics) and leaked(client.get(f"/api/judges/session/{sess_id}").json())
+    for fmt in ("json", "csv", "narrative.md"):
+        assert client.get(f"/api/export/session/{sess_id}/{fmt}").status_code == 200
+
+
+def test_unblinded_session_analytics_and_exports_are_never_locked(tmp_path):
+    client, sess_id = _seed(tmp_path, blind_mode=False)
+    analytics = client.get(f"/api/analytics/session/{sess_id}").json()
+    assert analytics["identities_hidden"] is False and analytics["leaderboard"]
+    assert client.get(f"/api/export/session/{sess_id}/csv").status_code == 200

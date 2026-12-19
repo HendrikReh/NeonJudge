@@ -130,10 +130,18 @@ def test_train_only_few_shot_anti_leakage_and_mock_judge_api(tmp_path):
         assert jr["combined_validation"]["all"]["tpr"] == 100.0
         assert jr["combined_validation"]["all"]["tnr"] == 100.0
 
-        # List judge runs for session
+        # Open blind session: judge results carry no model identity
+        assert all("model_id" not in row for row in jr["verdicts"])
         listed = client.get(f"/api/judges/session/{sess_id}").json()
         assert len(listed) == 1
         assert listed[0]["id"] == jr["id"]
+        assert all("model_id" not in row for row in listed[0]["verdicts"])
+
+        # Exports carry identities, so they need the blind session finalized
+        assert client.get(f"/api/export/session/{sess_id}/json").status_code == 403
+        assert client.post(f"/api/reviews/sessions/{sess_id}/finalize").status_code == 200
+        listed = client.get(f"/api/judges/session/{sess_id}").json()
+        assert all(row["model_id"] for row in listed[0]["verdicts"])
 
         # Verify Narrative Markdown, JSON, and CSV exports include LLM-as-Judge TPR/TNR & verdicts
         md_resp = client.get(f"/api/export/session/{sess_id}/narrative.md")
