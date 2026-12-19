@@ -14,10 +14,10 @@
    - Likert scales blur 3 vs. 4, hide uncertainty in middle values, and produce performative composite scores.
    - Every trace receives a forced binary verdict (**PASS / FAIL**). Gradual progress is tracked through concrete **binary sub-checks** (deterministic code assertions, emergent taxonomy failure flags, and per-position binary Key Concept checks) aggregated into **Blocker Pass-All %** and **Full Pass-All %** with instant drilldown to every individual check.
 3. **Code-Based Evaluators First, Validated with TPR / TNR:**
-   - Every objective backgammon rule failure is checked deterministically in Python (`CODE_NO_ILLEGAL_MOVE`, `CODE_NO_GHOST_CHECKER`, `CODE_TARGET_MENTIONED`, `CODE_PIP_MATH_OK`) at zero cost.
+   - Every objective backgammon rule failure is checked deterministically in Python (`CODE_NON_EMPTY`, `CODE_NO_ILLEGAL_MOVE`, `CODE_NO_GHOST_CHECKER`, `CODE_TARGET_MENTIONED`, `CODE_PIP_MATH_OK`, `CODE_PIP_DIRECTION_OK`) at zero cost.
    - These code checks immediately **prioritize problematic traces** in the review queue and are validated against the expert's human labels via **True Positive Rate (TPR)** (recall on failures) and **True Negative Rate (TNR)** (specificity on passes) across `train` / `dev` / `test` splits.
 4. **Separate Board Perception from Coaching & Keep Brand Bias Out:**
-   - Vary **Prompt Mode** (`Position-Only` vs. `Engine-Grounded`) and **Board Representation** (`structured_xgid`, `ascii_board`, `before_after_diff`, `vision_png`) as controlled axes across **local oMLX (Apple Silicon)** and hyperscaler models.
+   - Vary **Prompt Mode** (`Position-Only` vs. `Engine-Grounded`) and **Board Representation** (`structured_points`, `structured_xgid`, `ascii_board`, `before_after_diff`, `vision_png`) as controlled axes across **local oMLX (Apple Silicon)** and hyperscaler models.
    - Blind model identities per position (`Response A`, `B`, …) with configurable unblinding (`Reveal Per Position` vs. `Strict Blind`).
 
 ---
@@ -52,11 +52,13 @@ flowchart LR
 
 ## 4. Deterministic Code-Based Evaluators (Zero-Cost First Line)
 
-Run automatically on every LLM response immediately after generation:
-1. **`CODE_NO_ILLEGAL_MOVE`**: Extracts every move notation (`24/21`, `8/5*`, `bar/22`, `6/off`) from the explanation and validates it against the canonical board & dice roll. Flags blocked destinations, backwards moves, bar-entry violations, or impossible dice sums.
-2. **`CODE_NO_GHOST_CHECKER`**: Flags moves referencing a starting point where the player on roll has 0 checkers.
-3. **`CODE_TARGET_MENTIONED`**: Verifies the explanation actually references the target checkerplay being explained.
-4. **`CODE_PIP_MATH_OK`**: When the LLM explicitly states a pip count (e.g., `"160 pips"` or `"pip count of 155"`), verifies it matches canonical before/after pip counts for player or opponent.
+Run automatically on every generated or externally imported LLM response immediately before saving:
+1. **`CODE_NON_EMPTY`**: Verifies the response emits visible answer text (fails when reasoning models exhaust `max_tokens` inside hidden thinking).
+2. **`CODE_NO_ILLEGAL_MOVE`**: Extracts every move notation (`24/21`, `8/5*`, `bar/22`, `6/off`) from the explanation and validates it against the canonical board & dice roll. Flags blocked destinations, backwards moves, bar-entry violations, or impossible dice sums (while exempting opponent-perspective and hypothetical-roll clauses).
+3. **`CODE_NO_GHOST_CHECKER`**: Flags moves referencing a starting point where the player on roll has 0 checkers.
+4. **`CODE_TARGET_MENTIONED`**: Verifies the explanation actually references the target checkerplay being explained (token-level match).
+5. **`CODE_PIP_MATH_OK`**: When the LLM explicitly states a pip count (e.g., `"160 pips"` or `"pip count of 155"`), verifies it matches canonical before/after pip counts for player or opponent.
+6. **`CODE_PIP_DIRECTION_OK`**: Flags `PIP_RACE_FLIP` inversions (claiming ahead when strictly behind both before and after the move, or vice versa, with opponent-subject and conditional guards).
 
 These checks serve two Hamel-recommended goals simultaneously:
 - **Deterministic pass/fail gates** (part of `Pass-All` metrics)
@@ -104,7 +106,7 @@ Instead of opaque composite Likert scores:
    - **Code-Check Pass Rate (%)**, **Binary Key Concepts Hit (%)**, **Speed (`tok/s`) & Cost (`$`)**
    - Instant drilldown from Pass-All to every individual check & failure mode count!
 2. **Failure Mode Pareto & Matrix (Models × Failure Modes & Models × Archetypes):**
-   - Exact count & % of each discovered failure mode per model, prompt mode (`Position-Only` vs `Engine-Grounded`), and board representation (`structured_xgid` vs `ascii_board` vs `before_after_diff` vs `vision_png`).
+   - Exact count & % of each discovered failure mode per model, prompt mode (`Position-Only` vs `Engine-Grounded`), and board representation (`structured_points` vs `structured_xgid` vs `ascii_board` vs `before_after_diff` vs `vision_png`).
 3. **Automated Evaluator Validation (TPR / TNR):**
    - Evaluates how well deterministic code checks (and future LLM judges) match the expert's binary `FAIL` (positive = error present) vs `PASS` (negative) labels, split by `train` / `dev` / `test`:
      - **TPR (Recall on Failures)** = `TP / (TP + FN)`

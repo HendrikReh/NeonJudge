@@ -14,14 +14,15 @@ NeonJudge/
 │   ├── app/
 │   │   ├── main.py             # FastAPI app, lifespan (init_db + mark_interrupted_runs), routers
 │   │   ├── config.py           # Pydantic Settings (DB_PATH, ports, oMLX URL, API keys, gnubg)
+│   │   ├── blinding.py         # Shared open-session blinding guard for Analytics, Judges & Exports
 │   │   ├── db/                 # SQLAlchemy WAL engine, ORM models, idempotent migrations, schemas
 │   │   ├── engine/             # 26-slot BoardState, XGID codec, legal moves, compact analysis, PNG renderer, gnubg CLI
-│   │   ├── evals/              # code_checks.py, move_choice.py, metrics.py (Wilson/Kish + TPR/TNR), llm_judge.py
+│   │   ├── evals/              # code_checks.py (6 checks), move_choice.py, metrics.py (Wilson/Kish + TPR/TNR), llm_judge.py
 │   │   ├── parsers/            # .xg (RGMH/SaveRecord), .sgf, .mat, .bgf + registry
 │   │   ├── prompts/            # 5 board representations, PromptText validation, template builder
 │   │   ├── runners/            # oMLX, Anthropic/Gemini, Mock, provider registry, background orchestrator
 │   │   └── routers/            # matches, benchmarks, prompts, experiments, taxonomy, reviews, judges, analytics, export
-│   └── tests/                  # conftest.py (temp DB isolation) + 116 pytest unit & API tests
+│   └── tests/                  # conftest.py (temp DB isolation) + 120 pytest unit & API tests
 ├── frontend/
 │   ├── public/                 # Mirrored favicon.svg & neonjudge-logo.svg
 │   └── src/
@@ -29,6 +30,7 @@ NeonJudge/
 │       ├── types/index.ts      # Shared API & domain TypeScript interfaces
 │       ├── components/ui/      # Shared Tailwind primitives (Card, Button, Modal, SegmentedControl)
 │       ├── components/board/   # BackgammonBoardSVG.tsx, boardGeometry.ts, moveTokenParser.ts + Vitest
+│       ├── components/review/  # MarkdownResponse.tsx, markdownParser.ts (Rendered | Raw .md) + Vitest, ResponseCard, BoardPanel
 │       └── pages/              # ImportPicker, Prompts, ExperimentRunner, ExpertReview, AxialCoding, Analytics
 ├── docs/                       # Zensical GitHub Pages handbook sources
 ├── docs-theme/                 # Shared Neon handbook cover & layout theme
@@ -44,7 +46,7 @@ Never regress these architectural contracts (enforced by tests and documented in
 
 1. **Binary Pass/Fail Only:** Human verdicts are strictly `'pass' | 'fail' | None`, with binary Gold Key Concepts and grouped **Blocker Pass-All %** / **Full Pass-All %** (with 95% Wilson/Kish CIs). Never introduce 1–5 Likert averages.
 2. **Error Analysis First (Open → Axial Coding):** Preserve free-text `open_coding_note`, `non_model_issue`, inline span annotations, and emergent `FailureMode` CRUD + clustering.
-3. **Deterministic Code Checks First:** Every generated `LLMResponse` passes through `run_code_checks` (`backend/app/evals/code_checks.py`) before saving. Keep checks fast, deterministic, and zero-cost.
+3. **Deterministic Code Checks First:** Every generated or externally imported (`POST /api/experiments/import-traces`) `LLMResponse` passes through `run_code_checks` (`backend/app/evals/code_checks.py`: `CODE_NON_EMPTY`, `CODE_NO_ILLEGAL_MOVE`, `CODE_NO_GHOST_CHECKER`, `CODE_TARGET_MENTIONED`, `CODE_PIP_MATH_OK`, `CODE_PIP_DIRECTION_OK`) before saving. Keep checks fast, deterministic, and zero-cost.
 4. **Server-Side Blinding Across All Endpoints:** Strip model/provider/effort/prompt/board/speed/cost/rendered-prompt/thinking-trace/image-URL fields on unrevealed reviews; enforce `HTTP 403` on per-position reveal under `strict_blind`; serve Analytics & Judge endpoints model-free and return `HTTP 403` on exports while any blind session is open.
 5. **Prompt-Mode & `choose_move` Isolation:** `position_only` must never include equities, diffs, or win/gammon/BG percentages. `choose_move` is launch-only, `position_only`-only, excludes `before_after_diff`, renders `vision_png` without arrows, and forbids `{target_move}` / `{contrast_move}` placeholders in `task_choose` (enforced in `validate_prompt_text` and `validate_launch`).
 6. **Leak-Free Splits & Evaluator Validation:** Preserve `train` / `dev` / `test` splits; `select_train_few_shot_examples` must draw strictly from `train`; compute confusion-matrix **TPR** and **TNR** with `Positive = Error / Fail` via the shared `backend/app/evals/metrics.py` helper.
@@ -68,6 +70,7 @@ All parsers (`xg`, `sgf`, `mat`, `bgf`) normalize into this orientation with `tu
 `classify_move_tokens` (`backend/app/evals/code_checks.py`) powers **both** deterministic code checks (`CODE_NO_ILLEGAL_MOVE`, `CODE_NO_GHOST_CHECKER`) and review-page hover chips (`move_spans` attached to each review item).
 
 - **Do not** re-add move legality rules to `frontend/src/components/board/moveTokenParser.ts` — it only renders backend `move_spans` and client-side point references (`5-point`, `bar point`, `midpoint`).
+- `frontend/src/components/review/MarkdownResponse.tsx` and `markdownParser.ts` (**Rendered | Raw `.md`** toggle) slice backend `move_spans` by character offset (`sliceMoveSpans`) so formatted Markdown headings, lists, bold/italic, inline code, and tables preserve exact server-validated hover chips.
 - Whenever you change `classify_move_tokens`, regenerate the shared Vitest contract fixture:
 
 ```bash
@@ -102,7 +105,7 @@ SQLAlchemy's `create_all()` creates new tables (like `prompt_templates`, `llm_ju
 
 ### Configurable Ports & Environment
 
-Configure overrides in gitignored `backend/.env`:
+Configure overrides in gitignored `backend/.env` (`backend/app/config.py` defaults `OMLX_BASE_URL` to `http://127.0.0.1:8080/v1` and `OMLX_API_KEY` to `"omlx-local"`; set `http://127.0.0.1:8000/v1` for the local Apple Silicon oMLX+Splash+DFlash2+Qwen4 server):
 
 ```dotenv
 BACKEND_HOST=127.0.0.1

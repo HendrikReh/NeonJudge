@@ -4,12 +4,12 @@ NeonJudge treats **Model (and Effort) × Prompt Version × Prompt Mode × Board 
 
 ## Local Apple Silicon Models via oMLX
 
-NeonJudge connects directly to any OpenAI-compatible **oMLX** server running on Apple Silicon (configure `OMLX_BASE_URL` and optional `OMLX_API_KEY` in `backend/.env` or **2. Experiment Runner**):
+NeonJudge connects directly to any OpenAI-compatible **oMLX** server running on Apple Silicon (`backend/app/config.py` defaults `OMLX_BASE_URL` to `http://127.0.0.1:8080/v1` and `OMLX_API_KEY` to `"omlx-local"`; override in `backend/.env` or **2. Experiment Runner**):
 
-1. Start oMLX locally with your MLX models (e.g. `http://127.0.0.1:8000/v1` or `:8080/v1`).
-2. In **2. Experiment Runner**, enter your oMLX base URL and click **Discover** (`GET /v1/models`).
-3. Click any discovered model to add it to the matrix. NeonJudge records `tokens/sec`, wall-clock latency, separated `<think>` / `reasoning_content` traces, and `$0` local inference cost.
-4. **Thinking budget tip:** Use the **Thinking (oMLX)** toggle (`Model Default`, `Off`, `On`) and keep **Max Tokens** at `3072`–`4096` when thinking is enabled so the model always closes `</think>` with budget left for the visible answer. Prefer `structured_points` for reasoning models to avoid XGID-decoding spirals.
+1. Start oMLX locally with your MLX models — the Apple Silicon oMLX+Splash+DFlash2+Qwen4 setup listens on `http://127.0.0.1:8000/v1` (NeonJudge's backend defaults to `:8001` so `:8000` stays free).
+2. In **2. Experiment Runner**, set `OMLX_BASE_URL` to `http://127.0.0.1:8000/v1` (or your custom port), add `OMLX_API_KEY` if configured, and click **Discover** (`GET /v1/models`).
+3. Click any discovered model to add it to the matrix (when running oMLX+Splash+DFlash2, select **`Qwen4-35B-A3B-4bit`** — not the helper speculative drafter **`Qwen4-35B-A3B-Dflash2`**). NeonJudge records `tokens/sec`, wall-clock latency, separated `<think>` / `reasoning_content` traces, and `$0` local inference cost.
+4. **Thinking budget tip:** Keep **Thinking (oMLX)** set to **`Model Default`** (no per-request override) so server-side `model_settings.json` caps (e.g., `thinking_budget_tokens: 1536`, `reasoning_effort: "low"`) apply cleanly, and keep **Max Tokens** at `3072`–`4096` for single-position runs (`6144` for full match assessments in `NeonDojo`) so the model always closes `</think>` with budget left for the visible answer. Prefer `structured_points` for reasoning models to avoid XGID-decoding spirals.
 
 ## Running the Matrix in the Background
 
@@ -54,3 +54,7 @@ Use the **Prompts** tab (`GET/POST/DELETE /api/prompts`) to iterate on checkerpl
 | `ascii_board` | Classic GNUbg-style ASCII board diagram | Tests spatial ASCII pattern recognition |
 | `before_after_diff` | Explicit **Before** and **After** states + hits & resulting blots (excluded from `choose_move`) | Tests whether removing mental board-update arithmetic eliminates blot hallucinations |
 | `vision_png` | Server-rendered high-contrast 720×500 PNG (with arrows in explain mode; arrow-free in `choose_move`) | Evaluates vision-capable hyperscalers and local oMLX VLMs |
+
+## External System Traces (`NeonDojo` → `NeonJudge`)
+
+To evaluate production prompts owned by an external app (such as `NeonDojo`'s `BASE_SYSTEM_PROMPT` + `position_facts.rs` pipeline) without duplicating them inside NeonJudge, use the **External System Traces (NeonDojo → NeonJudge)** card (**Export Inputs (.json)** / **Import Traces (.json)**) in **2. Experiment Runner** or the REST endpoints `GET /api/benchmarks/{id}/export-inputs` and `POST /api/experiments/import-traces`. Imported runs are badged **`imported`**, group by `prompt_label`, and run through all 6 deterministic code checks identically to native runs — see [ML Engineer Guide — Evaluating External Production Systems](ml-engineer-guide.md#6-evaluating-external-production-systems-neondojo--neonjudge).

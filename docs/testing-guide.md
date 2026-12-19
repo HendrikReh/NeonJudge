@@ -7,11 +7,11 @@ This guide covers NeonJudge's automated test architecture, database isolation gu
 Every pull request must pass all three verification gates on Linux (`ubuntu-latest`) without requiring local `gnubg`, oMLX, or cloud API keys:
 
 ```bash
-# 1. Backend unit & API workflow suite (116 tests, ~5s)
+# 1. Backend unit & API workflow suite (120 tests, ~5s)
 cd backend
 .venv/bin/pytest -v tests
 
-# 2. Frontend TypeScript check, Vitest unit suite (22 tests) & Vite production bundle
+# 2. Frontend TypeScript check, Vitest unit suite (25 tests) & Vite production bundle
 cd frontend
 npm run typecheck
 npm test
@@ -37,7 +37,7 @@ test -s site/index.html
 
 ## 3. Automated Test Suite Coverage Map
 
-### Backend (`backend/tests/` — 116 tests)
+### Backend (`backend/tests/` — 120 tests)
 
 | Test Module | What It Verifies |
 | :--- | :--- |
@@ -52,16 +52,18 @@ test -s site/index.html
 | `test_anthropic_runner.py` | Claude 4.7+/5.x/Fable/Mythos adaptive thinking request shape (no `temperature`), legacy Claude sampling shape, `output_config.effort`, `stop_reason == "refusal"` handling, longest-prefix pricing, `model_label` effort grouping |
 | `test_provider_registry.py` & `test_runner_secrets.py` | Shared provider dispatch across orchestrator & judge; API key redaction in persisted errors (including Gemini header auth) |
 | `test_experiment_jobs.py` | Background job queuing, progress tracking, per-provider concurrency, transient retries, cancel, resume, and startup `mark_interrupted_runs` |
+| `test_import_traces.py` | External trace round-trip (`GET /api/benchmarks/{id}/export-inputs` `schema_version: "1.0"`, `POST /api/experiments/import-traces` matching by `benchmark_item_id` or canonicalized `xgid`, duplicate/unmatched `422` errors, `choose_move` isolation & scoring, all 6 deterministic code checks, `prompt_label` fallback, and `imported` run metadata) |
 | `test_samples_and_ci.py` & `test_metrics.py` | Repeated `n_samples`, Wilson score intervals, Kish design effect (`n / deff`), and shared confusion-matrix TPR/TNR math |
 | `test_llm_judge.py` | Binary JSON verdict parsing, strict `train`-only few-shot anti-leakage, canonical board grounding, standalone + combined TPR/TNR & disagreements, `/api/judges/*` routes, and Narrative/JSON/CSV judge exports |
 | `test_blinding.py` & `test_api_hamel_workflow.py` | Server-side identity stripping across reviews, analytics, judges, and exports (`HTTP 403` during open blind sessions and on `strict_blind` per-position reveal); end-to-end Hamel workflow |
 | `test_analysis_helpers.py` & `test_export_target.py` | Compact candidate storage (`resulting_board` reconstruction from `steps`) and consistent target-move fallback in CSV exports |
 | `test_db_isolation.py` | Verifies `pytest` and FastAPI lifespan never touch `backend/data/neonjudge.db` |
 
-### Frontend (`frontend/src/components/board/` — 22 Vitest tests)
+### Frontend (`frontend/src/components/` — 25 Vitest tests)
 
-- `boardGeometry.test.ts` (6 tests): SVG coordinate math and Right ↔ Left home-board orientation flips.
-- `moveTokenParser.test.ts` (16 tests): Rendering backend `move_spans` (using the shared fixture generated from `test_move_spans.py`) and client-side point-reference hover parsing (`5-point`, `bar point`, `midpoint`).
+- `board/boardGeometry.test.ts` (6 tests): SVG coordinate math and Right ↔ Left home-board orientation flips.
+- `board/moveTokenParser.test.ts` (16 tests): Rendering backend `move_spans` (using the shared fixture generated from `test_move_spans.py`) and client-side point-reference hover parsing (`5-point`, `bar point`, `midpoint`).
+- `review/markdownParser.test.ts` (3 tests): Block/inline Markdown parsing, `sliceMoveSpans` character-offset preservation, and hover-chip integrity across `Rendered` vs. `Raw .md` prose.
 
 ---
 
@@ -84,11 +86,13 @@ Use these checklists when testing live UI workflows or real LLM providers locall
 ### Interactive Review & SVG Board QA
 - [ ] Verify keyboard shortcuts (`P`, `F`, `N`, `→`, `←`, `E`, `B`, `A`, `V`, `O`, `R`) work cleanly and do not fire while typing inside inputs/textareas (pressing `E` focuses the Open Coding journal without inserting a literal `e`).
 - [ ] Hover valid move chips (green/blue highlight + arrows on SVG board) and illegal move chips (red pulse + reason banner matching `CODE_NO_ILLEGAL_MOVE` / `CODE_NO_GHOST_CHECKER`).
+- [ ] Toggle **`Rendered` | `Raw .md`** in the Open Coding Review header and verify Markdown formatting (headings, lists, bold/italic, inline code, tables) preserves exact move/point hover chips and inline text selection.
 - [ ] Select prose to create and delete inline span annotations.
 
-### Prompt Library & Background Runner QA
+### Prompt Library, External Trace Import & Background Runner QA
 - [ ] In **Prompts**, create a prompt (`v1`), edit and save as `v2`, confirm invalid placeholders (e.g. `{target_move}` in `task_choose`) return a clear `422` validation message, delete `v1`, and verify past runs keep their original `prompt_label` and rendered prompt snapshot.
 - [ ] In **2. Experiment Runner**, select multiple prompt versions, verify the `Run N Experiment(s)` matrix counter multiplies accurately, launch background jobs, and test **Cancel** → **Resume**.
+- [ ] In **2. Experiment Runner**, use the **External System Traces (NeonDojo → NeonJudge)** card to click **Export Inputs (.json)** (`schema_version: "1.0"`), import a trace JSON via **Import Traces (.json)**, and verify the new run appears with the **`imported`** badge, `prompt <prompt_label>`, and full deterministic code checks.
 
 ### Live Provider Smoke QA (Optional Local Workstation)
 - [ ] **oMLX:** Discover loaded model, run with `structured_points` + `max_tokens=4096`, verify `tokens/sec`, `$0.000` cost, and separated thinking trace.

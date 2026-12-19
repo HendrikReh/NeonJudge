@@ -22,7 +22,7 @@ npm run dev
 Open `http://127.0.0.1:5173` in your browser. If you just want to try the full workflow in 60 seconds without configuring any model API key, click **Seed Demo Workspace** in the top bar.
 
 !!! tip "Port configuration"
-    NeonJudge defaults to backend port `8001` so it will not collide with a local oMLX server on `8000`. Override via `BACKEND_PORT` in `backend/.env` and `VITE_BACKEND_PORT` (or `VITE_API_TARGET`) when running Vite.
+    NeonJudge defaults to backend port `8001` so it will not collide with a local oMLX server on `8000` (while `backend/app/config.py`'s fallback `OMLX_BASE_URL` is `http://127.0.0.1:8080/v1`, override `OMLX_BASE_URL=http://127.0.0.1:8000/v1` in `backend/.env` or **2. Experiment Runner** for `:8000` oMLX setups). Override backend/frontend ports via `BACKEND_PORT` in `backend/.env` and `VITE_BACKEND_PORT` (or `VITE_API_TARGET`) when running Vite.
 
 ---
 
@@ -58,14 +58,15 @@ Open the **Prompts** tab to inspect or refine the wording sent to models:
 ## 4. Step 3 — Run Your Experiment Matrix (`2. Experiment Runner`)
 
 1. **Connect providers:**
-   - **Local Apple Silicon (oMLX):** Enter your oMLX URL (e.g. `http://127.0.0.1:8000/v1`) and optional API key, then click **Discover** and add any loaded model (`$0` local cost).
+   - **Local Apple Silicon (oMLX):** Enter your oMLX URL (`http://127.0.0.1:8000/v1` for oMLX+Splash+DFlash2+Qwen4, overriding the `:8080/v1` fallback default) and optional API key, click **Discover**, and add a loaded model (e.g., `Qwen4-35B-A3B-4bit`, `$0` local cost).
    - **Cloud APIs:** Add keys in `backend/.env` or the Provider Config panel (Anthropic, OpenAI, Gemini, OpenRouter).
 2. **Pick your evaluation task:**
    - **Explain the engine's play:** Grades how accurately and clearly the model explains the target play (and why it beats the contrast blunder).
    - **Find the move (blind):** Hides all candidate moves and equities; the model outputs `MOVE: <play>` and is scored automatically by engine equity loss and blunder rate.
 3. **Choose matrix dimensions:** Select **Models**, **Prompt Modes** (`position_only` vs. `engine_grounded`), **Board Representations** (`structured_points`, `structured_xgid`, `ascii_board`, `before_after_diff`, `vision_png`), optional **Prompt Versions**, **Max Tokens**, and **Samples / position** (`1`, `3`, `5`, `10`).
-4. Click **Run Experiment(s)**. Runs execute asynchronously in the background with live progress bars, automatic retries, **Cancel**, and **Resume**.
-5. Click **Launch Blinded Trace Review →** to create a blinded session (`per_position` or `strict_blind`).
+4. **Or import external system traces (`NeonDojo` → `NeonJudge`):** Use the **External System Traces (NeonDojo → NeonJudge)** card on the left to click **Export Inputs (.json)** (`GET /api/benchmarks/{id}/export-inputs`), generate traces in `NeonDojo` using its production prompt pipeline, and click **Import Traces (.json)** (`POST /api/experiments/import-traces`). Imported runs appear in **Experiment Runs** with an **`imported`** badge and go through all 6 deterministic code checks automatically.
+5. Click **Run Experiment(s)**. Runs execute asynchronously in the background with live progress bars, automatic retries, **Cancel**, and **Resume**.
+6. Click **Launch Blinded Trace Review →** to create a blinded session (`per_position` or `strict_blind`).
 
 ![2. Experiment Runner with oMLX/Anthropic providers, Prompt Versions picker, and completed runs](assets/screenshots/03-experiment-runner.png)
 
@@ -77,7 +78,7 @@ Grade responses without brand bias — model identities are stripped server-side
 
 **Recommended grading loop per trace (takes ~15–30 seconds):**
 
-1. **Scan hover chips:** Every move (`8/5*`, `bar/22`) and point mention (`5-point`, `bar point`) is interactive. Hover to preview on the sticky SVG board; **red chips** flag illegal moves or ghost checkers immediately.
+1. **Read formatted Markdown or Raw `.md` & scan hover chips:** Responses default to **Rendered** Markdown (headings, lists, bold/italic, inline code, tables) with all move (`8/5*`, `bar/22`) and point (`5-point`, `bar point`) hover chips preserved — switch the header toggle to **Raw `.md`** at any time to inspect exact raw Markdown syntax. Hover any chip to preview it on the sticky SVG board; **red chips** flag illegal moves or ghost checkers immediately.
 2. **Press `P` (PASS) or `F` (FAIL):** Use strict binary verdicts (no 1–5 scales).
 3. **Press `E` to journal the first/primary failure:** Write a short, concrete note (e.g., *"Flipped pip lead — said 19 behind when 19 ahead"*). Check **Non-model / prompt issue** if the prompt itself was missing context.
 4. **Optional:** Highlight exact offending text spans to attach structured evidence tags, tick binary Gold Key Concepts, and press `R` to rank responses and reveal identities (in `per_position` mode).
