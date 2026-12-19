@@ -1,0 +1,146 @@
+# Machine Learning Engineer Guide
+
+This guide is for ML and AI evaluation engineers using **NeonJudge** to run controlled model comparisons, prompt/representation ablations, local Apple Silicon quantization benchmarks, and statistically valid evaluator calibration.
+
+## 1. Experiment Matrix & Controlled Variables
+
+NeonJudge isolates evaluation axes cleanly so every leaderboard row represents a distinct configuration `(model_label, prompt_label, prompt_mode, board_rep, framing_mode)`:
+
+| Axis | Values | Research Question Answered |
+| :--- | :--- | :--- |
+| **Model & Effort** | Local oMLX models; Anthropic Claude (`effort`: `low` / `medium` / `high` / `xhigh` / `max`); OpenAI; Gemini; OpenRouter | Capability vs. latency (`tok/s`) vs. USD cost per 100 traces |
+| **Prompt Version** | Immutable templates (`Default v1`, custom `v2`, …) via `prompt_template_ids` | Does prompt wording reduce perspective confusion, pip flips, or verbosity? |
+| **Prompt Mode** | `position_only` vs. `engine_grounded` | Raw board-reading & tactical reasoning vs. engine-grounded pedagogical translation |
+| **Board Representation** | `structured_points`, `structured_xgid`, `ascii_board`, `before_after_diff`, `vision_png` | Which symbolic or visual encoding minimizes spatial hallucinations? |
+| **Task Framing** | `single_best`, `contrast`, or blind `choose_move` | Explanation fidelity vs. true checkerplay move-finding strength (equity loss) |
+| **Repeated Samples (`n`)** | `1`, `3`, `5`, `10` per position | Reduces sampling variance and measures run-to-run stability |
+
+![Experiment Matrix Runner showing Prompt Versions picker and live Claude 5.5 vs Qwen4 runs](assets/screenshots/03-experiment-runner.png)
+
+---
+
+## 2. Dataset Split Hygiene & Statistical Rigor
+
+### Strict `train` / `dev` / `test` Discipline
+
+- **`train`:** Use for Open Coding error discovery, prompt iteration, code-check calibration, and **LLM-as-Judge few-shot examples** (enforced in `backend/app/evals/llm_judge.py`: `select_train_few_shot_examples` never reads `dev` or `test`).
+- **`dev`:** Use for measuring Prompt Version / Representation ablations and validating Judge **TPR** (failure recall) and **TNR** (pass specificity) during iteration.
+- **`test`:** Hold out untouched until final model selection or paper/blog reporting.
+
+Built-in stratified datasets (all 6 `train` / 6 `dev` / 6 `test`):
+
+- **`POST /api/benchmarks/seed-xg-v2`** — 18 authentic 13-pt eXtreme Gammon tournament blunders (`sample_data/stratified_xg_blunders_v2.json`), 1 per archetype per split (`Crawford`, `Bar Entry`, `Bear-off`, `Cubed`, `Doubles`, `Midgame Contact`).
+- **`POST /api/benchmarks/seed-stratified`** — 18 GNU Backgammon 2-ply positions (`sample_data/stratified_checkerplay_benchmark.json`).
+
+### Confidence Intervals & Repeated Samples
+
+Small eval sets have wide binomial variance (at `n = 18`, one trace shifts pass rate by `5.6` percentage points). NeonJudge computes **95% Wilson score intervals** on every pass rate:
+
+- At `n_samples = 1`, standard Wilson intervals keep bounds calibrated even at `0%` or `100%`.
+- At `n_samples > 1`, repeated draws on the same position are correlated. NeonJudge adjusts effective sample size via the **Kish design effect** ($n_{\text{eff}} = n / \text{deff}$) computed from within-position vs. between-position variance — avoiding falsely narrow intervals when a model repeats the same mistake on every draw.
+- **Rule of thumb:** Adding more distinct positions narrows intervals far faster than increasing `n_samples` on the same positions; use `n_samples = 3`–`5` specifically to quantify stochastic variance on key ablations.
+
+---
+
+## 3. Local oMLX (Apple Silicon) & Cloud Runner Tuning
+
+### Apple Silicon oMLX Best Practices
+
+1. **Avoid raw XGID decoding spirals on reasoning models:** Prefer `structured_points` (explicit point-by-point checker list without raw XGID string) over `structured_xgid` for local reasoning models (`Qwen3`/`Qwen4` MLX quantizations). Raw XGID strings often cause reasoning models to burn thousands of hidden thinking tokens trying to reverse-engineer XGID encoding.
+2. **Budget `max_tokens` above `thinking_budget_tokens`:** If your oMLX server configures a thinking cap (e.g., `thinking_budget_tokens: 1536`, `reasoning_effort: "low"`), keep NeonJudge `max_tokens` at **`3072`–`4096`** and Thinking at **`Model Default`** so the model always closes `</think>` with ample budget for visible output (otherwise `CODE_NON_EMPTY` fails).
+3. **Fast binary judging on oMLX:** When using a local oMLX model as a binary LLM-as-Judge, set `enable_thinking: false`, `temperature: 0.0`, and `max_tokens: 1024` for fast (~4–5s/trace) structured JSON verdicts at `$0.00`.
+
+### Anthropic Claude 4.7+ / 5.x Request Shape & Effort
+
+In `backend/app/runners/hyperscalers.py`:
+
+- **Adaptive thinking (Claude 4.7+, 5.x, Fable, Mythos):** Sending `temperature`/`top_p` returns HTTP `400`. NeonJudge automatically sends `thinking: {"type": "adaptive", "display": "summarized"}` and optional `output_config: {"effort": "<low|medium|high|xhigh|max>"}`, capturing summarized thinking into `thinking_trace`.
+- **Legacy Claude (`<= 4.6`):** Retains `temperature` without adaptive thinking.
+- **Effort grouping:** Analytics, reveals, judges, and exports group by `model_label` (e.g., `claude-opus-5-5 · effort medium` vs. `claude-opus-5-5 · effort high`) so you can plot quality vs. cost across effort levels directly.
+- **Pricing (`MODEL_PRICING_PER_1M`):** Matches longest prefix first so newer rates (`claude-opus-5-5` \$4/\$20, `claude-sonnet-5-5` \$2/\$10, `claude-haiku-5-5` \$0.10/\$0.50, `claude-fable-5-2` \$8/\$40) never fall back to legacy `claude-opus-4` (\$15/\$75).
+- **Watch `max_tokens` with adaptive thinking:** Higher effort levels consume significant thinking tokens (`3,500`–`6,300` output tokens per backgammon trace). Set `max_tokens >= 8192` for `medium`/`high` effort to avoid empty final text (`CODE_NON_EMPTY`).
+
+---
+
+## 4. Two-Tier Automated Evaluation Pipeline
+
+Following the [Hamel Husain & Shreya Shankar Evals FAQ](methodology.md), stack evaluators in cost/determinism order:
+
+### Tier 1 — Deterministic Code-Based Evaluators (`$0`, Instant)
+
+Every trace automatically runs 6 checks in `backend/app/evals/code_checks.py`:
+
+| Check ID | Failure Class Caught |
+| :--- | :--- |
+| `CODE_NON_EMPTY` | Empty visible text (e.g., thinking-budget exhaustion) |
+| `CODE_NO_ILLEGAL_MOVE` | Opponent-blocked landings, wrong dice distances, bar-entry violations, illegal bear-offs (ignores opponent-perspective and hypothetical-roll clauses) |
+| `CODE_NO_GHOST_CHECKER` | Moving a checker from an empty point |
+| `CODE_TARGET_MENTIONED` | Failing to reference the target checkerplay (token-level check, not naive substring) |
+| `CODE_PIP_MATH_OK` | Stated whole-board pip counts inconsistent with canonical before/after pip totals |
+| `CODE_PIP_DIRECTION_OK` | `PIP_RACE_FLIP` — claiming behind/deficit when canonical pips are strictly lower both before and after the move (or vice versa), with opponent-subject and conditional guards |
+
+For blind **`choose_move`** runs, `backend/app/evals/move_choice.py` additionally parses the `MOVE: <notation>` line, matches it by resulting board state against engine candidates, and computes **Best Play %**, **mean equity loss**, **blunder rate (`≥ 0.080` or illegal/missing)**, and **illegal/missing rates**.
+
+### Tier 2 — Binary LLM-as-Judge (`backend/app/evals/llm_judge.py`)
+
+Build targeted binary judges **only** for subjective or semantic failure modes that code checks cannot catch (e.g., `PERSPECTIVE_CONFUSION`, `SCORE_BLIND`, `BOARD_HALLUC`):
+
+1. **Train-only calibration:** `select_train_few_shot_examples` selects balanced `FAIL`/`PASS` human-labeled examples exclusively from `dataset_split == "train"`.
+2. **Canonical board grounding:** Every judge user prompt includes `_format_point_list(board)` (exact checker counts on points `1..24`, bars, and borne-off), canonical pips, match score, Gold Key Concepts, and code-check status — preventing false-positive board-hallucination flags.
+3. **Validation metrics (`Positive = Error / Fail`):**
+   - $\text{TPR (Failure Recall)} = \frac{\text{TP}}{\text{TP} + \text{FN}}$
+   - $\text{TNR (Pass Specificity)} = \frac{\text{TN}}{\text{TN} + \text{FP}}$
+   - Reported both for the standalone Judge and for **Combined (Code + Judge)** across `all`, `train`, `dev`, and `test`.
+4. **Error-analysis loop:** Inspect `FP` and `FN` disagreement lists in the Analytics Lab (or exported Narrative Markdown / CSV). Genuine judge catches (`FP` against rushed human labels) often reveal real subtle bugs like `PIP_RACE_FLIP` or inverted board perspective.
+
+![Binary LLM-as-Judge Lab showing Train-Only Few-Shot calibration, TPR/TNR cards, and FP Disagreements](assets/screenshots/07-llm-judge-lab.png)
+
+---
+
+## 5. Programmatic Experiment Automation
+
+All UI workflows are backed by clean REST endpoints (see [API & Schema Reference](api-reference.md)):
+
+```bash
+# 1. Seed Real XG Blunders v2 benchmark
+curl -sS -X POST http://127.0.0.1:8001/api/benchmarks/seed-xg-v2
+
+# 2. Launch a background experiment matrix (returns immediately; poll /api/experiments/runs)
+curl -sS -X POST http://127.0.0.1:8001/api/experiments/run \
+  -H "Content-Type: application/json" \
+  -d '{
+    "benchmark_id": 5,
+    "models": [
+      {"provider": "omlx", "model_id": "Qwen4-35B-A3B-4bit", "max_tokens": 4096},
+      {"provider": "anthropic", "model_id": "claude-sonnet-5-5", "effort": "high", "max_tokens": 8192},
+      {"provider": "anthropic", "model_id": "claude-opus-5-5", "effort": "medium", "max_tokens": 8192}
+    ],
+    "prompt_modes": ["engine_grounded"],
+    "board_reps": ["structured_points"],
+    "prompt_template_ids": [],
+    "n_samples": 1
+  }'
+
+# 3. Poll progress, cancel, or resume interrupted runs
+curl -sS "http://127.0.0.1:8001/api/experiments/runs?benchmark_id=5"
+curl -sS -X POST http://127.0.0.1:8001/api/experiments/runs/24/resume
+
+# 4. Run a binary LLM-as-Judge on train+dev (holding out test)
+curl -sS -X POST http://127.0.0.1:8001/api/judges/run \
+  -H "Content-Type: application/json" \
+  -d '{
+    "session_id": 4,
+    "judge_provider": "omlx",
+    "judge_model_id": "Qwen4-35B-A3B-4bit",
+    "enable_thinking": false,
+    "few_shot_count": 4,
+    "target_splits": ["train", "dev"],
+    "labeled_only": true,
+    "temperature": 0.0,
+    "max_tokens": 1024
+  }'
+
+# 5. Export finalized session for offline notebook analysis
+curl -sS http://127.0.0.1:8001/api/export/session/4/csv -o session_4.csv
+curl -sS http://127.0.0.1:8001/api/export/session/4/narrative.md -o session_4_report.md
+```

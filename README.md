@@ -3,6 +3,7 @@
 </h1>
 
 <p align="center">
+  <img src="https://img.shields.io/badge/version-v0.2.0-7c3aed?style=flat" alt="Version: v0.2.0">
   <img src="https://img.shields.io/badge/status-experimental-f59e0b?style=flat" alt="Status: Experimental">
   <a href="https://github.com/HendrikReh/NeonJudge/actions/workflows/ci.yml"><img src="https://github.com/HendrikReh/NeonJudge/actions/workflows/ci.yml/badge.svg" alt="CI Tests"></a>
   <a href="https://github.com/HendrikReh/NeonJudge/actions/workflows/docs.yml"><img src="https://github.com/HendrikReh/NeonJudge/actions/workflows/docs.yml/badge.svg" alt="Documentation"></a>
@@ -15,30 +16,60 @@
 
 **[Handbook](https://hendrikreh.github.io/NeonJudge/)** ·
 [Quick start](#quick-start) ·
-[Evaluation methodology](docs/methodology.md) ·
-[Expert review UX](docs/review-guide.md) ·
-[Providers & oMLX](docs/providers.md) ·
+[End-to-End Walkthrough](docs/e2e-walkthrough.md) ·
+[End-User Guide](docs/user-guide.md) ·
+[ML Engineer Guide](docs/ml-engineer-guide.md) ·
+[Developer Guide](docs/developer-guide.md) ·
+[Tester & QA Guide](docs/testing-guide.md) ·
+[API Reference](docs/api-reference.md) ·
 [AGENTS.md](AGENTS.md) ·
 [License](LICENSE)
 
-**NeonJudge is a local-first evaluation and expert-review studio for testing which LLMs best explain backgammon checkerplays.** Import real matches (`.xg`, `.sgf`, `.mat`, `.bgf`), run controlled prompt and board-representation experiments across **local Apple Silicon models via oMLX** and hyperscaler APIs, and conduct unbiased error analysis built around [Hamel Husain & Shreya Shankar's AI Evals FAQ](https://hamel.dev/blog/posts/evals-faq/).
+**NeonJudge is a local-first evaluation and expert-review studio for testing which LLMs best analyze and explain backgammon checkerplays.** Import real matches (`.xg`, `.sgf`, `.mat`, `.bgf`), run controlled prompt, effort, and board-representation experiments across **local Apple Silicon models via oMLX** and hyperscaler APIs, and conduct unbiased error analysis built around [Hamel Husain & Shreya Shankar's AI Evals FAQ](https://hamel.dev/blog/posts/evals-faq/).
 
 Part of the **Apple Silicon Backgammon Suite** alongside **[NeonDojo](https://hendrikreh.github.io/neondojo/)** (study & play), **[NeonGammon](https://hendrikreh.github.io/neongammon/)** (neural engine), and **[PureTD](https://hendrikreh.github.io/puretd/)** (self-play RL).
+
+<p align="center">
+  <img src="docs/assets/screenshots/04-open-coding-review.png" alt="NeonJudge Open Coding Review — live SVG board cross-highlighting catching a hallucinated checker (19/17)" width="100%">
+</p>
+<p align="center">
+  <em>Open Coding Review: hovering an illegal move chip (<code>19/17</code>) immediately illuminates the hallucinated checker on the canonical SVG board. See all 7 Studio screens in the <a href="docs/e2e-walkthrough.md">End-to-End Eval Walkthrough</a>.</em>
+</p>
+
+---
+
+## Documentation by Role
+
+| Role | Start Here | What It Covers |
+| :--- | :--- | :--- |
+| **Illustrated Walkthrough** | [End-to-End Eval Walkthrough](docs/e2e-walkthrough.md) | Complete 7-stage visual tour across every Studio screen — from real `.xg` match import to calibrated LLM-as-Judge and report export |
+| **Backgammon Evaluator (End-User)** | [End-User Guide](docs/user-guide.md) | Setup, importing matches or built-in stratified benchmarks, Prompt Library, running matrices, blinded Open → Axial Coding, and exporting reports |
+| **Machine Learning Engineer** | [ML Engineer Guide](docs/ml-engineer-guide.md) | Controlled ablations (models, effort, prompt versions, board reps), oMLX & Claude 5.x tuning, Wilson/Kish 95% CIs, blind `choose_move` equity scoring, and train-only LLM-as-Judge calibration |
+| **Developer / Contributor** | [Developer Guide](docs/developer-guide.md) | Architecture, 6 core eval invariants, canonical 26-slot `BoardState` & XGID contract, shared move-token classifier, background jobs, schema evolution, and Beads workflow |
+| **Tester / QA Engineer** | [Tester & QA Guide](docs/testing-guide.md) | Automated suites (`116` pytest + `22` Vitest + strict docs), temp-DB test isolation (`conftest.py`), CI-independence rules, real `.xg` corpus testing, and manual UI/blinding QA checklists |
+
+**Deep-Dive Reference Docs:**
+[Evaluation Methodology](docs/methodology.md) ·
+[Expert Review & Axial Coding](docs/review-guide.md) ·
+[Providers, oMLX & Prompt Matrix](docs/providers.md) ·
+[Match Formats & `gnubg`](docs/formats.md) ·
+[API & SQLite Schema Reference](docs/api-reference.md)
 
 ---
 
 ## Why NeonJudge?
 
-General LLM benchmarks do not tell you whether a model hallucinates checkers on empty points, suggests moves onto opponent-blocked points, ignores Gammon-Go / DMP match scores, or actually coaches a human player clearly.
+General LLM benchmarks do not tell you whether a model hallucinates checkers on empty points, suggests moves onto opponent-blocked points, flips pip-race leads into deficits, ignores Crawford / Gammon-Go / DMP match scores, or actually coaches a human player clearly.
 
-- **Four match formats:** Parse `.xg` (eXtreme Gammon binary), `.sgf` (GNU Backgammon), `.mat` (Jellyfish), and `.bgf` (BGBlitz), with an optional local `gnubg -t` CLI hook for unanalyzed games.
-- **Controlled experiment matrix:** Compare **Models** (oMLX auto-discovery + OpenAI, Anthropic, Gemini, OpenRouter, Demo Mock) × **Prompt Modes** (`Position-Only` vs. `Engine-Grounded`) × **Board Representations** (`Structured XGID`, `ASCII Board`, `Before+After Diff`, `Vision PNG`).
-- **Deterministic code-based evaluators first:** Automatically verify every LLM output for illegal/blocked moves, ghost checkers, target-move coverage, and pip-count mismatches—and sort likely-failing traces first in the review queue.
-- **Binary Pass/Fail & Open → Axial Coding (No 1–5 Likert scales):**
-  - Grade blinded traces fast with **`PASS (P)`** / **`FAIL (F)`**, journal the first/primary failure (`E`), tag non-model/prompt issues, and highlight exact text spans.
-  - Hover any move or point mention (`8/5*`, `24/21`, `5-point`) in an LLM's prose to illuminate it on the sticky SVG board—illegal moves pulse red immediately.
-  - Cluster Open Coding journals into an emergent **Failure Taxonomy** (`Blocker` vs. `Tolerable`) in the **Axial Coding Studio**.
-  - Track **Blocker Pass-All %**, **Full Pass-All %**, **TPR / TNR Code-Evaluator Validation** across `train`/`dev`/`test` splits, and export a **Narrative Error Analysis Report (`.md`)**, JSON bundle, or CSV.
+- **Four match formats + built-in stratified benchmarks:** Parse `.xg` (genuine eXtreme Gammon `RGMH` + `SaveRecord` / `EngineStructBestMoveRecord` binaries, verified across 9 real 13-pt matches in `sample_data/`), `.sgf` (GNU Backgammon), `.mat` (Jellyfish), and `.bgf` (BGBlitz), with optional local `gnubg -t` CLI analysis and one-click **Stratified v1 (GNUbg 2-ply)** and **Real XG Blunders v2** (`6 train / 6 dev / 6 test`) seeders.
+- **Controlled experiment matrix with background jobs:** Compare **Models** (oMLX auto-discovery + Anthropic Claude 4.x/5.x with `effort`, OpenAI, Gemini, OpenRouter, Demo Mock) × **Versioned Prompt Templates** × **Prompt Modes** (`Position-Only` vs. `Engine-Grounded`) × **5 Board Representations** (`Structured Points`, `Structured XGID`, `ASCII Board`, `Before+After Diff`, `Vision PNG`) × **Repeated Samples (`n`)** with progress polling, retries, cancel, and resume.
+- **Two evaluation tasks:** Explain the engine's best move (`single_best` / `contrast`) **or** **Blind Move Selection (`choose_move`)** scored deterministically by engine equity loss and blunder rate without leaking candidates.
+- **Deterministic code-based evaluators first:** Automatically verify every response with 6 zero-cost checks (`CODE_NON_EMPTY`, `CODE_NO_ILLEGAL_MOVE`, `CODE_NO_GHOST_CHECKER`, `CODE_TARGET_MENTIONED`, `CODE_PIP_MATH_OK`, `CODE_PIP_DIRECTION_OK`) feeding both code evals and interactive hover chips from one classifier.
+- **Binary Pass/Fail, Open → Axial Coding, and Binary LLM-as-Judge:**
+  - Grade strictly blinded traces with **`PASS (P)`** / **`FAIL (F)`**, journal the primary failure (`E`), tag non-model/prompt issues, and highlight exact offending text spans.
+  - Hover any move or point mention (`8/5*`, `24/21`, `5-point`) in prose to illuminate it on the sticky SVG board — illegal moves pulse red immediately.
+  - Cluster Open Coding journals into an emergent **Failure Taxonomy** (`Blocker` vs. `Tolerable`), calibrate **Binary LLM-as-Judges** using strictly `train`-split few-shot examples, and track **Blocker Pass-All %**, **Full Pass-All %** with **95% Wilson/Kish confidence intervals**, and **Judge / Combined TPR & TNR** across `train`/`dev`/`test` splits.
+  - Export complete **Narrative Error Analysis Reports (`.md`)**, JSON bundles, or CSVs (enforced locked while blind sessions are open).
 
 ---
 
@@ -56,7 +87,7 @@ python -m app.main
 
 Defaults to `http://127.0.0.1:8001` so it does not collide with local oMLX on `:8000` (override via `BACKEND_HOST` / `BACKEND_PORT` in `backend/.env`).
 
-### 2. Start the Frontend (React + Vite + Tailwind)
+### 2. Start the Frontend (React 19 + Vite 6 + Tailwind v4)
 
 ```bash
 cd frontend
@@ -64,11 +95,11 @@ npm install
 npm run dev
 ```
 
-Defaults to `http://127.0.0.1:5173` proxying `/api` to `http://127.0.0.1:8001` (override via `VITE_PORT`, `VITE_BACKEND_PORT`, or `VITE_API_TARGET`). Open `http://localhost:5173` and click **Seed Demo Workspace** to walk through the complete blinded **Open Coding → Axial Coding → Pass-All & TPR/TNR** loop immediately, or upload `sample_data/demo_match.mat` (or your own `.xg`/`.sgf`/`.mat`/`.bgf` matches).
+Defaults to `http://127.0.0.1:5173` proxying `/api` to `http://127.0.0.1:8001` (override via `VITE_PORT`, `VITE_BACKEND_PORT`, or `VITE_API_TARGET`). Open `http://localhost:5173` and click **Seed Demo Workspace** (or load **Real XG Blunders v2 (18)** in **1. Import & Picker**) to walk through the complete blinded **Open Coding → Axial Coding → Pass-All & TPR/TNR** loop immediately.
 
-### 3. Connect Local oMLX (Apple Silicon)
+### 3. Connect Local oMLX (Apple Silicon) or Hyperscalers
 
-Start your local oMLX server (e.g. `http://127.0.0.1:8000/v1` or `:8080/v1`), configure `OMLX_BASE_URL` and `OMLX_API_KEY` in `backend/.env` (or in **2. Experiment Runner**), and click **Discover** to pull loaded MLX models automatically with live `tokens/sec` and latency telemetry (`$0` local cost).
+Start your local oMLX server (e.g. `http://127.0.0.1:8000/v1` or `:8080/v1`), configure `OMLX_BASE_URL` / `OMLX_API_KEY` (or `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` / `GEMINI_API_KEY`) in gitignored `backend/.env` or **2. Experiment Runner**, and click **Discover** to pull loaded MLX models automatically with live `tokens/sec` and `$0` local cost.
 
 ---
 
@@ -89,11 +120,11 @@ Start your local oMLX server (e.g. `http://127.0.0.1:8000/v1` or `:8080/v1`), co
 ## Testing & Docs Build
 
 ```bash
-# Backend unit & API workflow tests
+# Backend unit & API workflow tests (isolated temp DB via tests/conftest.py)
 backend/.venv/bin/pytest -v backend/tests
 
-# Frontend typecheck & production bundle
-npm --prefix frontend run typecheck && npm --prefix frontend run build
+# Frontend typecheck, Vitest unit tests & production bundle
+npm --prefix frontend run typecheck && npm --prefix frontend test && npm --prefix frontend run build
 
 # Zensical GitHub Pages handbook (strict link & anchor check)
 pip install -r requirements-docs.txt

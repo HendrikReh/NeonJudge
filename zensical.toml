@@ -15,13 +15,20 @@ extra_css = ["assets/handbook.css"]
 
 nav = [
   { "Home" = "README.md" },
-  { "Evaluation Guide" = [
+  { "Guides by Role" = [
+    { "End-to-End Eval Walkthrough" = "e2e-walkthrough.md" },
+    { "End-User (Backgammon Evals)" = "user-guide.md" },
+    { "Machine Learning Engineer" = "ml-engineer-guide.md" },
+    { "Developer" = "developer-guide.md" },
+    { "Tester & QA" = "testing-guide.md" },
+  ] },
+  { "Evaluation Reference" = [
     { "Methodology (Hamel Evals FAQ)" = "methodology.md" },
     { "Expert Review & Axial Coding" = "review-guide.md" },
     { "Providers, oMLX & Prompts" = "providers.md" },
     { "Match Formats & gnubg" = "formats.md" },
   ] },
-  { "Reference" = [
+  { "Architecture & API" = [
     { "API & Schema Reference" = "api-reference.md" },
     { "Design & Architecture Spec" = "design_and_architecture_spec.md" },
     { "Implementation Plan" = "implementation_plan.md" },

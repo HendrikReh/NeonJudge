@@ -11,6 +11,8 @@ The sticky left column displays the canonical position oriented to the player on
 - **Clickable Candidate Table:** Click any engine candidate move to immediately preview its resulting board, pip differential, and arrows.
 - **Board–Text Cross-Highlighting:** Move notations (`8/5*`, `24/21`, `bar/22`) and point references (`5-point`, `bar point`, `midpoint`) inside every LLM response become interactive hover chips. Hovering illuminates the point/arrow on the live SVG board—and pulses **red** with an explanation banner if the LLM invented a ghost checker or suggested a blocked point. Move verdicts come from the same server-side classifier as the deterministic code checks, so a red chip always matches a failed `CODE_NO_ILLEGAL_MOVE` / `CODE_NO_GHOST_CHECKER`. Moves the sentence gives to the opponent, or plays for a different named roll, are not marked as your errors.
 
+![Open Coding Review with live SVG cross-highlighting on illegal move chip 19/17](assets/screenshots/04-open-coding-review.png)
+
 ## Blindness Protocol
 
 - Model identities (`Response A`, `Response B`, …) are shuffled independently **per position** using a deterministic session seed so identities cannot leak across positions.
@@ -37,3 +39,5 @@ Switch between **Focus** (single blinded response), **Stack** (all responses ver
 ## Inline Span Annotations & Collapsible Details
 
 Select any phrase inside an LLM explanation to open the floating tagger and save structured span evidence (`Hallucinated Board`, `Illegal Move`, `Wrong Pip/Shot Math`, `Score Blindness`, `Generic Fluff`, `Sharp Insight`, `Clear Coaching`). Technical details (code-check assertions, hidden thinking/reasoning trace, and the exact rendered prompt/PNG) stay collapsed by default so you grade the coaching outcome cleanly.
+
+![Axial Coding Studio showing Suggested Clusters and Emergent Failure Taxonomy](assets/screenshots/05-axial-coding.png)

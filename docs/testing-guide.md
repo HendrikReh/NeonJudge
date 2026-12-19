@@ -1,0 +1,95 @@
+# Tester & QA Guide
+
+This guide covers NeonJudge's automated test architecture, database isolation guarantees, CI verification gates, real match corpus testing, and manual QA checklists.
+
+## 1. Automated Verification Commands
+
+Every pull request must pass all three verification gates on Linux (`ubuntu-latest`) without requiring local `gnubg`, oMLX, or cloud API keys:
+
+```bash
+# 1. Backend unit & API workflow suite (116 tests, ~5s)
+cd backend
+.venv/bin/pytest -v tests
+
+# 2. Frontend TypeScript check, Vitest unit suite (22 tests) & Vite production bundle
+cd frontend
+npm run typecheck
+npm test
+npm run build
+
+# 3. Strict documentation link & anchor validation
+python3 -m pip install -r requirements-docs.txt
+zensical build --clean --strict
+test -s site/index.html
+```
+
+---
+
+## 2. Database Isolation Guarantee (`conftest.py`)
+
+`backend/tests/conftest.py` runs **before any `app.*` module is imported** and redirects `DATA_DIR`, `DB_PATH`, and `RENDERS_DIR` to a per-run temporary directory (`neonjudge-pytest-*`, cleaned up via `atexit`):
+
+- Even tests that run the full FastAPI `lifespan` (`with TestClient(app) as client:`) execute `init_db()` and `mark_interrupted_runs()` exclusively against the temporary SQLite file.
+- Running `pytest` while a live NeonJudge backend is executing long-running experiments will **never** mark live runs as `interrupted` or mutate `backend/data/neonjudge.db`.
+- This invariant is guarded by `backend/tests/test_db_isolation.py`.
+
+---
+
+## 3. Automated Test Suite Coverage Map
+
+### Backend (`backend/tests/` — 116 tests)
+
+| Test Module | What It Verifies |
+| :--- | :--- |
+| `test_board_and_moves.py` | 26-slot canonical `BoardState`, pip math, XGID encode/decode round-trip parity, legal move generation, bar entry, forced moves |
+| `test_parsers.py` | `.mat` (including Crawford lifecycle), `.sgf` (real GNUBG `A[...]` nodes + bit-for-bit MAT parity), `.bgf` (gzip XML, JSON, Smile-binary error), `.xg` (synthetic RGMH+thumbnail + **all 9 real 13-pt `.xg` matches in `sample_data/`**, 2,884 XG-analyzed positions, and end-to-end `/api/matches/import`) |
+| `test_gnubg_cli.py` | Mocked `gnubg -t` CLI parsing (`-0.0` normalization, bear-offs, doubles, dancing, XGID normalization, `/analyze-gnubg` endpoint) |
+| `test_stratified_benchmark.py` | Integrity, legality, archetype coverage, and 6/6/6 splits for both Stratified v1 (GNUbg 2-ply) and Real XG Blunders v2, plus `/seed-stratified` and `/seed-xg-v2` endpoints |
+| `test_code_evals_and_prompts.py` | All 6 deterministic code checks (`CODE_NON_EMPTY`, `CODE_NO_ILLEGAL_MOVE`, `CODE_NO_GHOST_CHECKER`, `CODE_TARGET_MENTIONED`, `CODE_PIP_MATH_OK`, `CODE_PIP_DIRECTION_OK`), opponent/hypothetical-roll guards, after-board distance check, prompt-mode isolation, all 5 board representations, oMLX `enable_thinking` & HTTP error parsing |
+| `test_move_spans.py` | Shared backend move-token classifier contract (matches frontend Vitest fixture; regenerate via `UPDATE_FIXTURES=1 pytest tests/test_move_spans.py`) |
+| `test_choose_move.py` | Blind `choose_move` launch guards (`position_only` only, `before_after_diff` blocked, no answer leakage), `MOVE:` parsing, resulting-board matching, equity-loss & blunder scoring |
+| `test_prompt_templates.py` | Immutable prompt versioning (`v1`, `v2`, …), placeholder validation, `choose_move` anti-leakage, deletion without breaking historical run snapshots, analytics grouping |
+| `test_anthropic_runner.py` | Claude 4.7+/5.x/Fable/Mythos adaptive thinking request shape (no `temperature`), legacy Claude sampling shape, `output_config.effort`, `stop_reason == "refusal"` handling, longest-prefix pricing, `model_label` effort grouping |
+| `test_provider_registry.py` & `test_runner_secrets.py` | Shared provider dispatch across orchestrator & judge; API key redaction in persisted errors (including Gemini header auth) |
+| `test_experiment_jobs.py` | Background job queuing, progress tracking, per-provider concurrency, transient retries, cancel, resume, and startup `mark_interrupted_runs` |
+| `test_samples_and_ci.py` & `test_metrics.py` | Repeated `n_samples`, Wilson score intervals, Kish design effect (`n / deff`), and shared confusion-matrix TPR/TNR math |
+| `test_llm_judge.py` | Binary JSON verdict parsing, strict `train`-only few-shot anti-leakage, canonical board grounding, standalone + combined TPR/TNR & disagreements, `/api/judges/*` routes, and Narrative/JSON/CSV judge exports |
+| `test_blinding.py` & `test_api_hamel_workflow.py` | Server-side identity stripping across reviews, analytics, judges, and exports (`HTTP 403` during open blind sessions and on `strict_blind` per-position reveal); end-to-end Hamel workflow |
+| `test_analysis_helpers.py` & `test_export_target.py` | Compact candidate storage (`resulting_board` reconstruction from `steps`) and consistent target-move fallback in CSV exports |
+| `test_db_isolation.py` | Verifies `pytest` and FastAPI lifespan never touch `backend/data/neonjudge.db` |
+
+### Frontend (`frontend/src/components/board/` — 22 Vitest tests)
+
+- `boardGeometry.test.ts` (6 tests): SVG coordinate math and Right ↔ Left home-board orientation flips.
+- `moveTokenParser.test.ts` (16 tests): Rendering backend `move_spans` (using the shared fixture generated from `test_move_spans.py`) and client-side point-reference hover parsing (`5-point`, `bar point`, `midpoint`).
+
+---
+
+## 4. Real `.xg` Test Corpus
+
+`sample_data/` includes **9 real 13-point eXtreme Gammon `.xg` matches** totaling **2,884 XG-analyzed positions**, **148 blunders (`≥ 0.050`)**, and **205 Crawford positions**. `test_parse_all_real_sample_data_xg_matches_and_api_import` runs on every CI build to guarantee zero regressions in binary parsing, perspective swapping (`ActiveP == -1`), cube tracking, and legal-move parity.
+
+---
+
+## 5. Manual & Live QA Checklists
+
+Use these checklists when testing live UI workflows or real LLM providers locally:
+
+### Blindness & Security QA
+- [ ] Create a `strict_blind` session and verify `POST /api/reviews/sessions/{id}/items/{item_id}/reveal` returns `HTTP 403`.
+- [ ] While any blind session is open, confirm `5. Pass-All & TPR/TNR` hides per-model leaderboard/ablations and `GET /api/export/session/{id}/narrative.md` returns `HTTP 403`.
+- [ ] Confirm unrevealed reviews omit `model_id`, `model_provider`, `rendered_prompt_text`, `rendered_image_url`, and `thinking_trace`.
+- [ ] Trigger a bad API key error and verify the raw key never appears in SQLite or UI error banners.
+
+### Interactive Review & SVG Board QA
+- [ ] Verify keyboard shortcuts (`P`, `F`, `N`, `→`, `←`, `E`, `B`, `A`, `V`, `O`, `R`) work cleanly and do not fire while typing inside inputs/textareas (pressing `E` focuses the Open Coding journal without inserting a literal `e`).
+- [ ] Hover valid move chips (green/blue highlight + arrows on SVG board) and illegal move chips (red pulse + reason banner matching `CODE_NO_ILLEGAL_MOVE` / `CODE_NO_GHOST_CHECKER`).
+- [ ] Select prose to create and delete inline span annotations.
+
+### Prompt Library & Background Runner QA
+- [ ] In **Prompts**, create a prompt (`v1`), edit and save as `v2`, confirm invalid placeholders (e.g. `{target_move}` in `task_choose`) return a clear `422` validation message, delete `v1`, and verify past runs keep their original `prompt_label` and rendered prompt snapshot.
+- [ ] In **2. Experiment Runner**, select multiple prompt versions, verify the `Run N Experiment(s)` matrix counter multiplies accurately, launch background jobs, and test **Cancel** → **Resume**.
+
+### Live Provider Smoke QA (Optional Local Workstation)
+- [ ] **oMLX:** Discover loaded model, run with `structured_points` + `max_tokens=4096`, verify `tokens/sec`, `$0.000` cost, and separated thinking trace.
+- [ ] **Anthropic Claude 5.x:** Run with `effort` set (e.g. `medium` and `high`), verify `model_label` separates efforts in Analytics, summarized thinking appears in Trace Details, and cost matches `MODEL_PRICING_PER_1M`.
