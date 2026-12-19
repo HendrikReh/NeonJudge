@@ -2,9 +2,12 @@ import React from 'react';
 import type { FailureModeData, HoverInspect, MoveChoice, ResponseReviewData } from '../../types';
 import { tokenizeBackgammonProse } from '../board/moveTokenParser';
 import { LOCKED_HINT } from './BoardPanel';
+import { MarkdownResponse } from './MarkdownResponse';
+import type { ProseRenderMode } from './ReviewToolbars';
 
 interface Props {
   rev: ResponseReviewData;
+  renderMode: ProseRenderMode;
   highlighted: boolean;
   gradingLocked: boolean;
   failureModes: FailureModeData[];
@@ -30,6 +33,7 @@ const VERDICT_BUTTONS = [
 /** One blinded trace: binary verdict, cross-highlighted prose, evidence spans, journal and failure modes. */
 export const ResponseCard: React.FC<Props> = ({
   rev,
+  renderMode,
   highlighted,
   gradingLocked,
   failureModes,
@@ -46,10 +50,6 @@ export const ResponseCard: React.FC<Props> = ({
   onToggleFailureMode,
   noteRef,
 }) => {
-  const segments = rev.response_text
-    ? tokenizeBackgammonProse(rev.response_text, rev.move_spans)
-    : tokenizeBackgammonProse('(Empty response)');
-
   return (
     <article
       onClick={onActivate}
@@ -110,27 +110,35 @@ export const ResponseCard: React.FC<Props> = ({
             )}
           </div>
         )}
-        {/* Prose with Cross-Highlighting + Inline Text Selection */}
+        {/* Rendered Markdown or Raw .md Prose with Cross-Highlighting + Inline Text Selection */}
         <div
           onMouseUp={e => {
             const sel = window.getSelection()?.toString().trim() || '';
             if (sel.length >= 4) onSelectSpan(sel, e.clientX, e.clientY);
           }}
-          className="p-3.5 rounded-lg bg-slate-950 border border-slate-800 text-sm leading-relaxed whitespace-pre-wrap"
+          className="p-3.5 rounded-lg bg-slate-950 border border-slate-800"
         >
-          {segments.map((seg, i) =>
-            seg.kind === 'token' && seg.inspect ? (
-              <span
-                key={i}
-                onMouseEnter={() => onHover(seg.inspect!)}
-                onMouseLeave={() => onHover(null)}
-                className={`bg-token-chip ${seg.inspect.type === 'illegal' ? 'illegal' : ''}`}
-              >
-                {seg.text}
-              </span>
-            ) : (
-              <React.Fragment key={i}>{seg.text}</React.Fragment>
-            )
+          {!rev.response_text ? (
+            <span className="text-sm text-slate-500 italic">(Empty response)</span>
+          ) : renderMode === 'rendered' ? (
+            <MarkdownResponse text={rev.response_text} moveSpans={rev.move_spans || []} onHover={onHover} />
+          ) : (
+            <div className="text-sm leading-relaxed whitespace-pre-wrap font-mono text-slate-200">
+              {tokenizeBackgammonProse(rev.response_text, rev.move_spans).map((seg, i) =>
+                seg.kind === 'token' && seg.inspect ? (
+                  <span
+                    key={i}
+                    onMouseEnter={() => onHover(seg.inspect!)}
+                    onMouseLeave={() => onHover(null)}
+                    className={`bg-token-chip ${seg.inspect.type === 'illegal' ? 'illegal' : ''}`}
+                  >
+                    {seg.text}
+                  </span>
+                ) : (
+                  <React.Fragment key={i}>{seg.text}</React.Fragment>
+                )
+              )}
+            </div>
           )}
         </div>
 
