@@ -150,6 +150,8 @@ class LLMResponse(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     run_id: Mapped[int] = mapped_column(ForeignKey("experiment_runs.id", ondelete="CASCADE"), index=True)
     benchmark_item_id: Mapped[int] = mapped_column(ForeignKey("benchmark_items.id", ondelete="CASCADE"), index=True)
+    # 0-based repeat of the same (run, item): runs with n_samples > 1 sample each item several times.
+    sample_index: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     rendered_prompt_text: Mapped[str] = mapped_column(Text, default="")
     rendered_image_path: Mapped[str | None] = mapped_column(String(512), nullable=True)
     response_text: Mapped[str] = mapped_column(Text, default="")

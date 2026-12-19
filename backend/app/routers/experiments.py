@@ -14,7 +14,7 @@ from ..db.database import get_db
 from ..db.models import BenchmarkItem, ExperimentRun
 from ..db.schemas import ExperimentLaunchRequest, ProviderSettingsUpdate
 from ..runners.omlx import discover_omlx_models
-from ..runners.orchestrator import cancel_run, create_runs, is_processing, process_runs, requeue_run
+from ..runners.orchestrator import cancel_run, create_runs, is_processing, process_runs, requeue_run, run_samples
 
 router = APIRouter(prefix="/api/experiments", tags=["experiments"])
 
@@ -73,6 +73,8 @@ def _serialize_run(r: ExperimentRun, total_items: int) -> dict:
         "status": r.status,
         "created_at": r.created_at.isoformat(),
         "total_items": total_items,
+        "n_samples": run_samples(r),
+        "expected_responses": total_items * run_samples(r),
         "response_count": len(r.responses),
         "code_eval_pass_count": sum(1 for resp in r.responses if resp.code_eval_passed),
         "error_count": sum(1 for resp in r.responses if resp.error_message),

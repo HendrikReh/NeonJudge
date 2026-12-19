@@ -137,7 +137,7 @@ export const AnalyticsDashboardPage: React.FC<Props> = ({ sessionId }) => {
               <tr className="bg-slate-950/70 border-b border-slate-800 text-slate-400">
                 <th className="py-2 px-3">Model / Provider</th>
                 <th className="py-2 px-2">Prompt / Rep</th>
-                <th className="py-2 px-2 text-right">Human Pass %</th>
+                <th className="py-2 px-2 text-right" title="Point estimate with its 95% confidence interval underneath">Human Pass %</th>
                 <th className="py-2 px-2 text-right">Blocker Pass-All %</th>
                 <th className="py-2 px-2 text-right">Full Pass-All %</th>
                 <th className="py-2 px-2 text-right">Code Evals %</th>
@@ -150,16 +150,27 @@ export const AnalyticsDashboardPage: React.FC<Props> = ({ sessionId }) => {
                 <tr key={i} className="border-b border-slate-800/70">
                   <td className="py-2.5 px-3">
                     <div className="font-mono font-semibold text-slate-100">{row.model_id}</div>
-                    <div className="text-slate-400">{row.provider} · {row.labeled}/{row.total} labeled</div>
+                    <div className="text-slate-400">
+                      {row.provider} · {row.labeled}/{row.total} labeled
+                      {row.samples_per_item > 1 && ` · ${row.items} pos × ${row.samples_per_item} samples`}
+                    </div>
                   </td>
                   <td className="py-2.5 px-2 font-mono text-slate-300">
                     <div>{row.prompt_mode}</div>
                     <div className="text-slate-500">{row.board_rep}</div>
                   </td>
-                  <td className="py-2.5 px-2 text-right font-mono">{row.human_pass_rate}%</td>
-                  <td className="py-2.5 px-2 text-right font-mono font-bold text-emerald-400">{row.blocker_pass_all_rate}%</td>
-                  <td className="py-2.5 px-2 text-right font-mono">{row.full_pass_all_rate}%</td>
-                  <td className="py-2.5 px-2 text-right font-mono">{row.code_eval_pass_rate}%</td>
+                  <td className="py-2.5 px-2 text-right font-mono">
+                    <Rate value={row.human_pass_rate} ci={row.ci?.human_pass_rate} />
+                  </td>
+                  <td className="py-2.5 px-2 text-right font-mono">
+                    <Rate value={row.blocker_pass_all_rate} ci={row.ci?.blocker_pass_all_rate} strong />
+                  </td>
+                  <td className="py-2.5 px-2 text-right font-mono">
+                    <Rate value={row.full_pass_all_rate} ci={row.ci?.full_pass_all_rate} />
+                  </td>
+                  <td className="py-2.5 px-2 text-right font-mono">
+                    <Rate value={row.code_eval_pass_rate} ci={row.ci?.code_eval_pass_rate} />
+                  </td>
                   <td className="py-2.5 px-2 text-right font-mono">{row.concepts_hit_pct}%</td>
                   <td className="py-2.5 px-3 text-right font-mono text-slate-300">
                     {row.avg_tps} tok/s
@@ -479,21 +490,94 @@ export const AnalyticsDashboardPage: React.FC<Props> = ({ sessionId }) => {
         <div className={cx(CARD, 'p-4 space-y-2')}>
           <h3 className="text-sm font-semibold">Board Representation Ablation</h3>
           {data.representation_ablation.map((r: any) => (
-            <div key={r.board_rep} className="p-2.5 rounded-lg bg-slate-950 border border-slate-800 flex justify-between font-mono">
-              <span>{r.board_rep}</span>
-              <span>Blocker Pass-All: <strong className="text-emerald-400">{r.blocker_pass_all_rate}%</strong> · Code: {r.code_eval_pass_rate}%</span>
+            <div key={r.board_rep} className="p-2.5 rounded-lg bg-slate-950 border border-slate-800 flex justify-between gap-3 font-mono">
+              <span className="shrink-0">{r.board_rep}</span>
+              <span className="text-right">
+                Blocker Pass-All: <strong className="text-emerald-400">{r.blocker_pass_all_rate}%</strong> <CI ci={r.ci?.blocker_pass_all_rate} /> · Code:{' '}
+                {r.code_eval_pass_rate}% <CI ci={r.ci?.code_eval_pass_rate} />
+              </span>
             </div>
           ))}
         </div>
         <div className={cx(CARD, 'p-4 space-y-2')}>
           <h3 className="text-sm font-semibold">Prompt Mode Ablation (Position-Only vs. Engine-Grounded)</h3>
           {data.prompt_mode_ablation.map((p: any) => (
-            <div key={p.prompt_mode} className="p-2.5 rounded-lg bg-slate-950 border border-slate-800 flex justify-between font-mono">
-              <span>{p.prompt_mode}</span>
-              <span>Blocker Pass-All: <strong className="text-emerald-400">{p.blocker_pass_all_rate}%</strong> · Human: {p.human_pass_rate}%</span>
+            <div key={p.prompt_mode} className="p-2.5 rounded-lg bg-slate-950 border border-slate-800 flex justify-between gap-3 font-mono">
+              <span className="shrink-0">{p.prompt_mode}</span>
+              <span className="text-right">
+                Blocker Pass-All: <strong className="text-emerald-400">{p.blocker_pass_all_rate}%</strong> <CI ci={p.ci?.blocker_pass_all_rate} /> · Human:{' '}
+                {p.human_pass_rate}% <CI ci={p.ci?.human_pass_rate} />
+              </span>
             </div>
           ))}
         </div>
+      </div>
+
+      {/* 5. Archetype x Model Matrix */}
+      {data.archetype_matrix.length > 0 && <ArchetypeMatrix rows={data.archetype_matrix} />}
+    </div>
+  );
+};
+
+type Interval = [number, number] | null | undefined;
+
+/** A 95% confidence interval in muted text, e.g. "[41–80]". */
+const CI: React.FC<{ ci: Interval }> = ({ ci }) =>
+  ci ? (
+    <span className="text-slate-500 font-normal" title="95% confidence interval">
+      [{ci[0]}–{ci[1]}]
+    </span>
+  ) : null;
+
+/** A pass rate with its 95% interval underneath. */
+const Rate: React.FC<{ value: number; ci: Interval; strong?: boolean }> = ({ value, ci, strong }) => (
+  <>
+    <div className={strong ? 'font-bold text-emerald-400' : undefined}>{value}%</div>
+    <div className="text-[11px]">
+      <CI ci={ci} />
+    </div>
+  </>
+);
+
+/** Blocker Pass-All % per archetype tag and model, with intervals (few positions per tag => wide). */
+const ArchetypeMatrix: React.FC<{ rows: Array<{ archetype: string; models: any[] }> }> = ({ rows }) => {
+  const models = Array.from(new Set(rows.flatMap(r => r.models.map(m => m.model_id as string)))).sort();
+  return (
+    <div className={cx(CARD, 'overflow-hidden')}>
+      <div className="px-4 py-2.5 border-b border-slate-800 flex justify-between items-center">
+        <h3 className="text-sm font-semibold">Archetype × Model (Blocker Pass-All %)</h3>
+        <span className="text-slate-400">95% intervals — few positions per archetype means wide intervals</span>
+      </div>
+      <div className="overflow-x-auto">
+        <table className="w-full text-left border-collapse">
+          <thead>
+            <tr className="bg-slate-950/70 border-b border-slate-800 text-slate-400">
+              <th className="py-2 px-3">Archetype</th>
+              {models.map(m => (
+                <th key={m} className="py-2 px-2 text-right font-mono">{m}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map(row => (
+              <tr key={row.archetype} className="border-b border-slate-800/70">
+                <td className="py-2 px-3">{row.archetype}</td>
+                {models.map(m => {
+                  const cell = row.models.find(x => x.model_id === m);
+                  return (
+                    <td key={m} className="py-2 px-2 text-right font-mono">
+                      {cell && cell.labeled > 0 ? (
+                        <Rate value={cell.blocker_pass_all_rate} ci={cell.ci?.blocker_pass_all_rate} />
+                      ) : (
+                        <span className="text-slate-600">—</span>
+                      )}
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </div>
     </div>
   );

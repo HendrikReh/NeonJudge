@@ -81,6 +81,7 @@ def export_session_json(session_id: int, db: Session = Depends(get_db)):
                     "model_id": r.response.run.model_id,
                     "prompt_mode": r.response.run.prompt_mode,
                     "board_rep": r.response.run.board_rep,
+                    "sample_index": r.response.sample_index,
                     "xgid": r.response.benchmark_item.position.xgid,
                     "dataset_split": r.response.benchmark_item.dataset_split,
                     "verdict": r.verdict,
@@ -125,7 +126,7 @@ def export_session_csv(session_id: int, db: Session = Depends(get_db)):
         "dataset_split", "xgid", "dice", "target_move", "verdict", "code_eval_passed",
         "non_model_issue", "failure_mode_ids", "checked_concepts_count", "rank_order",
         "tokens_per_sec", "latency_ms", "cost_usd", "open_coding_note",
-        "latest_judge_verdict", "latest_judge_model", "latest_judge_reasoning",
+        "latest_judge_verdict", "latest_judge_model", "latest_judge_reasoning", "sample_index",
     ])
     for r in session.reviews:
         resp = r.response
@@ -143,6 +144,7 @@ def export_session_csv(session_id: int, db: Session = Depends(get_db)):
             (jv.get("judge_verdict") or "") if jv else "",
             latest_jr["judge_model_id"] if (jv and latest_jr) else "",
             (jv.get("reasoning") or "") if jv else "",
+            resp.sample_index,
         ])
     return PlainTextResponse(buf.getvalue(), media_type="text/csv")
 

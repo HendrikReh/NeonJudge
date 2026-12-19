@@ -46,6 +46,7 @@ export const ExperimentRunnerPage: React.FC<Props> = ({
   const [boardReps, setBoardReps] = useState<string[]>(['structured_points']);
   const [maxTokens, setMaxTokens] = useState<number>(4096);
   const [enableThinking, setEnableThinking] = useState<'default' | 'off' | 'on'>('default');
+  const [nSamples, setNSamples] = useState<number>(1);
 
   const [runs, setRuns] = useState<ExperimentRunSummary[]>([]);
   const [launching, setLaunching] = useState(false);
@@ -138,6 +139,7 @@ export const ExperimentRunnerPage: React.FC<Props> = ({
         models: selectedModels.map(m => ({ ...m, max_tokens: maxTokens, enable_thinking: thinkingFlag })),
         prompt_modes: promptModes,
         board_reps: boardReps,
+        n_samples: nSamples,
       });
       await loadRuns();
       setMsg(`Queued ${res.runs_created} experiment run(s). They run in the background; every response passes the deterministic code checks.`);
@@ -333,6 +335,23 @@ export const ExperimentRunnerPage: React.FC<Props> = ({
                     <option value="on">On (reasoning)</option>
                   </select>
                 </label>
+                <label
+                  className="flex items-center gap-2 text-slate-400"
+                  title="Repeat each position this many times per configuration; analytics then report tighter 95% intervals."
+                >
+                  <span>Samples / position:</span>
+                  <select
+                    value={nSamples}
+                    onChange={e => setNSamples(Number(e.target.value))}
+                    className="rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-slate-100"
+                  >
+                    {[1, 3, 5, 10].map(v => (
+                      <option key={v} value={v}>
+                        {v}
+                      </option>
+                    ))}
+                  </select>
+                </label>
               </div>
               <button
                 disabled={launching || selectedModels.length === 0 || promptModes.length === 0 || boardReps.length === 0}
@@ -415,14 +434,15 @@ const RunProgress: React.FC<{
   run: ExperimentRunSummary;
   onAction: (action: () => Promise<unknown>) => void;
 }> = ({ run, onAction }) => {
-  const pct = run.total_items ? Math.round((100 * run.response_count) / run.total_items) : 0;
+  const pct = run.expected_responses ? Math.round((100 * run.response_count) / run.expected_responses) : 0;
   const active = ACTIVE.includes(run.status);
   return (
     <div className="max-w-[340px] text-[11px] space-y-1">
       <div className="flex items-center gap-2">
         <span className={STATUS_STYLE[run.status] ?? 'text-slate-400'}>{run.status.replace(/_/g, ' ')}</span>
         <span className="text-slate-400">
-          {run.response_count}/{run.total_items}
+          {run.response_count}/{run.expected_responses}
+          {run.n_samples > 1 && ` (${run.n_samples}× per position)`}
         </span>
       </div>
       {(active || RESUMABLE.includes(run.status)) && (
