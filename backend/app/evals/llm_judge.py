@@ -13,12 +13,17 @@ Key invariants:
 
 from __future__ import annotations
 
+import asyncio
 import json
 import re
+from functools import lru_cache
+from pathlib import Path
+from string import Template
 from typing import List, Optional, Tuple
 
 from sqlalchemy.orm import Session
 
+from ..config import settings
 from ..db.models import (
     FailureMode,
     LLMJudgeRun,
@@ -26,39 +31,33 @@ from ..db.models import (
     ResponseReview,
     ReviewSession,
 )
+from ..db.queries import session_with_traces
 from ..db.schemas import LLMJudgeRunRequest
 from ..engine.board import BoardState
-from .metrics import ConfusionMatrices, normalize_split
-from ..prompts.representations import _format_point_list
+from ..prompts.representations import format_point_list
 from ..prompts.templates import format_match_label
 from ..runners.base import LLMCallResult
+from ..runners.orchestrator import call_with_retry
 from ..runners.registry import call_provider
+from .metrics import ConfusionMatrices, normalize_split
+
+_JUDGE_PROMPT_DIR = Path(__file__).resolve().parent.parent / "prompts" / "judge"
+
+
+@lru_cache(maxsize=None)
+def _judge_template(name: str) -> Template:
+    return Template((_JUDGE_PROMPT_DIR / f"{name}.md").read_text(encoding="utf-8").rstrip("\n"))
 
 
 def build_default_judge_prompt(failure_mode: Optional[FailureMode] = None) -> str:
-    """Build a concise, strictly binary PASS/FAIL judge rubric prompt."""
-    if failure_mode is not None:
-        return (
-            f"You are a strict backgammon evaluation judge checking for ONE specific failure mode:\n"
-            f"- Failure Mode Code: {failure_mode.code}\n"
-            f"- Name: {failure_mode.name}\n"
-            f"- Definition: {failure_mode.definition}\n"
-            f"- Severity: {failure_mode.severity}\n\n"
-            "Return FAIL if this failure mode is present in the candidate explanation, or PASS if it is NOT present.\n"
-            "Do NOT use numeric scales. Respond ONLY with a JSON object:\n"
-            '{"verdict": "PASS" or "FAIL", "reasoning": "<1-2 concise sentences citing concrete evidence>"}'
-        )
-
-    return (
-        "You are a strict backgammon evaluation judge grading a candidate checkerplay explanation.\n"
-        "Return FAIL if the explanation contains any serious error: illegal/blocked move advice, "
-        "hallucinated board state or perspective confusion (e.g. calling your own home point an anchor "
-        "or inventing impossible primes), wrong pip-race lead/deficit, ignoring decisive match-score "
-        "factors (DMP / Crawford / Gammon-Go / Gammon-Save), or empty/unhelpful output.\n"
-        "Return PASS only if the explanation is legally sound, faithful to the board and score, and "
-        "clearly explains why the target move is best.\n"
-        "Do NOT use numeric scales. Respond ONLY with a JSON object:\n"
-        '{"verdict": "PASS" or "FAIL", "reasoning": "<1-2 concise sentences citing concrete evidence>"}'
+    """Strictly binary PASS/FAIL judge rubric, from app/prompts/judge/*.md."""
+    if failure_mode is None:
+        return _judge_template("overall").template
+    return _judge_template("failure_mode").safe_substitute(
+        code=failure_mode.code,
+        name=failure_mode.name,
+        definition=failure_mode.definition,
+        severity=failure_mode.severity,
     )
 
 
@@ -80,12 +79,14 @@ def _human_error_label(rev: ResponseReview, failure_mode_id: Optional[int]) -> O
 def select_train_few_shot_examples(
     session: ReviewSession,
     failure_mode_id: Optional[int],
-    max_examples: int = 4,
+    max_examples: Optional[int] = None,
 ) -> List[dict]:
     """
     Select balanced PASS/FAIL few-shot calibration examples STRICTLY from the `train` split.
     Never pulls examples from `dev` or `test` splits to prevent evaluation leakage.
     """
+    if max_examples is None:
+        max_examples = settings.judge.few_shot_count
     if max_examples <= 0:
         return []
 
@@ -105,7 +106,7 @@ def select_train_few_shot_examples(
             "target_move": item.resolved_target,
             "match_context": format_match_label(pos.match_length, pos.away_player, pos.away_opp, pos.crawford),
             "dice": pos.dice,
-            "response_excerpt": (rev.response.response_text or "(Empty response)")[:500],
+            "response_excerpt": (rev.response.response_text or "(Empty response)")[: settings.judge.excerpt_chars],
             "human_verdict": "FAIL" if label else "PASS",
             "human_note": rev.open_coding_note.strip() or ("Error present." if label else "Sound explanation."),
         }
@@ -166,7 +167,7 @@ def build_judge_user_prompt(
     board = BoardState(points=board_dict["points"]) if "points" in board_dict else None
     if board is not None:
         sections.append("- Canonical Board State (player-on-roll moves 24 -> 1; opponent moves 1 -> 24):")
-        sections.append(_format_point_list(board))
+        sections.append(format_point_list(board))
     else:
         sections.append(
             f"- Canonical Board Pips: You {board_dict.get('you_pips')} pips (Bar: {board_dict.get('you_bar')}) "
@@ -285,7 +286,7 @@ async def _invoke_judge_model(
 
 
 async def execute_llm_judge_run(db: Session, req: LLMJudgeRunRequest) -> LLMJudgeRun:
-    session = db.query(ReviewSession).filter(ReviewSession.id == req.session_id).first()
+    session = session_with_traces(db, req.session_id)
     if not session:
         raise ValueError(f"Review session {req.session_id} not found")
 
@@ -327,17 +328,30 @@ async def execute_llm_judge_run(db: Session, req: LLMJudgeRunRequest) -> LLMJudg
     db.add(judge_run)
     db.flush()
 
-    had_error = False
+    targets = []
     for rev in session.reviews:
-        item = rev.response.benchmark_item
-        split = normalize_split(item.dataset_split)
+        split = normalize_split(rev.response.benchmark_item.dataset_split)
         if split not in allowed_splits:
             continue
         if req.labeled_only and rev.verdict is None:
             continue
+        targets.append((rev, build_judge_user_prompt(rev, few_shot)))
 
-        user_prompt = build_judge_user_prompt(rev, few_shot)
-        call_res = await _invoke_judge_model(req, system_prompt, user_prompt, rev, failure_mode)
+    # Calls run side by side under the provider's concurrency limit, with the experiment runner's retries.
+    results = await asyncio.gather(
+        *(
+            call_with_retry(
+                req.judge_provider,
+                lambda rev=rev, user_prompt=user_prompt: _invoke_judge_model(
+                    req, system_prompt, user_prompt, rev, failure_mode
+                ),
+            )
+            for rev, user_prompt in targets
+        )
+    )
+
+    had_error = False
+    for (rev, _), call_res in zip(targets, results):
         err_msg = call_res.error_message
         verdict: Optional[str] = None
         reasoning = ""

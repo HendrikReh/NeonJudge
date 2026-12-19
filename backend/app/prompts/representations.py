@@ -11,7 +11,7 @@ from ..engine.moves import apply_move_notation
 from ..engine.render_png import render_board_png
 
 
-def _format_point_list(board: BoardState) -> str:
+def format_point_list(board: BoardState) -> str:
     you_pts = [f"{pt}-pt ({board.points[pt]})" for pt in range(24, 0, -1) if board.points[pt] > 0]
     opp_pts = [f"{pt}-pt ({-board.points[pt]})" for pt in range(24, 0, -1) if board.points[pt] < 0]
     return (
@@ -97,7 +97,7 @@ def render_board_representation(
     if board_rep == "structured_points":
         return (
             f"Board State (Player on Roll moves 24 -> 1):\n"
-            f"{_format_point_list(board)}\n"
+            f"{format_point_list(board)}\n"
             f"Pip Difference (You - Opp): {board.pip_diff:+d}",
             None,
         )
@@ -119,9 +119,9 @@ def render_board_representation(
         hits = [s.to_pt for s in steps if s.hit]
         return (
             f"BEFORE {target_move} (You move 24 -> 1):\n"
-            f"{_format_point_list(board)}\n\n"
+            f"{format_point_list(board)}\n\n"
             f"AFTER {target_move}:\n"
-            f"{_format_point_list(after_board)}\n"
+            f"{format_point_list(after_board)}\n"
             f"- Hits inflicted: {hits if hits else 'None'}\n"
             f"- Your resulting blots: {[f'{p}-pt' for p in you_blots_after] or 'None'}\n"
             f"- Pip diff after move: {after_board.pip_diff:+d} (You {after_board.you_pips} vs Opp {after_board.opp_pips})\n"
@@ -150,7 +150,7 @@ def render_board_representation(
     # Default: structured_xgid
     return (
         f"Board State (Player on Roll moves 24 -> 1):\n"
-        f"{_format_point_list(board)}\n"
+        f"{format_point_list(board)}\n"
         f"Pip Difference (You - Opp): {board.pip_diff:+d}\n"
         f"{xgid_footer}",
         None,

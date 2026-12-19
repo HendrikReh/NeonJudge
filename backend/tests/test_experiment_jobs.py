@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
+from app.config import settings
 from app.db.database import Base, get_db
 from app.db.models import ExperimentRun, LLMResponse
 from app.db.schemas import ExperimentLaunchRequest, ModelSpec
@@ -38,7 +39,7 @@ def env(tmp_path):
 
 @pytest.fixture()
 def fast_retries(monkeypatch):
-    monkeypatch.setattr(orchestrator, "BACKOFF_SECONDS", 0.0)
+    monkeypatch.setattr(settings.runner, "backoff_s", 0.0)
     monkeypatch.setattr(orchestrator, "_semaphores", weakref.WeakKeyDictionary())
 
 
@@ -86,7 +87,7 @@ def test_cancel_stops_new_calls_and_resume_fills_only_missing_items(env, fast_re
         return LLMCallResult(response_text=f"{kwargs['target_move']} is best.")
 
     monkeypatch.setattr(orchestrator, "_invoke_provider", fake_provider)
-    monkeypatch.setattr(orchestrator, "PROVIDER_CONCURRENCY", {"fake": 1})
+    monkeypatch.setattr(settings.runner, "concurrency", {"fake": 1})
 
     assert asyncio.run(orchestrator.process_run(factory, run_id)) == "cancelled"
     status, items, _ = _run_state(factory, run_id)
@@ -140,7 +141,7 @@ def test_calls_respect_the_per_provider_concurrency_limit(env, fast_retries, mon
         return LLMCallResult(response_text="ok")
 
     monkeypatch.setattr(orchestrator, "_invoke_provider", slow)
-    monkeypatch.setattr(orchestrator, "PROVIDER_CONCURRENCY", {"fake": 2})
+    monkeypatch.setattr(settings.runner, "concurrency", {"fake": 2})
     run_ids = [_one_run(factory, benchmark_id, model_id=f"m{i}") for i in range(3)]
 
     asyncio.run(orchestrator.process_runs(factory, run_ids))

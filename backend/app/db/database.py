@@ -23,6 +23,9 @@ def make_engine(db_url: str | None = None):
         cursor = dbapi_conn.cursor()
         cursor.execute("PRAGMA journal_mode=WAL;")
         cursor.execute("PRAGMA foreign_keys=ON;")
+        # WAL makes NORMAL durable across app crashes; background runs and requests write concurrently.
+        cursor.execute("PRAGMA synchronous=NORMAL;")
+        cursor.execute("PRAGMA busy_timeout=5000;")
         cursor.close()
 
     return eng

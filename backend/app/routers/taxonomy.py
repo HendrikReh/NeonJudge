@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 
 from ..db.database import get_db
 from ..db.models import Benchmark, FailureMode, ResponseReview, ReviewSession
+from ..db.queries import get_or_404
 from ..db.schemas import AssignFailureModeRequest, FailureModeCreate, FailureModeUpdate
 
 router = APIRouter(prefix="/api/taxonomy", tags=["taxonomy"])
@@ -58,9 +59,7 @@ CLUSTER_HEURISTICS = [
 
 @router.get("/{benchmark_id}")
 def get_taxonomy_workspace(benchmark_id: int, db: Session = Depends(get_db)):
-    bm = db.query(Benchmark).filter(Benchmark.id == benchmark_id).first()
-    if not bm:
-        raise HTTPException(status_code=404, detail="Benchmark not found")
+    get_or_404(db, Benchmark, benchmark_id, "Benchmark")
 
     modes = (
         db.query(FailureMode)
@@ -126,9 +125,7 @@ def get_taxonomy_workspace(benchmark_id: int, db: Session = Depends(get_db)):
 
 @router.post("/{benchmark_id}")
 def create_failure_mode(benchmark_id: int, req: FailureModeCreate, db: Session = Depends(get_db)):
-    bm = db.query(Benchmark).filter(Benchmark.id == benchmark_id).first()
-    if not bm:
-        raise HTTPException(status_code=404, detail="Benchmark not found")
+    get_or_404(db, Benchmark, benchmark_id, "Benchmark")
     code = re.sub(r"[^A-Z0-9_]+", "_", req.code.upper()).strip("_") or "CUSTOM_FAILURE"
     fm = FailureMode(
         benchmark_id=benchmark_id,
@@ -152,9 +149,7 @@ def create_failure_mode(benchmark_id: int, req: FailureModeCreate, db: Session =
 
 @router.patch("/mode/{mode_id}")
 def update_failure_mode(mode_id: int, req: FailureModeUpdate, db: Session = Depends(get_db)):
-    fm = db.query(FailureMode).filter(FailureMode.id == mode_id).first()
-    if not fm:
-        raise HTTPException(status_code=404, detail="Failure mode not found")
+    fm = get_or_404(db, FailureMode, mode_id, "Failure mode")
     if req.code is not None:
         fm.code = re.sub(r"[^A-Z0-9_]+", "_", req.code.upper()).strip("_") or fm.code
     if req.name is not None:
@@ -170,9 +165,7 @@ def update_failure_mode(mode_id: int, req: FailureModeUpdate, db: Session = Depe
 
 @router.delete("/mode/{mode_id}")
 def delete_failure_mode(mode_id: int, db: Session = Depends(get_db)):
-    fm = db.query(FailureMode).filter(FailureMode.id == mode_id).first()
-    if not fm:
-        raise HTTPException(status_code=404, detail="Failure mode not found")
+    fm = get_or_404(db, FailureMode, mode_id, "Failure mode")
     db.delete(fm)
     db.commit()
     return {"deleted": mode_id}

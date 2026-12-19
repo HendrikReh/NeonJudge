@@ -144,8 +144,17 @@ class ExperimentRun(Base):
     responses: Mapped[list["LLMResponse"]] = relationship(back_populates="run", cascade="all, delete-orphan")
 
     @property
+    def params(self) -> dict:
+        """Launch parameters, parsed once per params_json value (analytics reads them per review)."""
+        cached = self.__dict__.get("_params_cache")
+        if cached is None or cached[0] is not self.params_json:
+            cached = (self.params_json, json.loads(self.params_json or "{}"))
+            self.__dict__["_params_cache"] = cached
+        return cached[1]
+
+    @property
     def effort(self) -> Optional[str]:
-        return json.loads(self.params_json or "{}").get("effort")
+        return self.params.get("effort")
 
     @property
     def model_label(self) -> str:
@@ -155,14 +164,14 @@ class ExperimentRun(Base):
     @property
     def prompt_snapshot(self) -> Optional[dict]:
         """The prompt version this run was launched with, copied in so deleting the template changes nothing."""
-        return json.loads(self.params_json or "{}").get("prompt")
+        return self.params.get("prompt")
 
     @property
     def prompt_label(self) -> str:
         snap = self.prompt_snapshot
         if snap:
             return f"{snap['name']} v{snap['version']}"
-        custom = (json.loads(self.params_json or "{}").get("prompt_label") or "").strip()
+        custom = (self.params.get("prompt_label") or "").strip()
         return custom or "built-in"
 
 

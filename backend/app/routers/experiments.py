@@ -9,11 +9,13 @@ from typing import Optional
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from fastapi.responses import FileResponse
+from sqlalchemy import case, func
 from sqlalchemy.orm import Session, sessionmaker
 
 from ..config import settings
 from ..db.database import get_db
 from ..db.models import Benchmark, BenchmarkItem, ExperimentRun, LLMResponse
+from ..db.queries import get_or_404
 from ..db.schemas import (
     ExperimentLaunchRequest,
     ExternalTraceImportRequest,
@@ -52,20 +54,8 @@ def get_provider_settings():
 
 @router.post("/providers")
 def update_provider_settings(req: ProviderSettingsUpdate):
-    if req.omlx_base_url is not None:
-        settings.omlx_base_url = req.omlx_base_url
-    if req.omlx_api_key is not None:
-        settings.omlx_api_key = req.omlx_api_key
-    if req.openai_api_key is not None:
-        settings.openai_api_key = req.openai_api_key
-    if req.openai_base_url is not None:
-        settings.openai_base_url = req.openai_base_url
-    if req.anthropic_api_key is not None:
-        settings.anthropic_api_key = req.anthropic_api_key
-    if req.gemini_api_key is not None:
-        settings.gemini_api_key = req.gemini_api_key
-    if req.openrouter_api_key is not None:
-        settings.openrouter_api_key = req.openrouter_api_key
+    for key, value in req.model_dump(exclude_none=True).items():
+        setattr(settings, key, value)
     return get_provider_settings()
 
 
@@ -79,8 +69,57 @@ def _session_factory(db: Session) -> sessionmaker:
     return sessionmaker(bind=db.get_bind(), autocommit=False, autoflush=False)
 
 
-def _serialize_run(r: ExperimentRun, total_items: int) -> dict:
-    params = json.loads(r.params_json or "{}")
+def _response_stats(db: Session, run_ids: list[int]) -> dict[int, dict]:
+    """Per-run response counts and totals, aggregated in SQL (the run list is polled during runs)."""
+    if not run_ids:
+        return {}
+    rows = (
+        db.query(
+            LLMResponse.run_id,
+            func.count(LLMResponse.id),
+            func.sum(case((LLMResponse.code_eval_passed.is_(True), 1), else_=0)),
+            func.sum(case((LLMResponse.error_message.isnot(None) & (LLMResponse.error_message != ""), 1), else_=0)),
+            func.coalesce(func.sum(LLMResponse.tokens_per_sec), 0.0),
+            func.coalesce(func.sum(LLMResponse.cost_usd), 0.0),
+        )
+        .filter(LLMResponse.run_id.in_(run_ids))
+        .group_by(LLMResponse.run_id)
+        .all()
+    )
+    first_error_ids = (
+        db.query(func.min(LLMResponse.id))
+        .filter(LLMResponse.run_id.in_(run_ids), LLMResponse.error_message.isnot(None), LLMResponse.error_message != "")
+        .group_by(LLMResponse.run_id)
+    )
+    first_errors = dict(
+        db.query(LLMResponse.run_id, LLMResponse.error_message).filter(LLMResponse.id.in_(first_error_ids)).all()
+    )
+    return {
+        run_id: {
+            "response_count": n,
+            "code_eval_pass_count": int(passed or 0),
+            "error_count": int(errors or 0),
+            "first_error": first_errors.get(run_id),
+            "avg_tps": round(float(tps_sum) / max(1, n), 1),
+            "total_cost_usd": round(float(cost_sum), 4),
+        }
+        for run_id, n, passed, errors, tps_sum, cost_sum in rows
+    }
+
+
+_EMPTY_STATS = {
+    "response_count": 0,
+    "code_eval_pass_count": 0,
+    "error_count": 0,
+    "first_error": None,
+    "avg_tps": 0.0,
+    "total_cost_usd": 0.0,
+}
+
+
+def _serialize_run(r: ExperimentRun, total_items: int, stats: dict) -> dict:
+    params = r.params
+    n_samples = run_samples(r)
     return {
         "id": r.id,
         "benchmark_id": r.benchmark_id,
@@ -97,15 +136,16 @@ def _serialize_run(r: ExperimentRun, total_items: int) -> dict:
         "status": r.status,
         "created_at": r.created_at.isoformat(),
         "total_items": total_items,
-        "n_samples": run_samples(r),
-        "expected_responses": total_items * run_samples(r),
-        "response_count": len(r.responses),
-        "code_eval_pass_count": sum(1 for resp in r.responses if resp.code_eval_passed),
-        "error_count": sum(1 for resp in r.responses if resp.error_message),
-        "first_error": next((resp.error_message for resp in r.responses if resp.error_message), None),
-        "avg_tps": round(sum(resp.tokens_per_sec for resp in r.responses) / max(1, len(r.responses)), 1),
-        "total_cost_usd": round(sum(resp.cost_usd for resp in r.responses), 4),
+        "n_samples": n_samples,
+        "expected_responses": total_items * n_samples,
+        **stats,
     }
+
+
+def _serialize_runs(db: Session, runs: list[ExperimentRun]) -> list[dict]:
+    totals = _item_counts(db, {r.benchmark_id for r in runs})
+    stats = _response_stats(db, [r.id for r in runs])
+    return [_serialize_run(r, totals.get(r.benchmark_id, 0), stats.get(r.id, _EMPTY_STATS)) for r in runs]
 
 
 def _canonical_xgid(xgid: Optional[str]) -> Optional[str]:
@@ -131,9 +171,15 @@ def _canonical_xgid(xgid: Optional[str]) -> Optional[str]:
 
 
 def _item_counts(db: Session, benchmark_ids: set[int]) -> dict[int, int]:
-    return {
-        bid: db.query(BenchmarkItem).filter(BenchmarkItem.benchmark_id == bid).count() for bid in benchmark_ids
-    }
+    if not benchmark_ids:
+        return {}
+    rows = (
+        db.query(BenchmarkItem.benchmark_id, func.count(BenchmarkItem.id))
+        .filter(BenchmarkItem.benchmark_id.in_(benchmark_ids))
+        .group_by(BenchmarkItem.benchmark_id)
+        .all()
+    )
+    return {bid: 0 for bid in benchmark_ids} | dict(rows)
 
 
 @router.post("/run")
@@ -146,16 +192,13 @@ def run_experiments(req: ExperimentLaunchRequest, background: BackgroundTasks, d
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     background.add_task(process_runs, _session_factory(db), [r.id for r in runs])
-    total = _item_counts(db, {req.benchmark_id})[req.benchmark_id]
-    return {"runs_created": len(runs), "runs": [_serialize_run(r, total) for r in runs]}
+    return {"runs_created": len(runs), "runs": _serialize_runs(db, runs)}
 
 
 @router.post("/import-traces")
 def import_external_traces(req: ExternalTraceImportRequest, db: Session = Depends(get_db)):
     """Import finished LLM traces generated by an external system (e.g. NeonDojo) and score them."""
-    bm = db.get(Benchmark, req.benchmark_id)
-    if bm is None:
-        raise HTTPException(status_code=404, detail="Benchmark not found")
+    get_or_404(db, Benchmark, req.benchmark_id, "Benchmark")
 
     if req.framing_mode == CHOOSE_MOVE:
         if req.prompt_mode != "position_only":
@@ -308,7 +351,7 @@ def import_external_traces(req: ExternalTraceImportRequest, db: Session = Depend
     db.refresh(run)
     return {
         "imported_traces": len(resolved),
-        "run": _serialize_run(run, len(bm_items)),
+        "run": _serialize_runs(db, [run])[0],
     }
 
 
@@ -317,16 +360,11 @@ def list_runs(benchmark_id: Optional[int] = Query(default=None), db: Session = D
     q = db.query(ExperimentRun).order_by(ExperimentRun.created_at.desc())
     if benchmark_id is not None:
         q = q.filter(ExperimentRun.benchmark_id == benchmark_id)
-    rows = q.all()
-    totals = _item_counts(db, {r.benchmark_id for r in rows})
-    return [_serialize_run(r, totals[r.benchmark_id]) for r in rows]
+    return _serialize_runs(db, q.all())
 
 
 def _get_run(db: Session, run_id: int) -> ExperimentRun:
-    run = db.get(ExperimentRun, run_id)
-    if run is None:
-        raise HTTPException(status_code=404, detail="Experiment run not found")
-    return run
+    return get_or_404(db, ExperimentRun, run_id, "Experiment run")
 
 
 @router.post("/runs/{run_id}/cancel")
@@ -336,7 +374,7 @@ def cancel_experiment_run(run_id: int, db: Session = Depends(get_db)):
     if run.status not in ("queued", "running"):
         raise HTTPException(status_code=409, detail=f"Run is {run.status}, not queued or running")
     cancel_run(db, run)
-    return _serialize_run(run, _item_counts(db, {run.benchmark_id})[run.benchmark_id])
+    return _serialize_runs(db, [run])[0]
 
 
 @router.post("/runs/{run_id}/resume")
@@ -348,7 +386,7 @@ def resume_experiment_run(run_id: int, background: BackgroundTasks, db: Session 
     if not requeue_run(db, run):
         raise HTTPException(status_code=409, detail=f"Run is {run.status}; only cancelled, interrupted or failed runs resume")
     background.add_task(process_runs, _session_factory(db), [run.id])
-    return _serialize_run(run, _item_counts(db, {run.benchmark_id})[run.benchmark_id])
+    return _serialize_runs(db, [run])[0]
 
 
 @router.get("/renders/{filename}")

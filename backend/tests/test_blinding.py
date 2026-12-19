@@ -174,6 +174,8 @@ def test_open_blind_session_leaks_no_identity_through_analytics_judges_or_export
     assert analytics["labeled_traces"] == len(reviews)
     assert analytics["leaderboard"] == [] and analytics["archetype_matrix"] == []
     assert leaked(analytics) == set()
+    assert analytics["prompt_version_ablation"] == []
+    assert '"prompt_label"' not in json.dumps(analytics)
     assert leaked(judge.json()) == set()
     assert leaked(client.get(f"/api/judges/session/{sess_id}").json()) == set()
     for fmt in ("json", "csv", "narrative.md"):

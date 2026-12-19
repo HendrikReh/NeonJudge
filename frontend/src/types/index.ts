@@ -265,3 +265,27 @@ export interface ExperimentRunSummary {
   avg_tps: number;
   total_cost_usd: number;
 }
+
+export interface ProviderSettings {
+  omlx_base_url: string;
+  has_omlx_key: boolean;
+  openai_base_url: string;
+  has_openai_key: boolean;
+  has_anthropic_key: boolean;
+  has_gemini_key: boolean;
+  has_openrouter_key: boolean;
+}
+
+/** Options and defaults served by GET /api/meta (backend/neonjudge.toml). */
+export interface AppMeta {
+  version: string;
+  board_reps: Array<{ id: string; label: string }>;
+  choose_move_blocked: string[];
+  defaults: {
+    model: { temperature: number; max_tokens: number };
+    judge: { temperature: number; max_tokens: number };
+    omlx_base_url: string;
+    mock_models: string[];
+  };
+  ui: { run_poll_interval_ms: number };
+}

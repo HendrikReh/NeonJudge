@@ -1,6 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { api } from '../api/client';
-import type { BenchmarkSummary, ExperimentRunStatus, ExperimentRunSummary, PromptTemplateData } from '../types';
+import type {
+  AppMeta,
+  BenchmarkSummary,
+  ExperimentRunStatus,
+  ExperimentRunSummary,
+  PromptTemplateData,
+  ProviderSettings,
+} from '../types';
 import { BUTTON_SECONDARY, CARD, FIELD, SegmentedControl, cx } from '../components/ui/primitives';
 
 interface Props {
@@ -10,17 +17,7 @@ interface Props {
   onSessionCreated: (sessionId: number) => void;
 }
 
-const BOARD_REPS = [
-  { id: 'structured_points', label: 'Structured Point List (No Raw XGID)' },
-  { id: 'structured_xgid', label: 'Structured Point List + XGID' },
-  { id: 'ascii_board', label: 'GNUbg ASCII Board' },
-  { id: 'before_after_diff', label: 'Before + After Diff' },
-  { id: 'vision_png', label: 'Rendered Board PNG (Vision)' },
-];
-
 type Task = 'explain' | 'choose_move';
-// Blind move selection must not see the answer: no engine data, no board format that draws the target play.
-const CHOOSE_MOVE_BLOCKED = new Set(['engine_grounded', 'before_after_diff']);
 
 export const ExperimentRunnerPage: React.FC<Props> = ({
   benchmarks,
@@ -28,33 +25,31 @@ export const ExperimentRunnerPage: React.FC<Props> = ({
   onSelectBenchmark,
   onSessionCreated,
 }) => {
-  const [omlxUrl, setOmlxUrl] = useState('http://127.0.0.1:8080/v1');
+  const [meta, setMeta] = useState<AppMeta | null>(null);
+  const [omlxUrl, setOmlxUrl] = useState('');
   const [omlxKey, setOmlxKey] = useState('');
   const [omlxModels, setOmlxModels] = useState<string[]>([]);
   const [omlxReachable, setOmlxReachable] = useState<boolean | null>(null);
-  const [providerStatus, setProviderStatus] = useState<any>(null);
+  const [providerStatus, setProviderStatus] = useState<ProviderSettings | null>(null);
 
   const [openaiKey, setOpenaiKey] = useState('');
   const [anthropicKey, setAnthropicKey] = useState('');
   const [geminiKey, setGeminiKey] = useState('');
 
   // Selected experiment matrix
-  const [selectedModels, setSelectedModels] = useState<Array<{ provider: string; model_id: string }>>([
-    { provider: 'mock', model_id: 'demo-grandmaster-opus' },
-    { provider: 'mock', model_id: 'demo-local-quant-omlx' },
-    { provider: 'mock', model_id: 'demo-concise-gemini' },
-  ]);
+  const [selectedModels, setSelectedModels] = useState<Array<{ provider: string; model_id: string }>>([]);
   const [customProvider, setCustomProvider] = useState('omlx');
   const [customModelId, setCustomModelId] = useState('');
   const [promptModes, setPromptModes] = useState<string[]>(['position_only', 'engine_grounded']);
   const [boardReps, setBoardReps] = useState<string[]>(['structured_points']);
   const [savedPrompts, setSavedPrompts] = useState<PromptTemplateData[]>([]);
   const [selectedPromptIds, setSelectedPromptIds] = useState<number[]>([]);
-  const [maxTokens, setMaxTokens] = useState<number>(4096);
+  const [maxTokens, setMaxTokens] = useState<number | null>(null);
   const [enableThinking, setEnableThinking] = useState<'default' | 'off' | 'on'>('default');
   const [nSamples, setNSamples] = useState<number>(1);
   const [task, setTask] = useState<Task>('explain');
-  const allowed = (id: string) => task === 'explain' || !CHOOSE_MOVE_BLOCKED.has(id);
+  // Blind move selection must not see the answer: the backend lists the prompt modes and formats it blocks.
+  const allowed = (id: string) => task === 'explain' || !meta?.choose_move_blocked.includes(id);
   const activePromptModes = promptModes.filter(allowed);
   const activeBoardReps = boardReps.filter(allowed);
   const promptMultiplier = Math.max(1, selectedPromptIds.length);
@@ -75,6 +70,12 @@ export const ExperimentRunnerPage: React.FC<Props> = ({
   };
 
   useEffect(() => {
+    api.getMeta().then(m => {
+      setMeta(m);
+      setMaxTokens(prev => prev ?? m.defaults.model.max_tokens);
+      setSelectedModels(prev => (prev.length ? prev : m.defaults.mock_models.map(model_id => ({ provider: 'mock', model_id }))));
+      setOmlxUrl(prev => prev || m.defaults.omlx_base_url);
+    }).catch(() => {});
     api.getProviderSettings().then(s => {
       setProviderStatus(s);
       setOmlxUrl(s.omlx_base_url);
@@ -90,9 +91,9 @@ export const ExperimentRunnerPage: React.FC<Props> = ({
   const hasActiveRuns = runs.some(r => ACTIVE.includes(r.status));
   useEffect(() => {
     if (!hasActiveRuns) return;
-    const timer = window.setInterval(() => loadRuns().catch(() => {}), 1500);
+    const timer = window.setInterval(() => loadRuns().catch(() => {}), meta?.ui.run_poll_interval_ms ?? 1500);
     return () => window.clearInterval(timer);
-  }, [hasActiveRuns, activeBenchmarkId]);
+  }, [hasActiveRuns, activeBenchmarkId, meta]);
 
   const handleRunAction = async (action: () => Promise<unknown>) => {
     try {
@@ -151,7 +152,7 @@ export const ExperimentRunnerPage: React.FC<Props> = ({
       const thinkingFlag = enableThinking === 'default' ? null : enableThinking === 'on';
       const res = await api.runExperiments({
         benchmark_id: activeBenchmarkId,
-        models: selectedModels.map(m => ({ ...m, max_tokens: maxTokens, enable_thinking: thinkingFlag })),
+        models: selectedModels.map(m => ({ ...m, ...(maxTokens ? { max_tokens: maxTokens } : {}), enable_thinking: thinkingFlag })),
         prompt_modes: activePromptModes,
         board_reps: activeBoardReps,
         prompt_template_ids: selectedPromptIds,
@@ -293,9 +294,9 @@ export const ExperimentRunnerPage: React.FC<Props> = ({
             </div>
 
             <div className="grid grid-cols-1 gap-2 pt-2 border-t border-slate-800">
-              <input type="password" value={openaiKey} onChange={e => setOpenaiKey(e.target.value)} placeholder={`OpenAI API Key ${providerStatus?.has_openai_key ? '(configured)' : ''}`} className="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5" />
-              <input type="password" value={anthropicKey} onChange={e => setAnthropicKey(e.target.value)} placeholder={`Anthropic API Key ${providerStatus?.has_anthropic_key ? '(configured)' : ''}`} className="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5" />
-              <input type="password" value={geminiKey} onChange={e => setGeminiKey(e.target.value)} placeholder={`Google Gemini API Key ${providerStatus?.has_gemini_key ? '(configured)' : ''}`} className="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5" />
+              <input type="password" value={openaiKey} onChange={e => setOpenaiKey(e.target.value)} placeholder={`OpenAI API Key ${providerStatus?.has_openai_key ? '(configured)' : ''}`} className={FIELD} />
+              <input type="password" value={anthropicKey} onChange={e => setAnthropicKey(e.target.value)} placeholder={`Anthropic API Key ${providerStatus?.has_anthropic_key ? '(configured)' : ''}`} className={FIELD} />
+              <input type="password" value={geminiKey} onChange={e => setGeminiKey(e.target.value)} placeholder={`Google Gemini API Key ${providerStatus?.has_gemini_key ? '(configured)' : ''}`} className={FIELD} />
               <button onClick={handleSaveProviders} className={cx(BUTTON_SECONDARY, 'font-medium')}>
                 Save Provider Config
               </button>
@@ -416,7 +417,7 @@ export const ExperimentRunnerPage: React.FC<Props> = ({
               </div>
               <div>
                 <div className="text-slate-400 mb-1.5">Board Representation Axis</div>
-                {BOARD_REPS.map(rep => (
+                {(meta?.board_reps ?? []).map(rep => (
                   <label key={rep.id} className={`flex items-center gap-2 py-0.5 cursor-pointer ${allowed(rep.id) ? '' : 'opacity-40'}`}>
                     <input
                       type="checkbox"
@@ -489,7 +490,7 @@ export const ExperimentRunnerPage: React.FC<Props> = ({
                 <label className="flex items-center gap-2 text-slate-400">
                   <span>Max Tokens:</span>
                   <select
-                    value={maxTokens}
+                    value={maxTokens ?? ''}
                     onChange={e => setMaxTokens(Number(e.target.value))}
                     className="rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 font-mono text-slate-100"
                   >

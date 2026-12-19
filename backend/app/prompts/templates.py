@@ -10,7 +10,6 @@ from typing import List, Optional, Tuple
 from ..engine.board import BoardState
 from .representations import render_board_representation
 
-
 SYSTEM_PROMPT = (
     "You are a world-class backgammon coach explaining why a specific checkerplay is correct. "
     "Always reference exact point numbers from the player-on-roll's perspective (moving 24 -> 1). "
@@ -28,6 +27,14 @@ CHOOSE_MOVE_SYSTEM_PROMPT = (
 CHOOSE_MOVE = "choose_move"
 # Board formats that show the target play cannot be used when the model must find it.
 CHOOSE_MOVE_EXCLUDED_REPS = ("before_after_diff",)
+# Board formats a run can use, with the label the Experiment Runner shows (served by GET /api/meta).
+BOARD_REPS = {
+    "structured_points": "Structured Point List (No Raw XGID)",
+    "structured_xgid": "Structured Point List + XGID",
+    "ascii_board": "GNUbg ASCII Board",
+    "before_after_diff": "Before + After Diff",
+    "vision_png": "Rendered Board PNG (Vision)",
+}
 
 
 _TASK_SINGLE = (

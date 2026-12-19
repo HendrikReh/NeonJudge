@@ -1,39 +1,15 @@
-"""Base runner protocol, thinking-trace extractor, and pricing table."""
+"""Base runner result type, cost estimate, thinking-trace extractor and image encoding."""
 
 from __future__ import annotations
 
 import base64
 import re
 from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path
 from typing import Optional, Tuple
 
-# Approximate USD per 1M tokens (input, output) for cost telemetry estimation
-MODEL_PRICING_PER_1M: dict[str, Tuple[float, float]] = {
-    "gpt-4o": (2.50, 10.00),
-    "gpt-4o-mini": (0.15, 0.60),
-    "gpt-4.1": (2.00, 8.00),
-    "o3": (2.00, 8.00),
-    "o4-mini": (1.10, 4.40),
-    "claude-fable-5-2": (8.00, 40.00),
-    "claude-fable-5": (10.00, 50.00),
-    "claude-mythos-5-2": (8.00, 40.00),
-    "claude-mythos-5": (10.00, 50.00),
-    "claude-opus-5-5": (4.00, 20.00),
-    "claude-opus-5": (5.00, 25.00),
-    "claude-opus-4-8": (5.00, 25.00),
-    "claude-opus-4-7": (5.00, 25.00),
-    "claude-opus-4-6": (5.00, 25.00),
-    "claude-opus-4-5": (5.00, 25.00),
-    "claude-opus-4": (15.00, 75.00),
-    "claude-sonnet-5": (2.00, 10.00),
-    "claude-sonnet-4": (3.00, 15.00),
-    "claude-haiku-5-5": (0.10, 0.50),
-    "claude-haiku-4-5": (1.00, 5.00),
-    "claude-3-7-sonnet": (3.00, 15.00),
-    "gemini-2.5-pro": (1.25, 10.00),
-    "gemini-2.5-flash": (0.15, 0.60),
-}
+from ..config import settings
 
 
 @dataclass
@@ -50,16 +26,15 @@ class LLMCallResult:
 
 
 def estimate_cost_usd(provider: str, model_id: str, input_tokens: int, output_tokens: int) -> float:
+    """Approximate cost from the `[pricing]` table in neonjudge.toml; local and mock providers are free."""
     if provider in ("omlx", "mock"):
         return 0.0
     mid = model_id.lower()
+    table = settings.pricing.models
     # Longest key first, so "claude-opus-4-8" wins over the older "claude-opus-4" rate.
-    for prefix in sorted(MODEL_PRICING_PER_1M, key=len, reverse=True):
-        in_rate, out_rate = MODEL_PRICING_PER_1M[prefix]
-        if prefix in mid:
-            return round((input_tokens / 1_000_000) * in_rate + (output_tokens / 1_000_000) * out_rate, 5)
-    # Conservative fallback estimate
-    return round((input_tokens / 1_000_000) * 2.0 + (output_tokens / 1_000_000) * 8.0, 5)
+    prefix = next((k for k in sorted(table, key=len, reverse=True) if k in mid), None)
+    in_rate, out_rate = table[prefix] if prefix else settings.pricing.fallback
+    return round((input_tokens / 1_000_000) * in_rate + (output_tokens / 1_000_000) * out_rate, 5)
 
 
 _QUERY_KEY_RE = re.compile(r"(?i)([?&](?:key|api_key|apikey|access_token)=)[^&\s'\"]+")
@@ -92,4 +67,10 @@ def encode_image_base64(image_path: Optional[str]) -> Optional[str]:
     p = Path(image_path)
     if not p.exists():
         return None
-    return base64.b64encode(p.read_bytes()).decode("ascii")
+    return _encode_file(str(p), p.stat().st_mtime_ns)
+
+
+@lru_cache(maxsize=64)
+def _encode_file(path: str, _mtime_ns: int) -> str:
+    # Rendered PNGs are content-addressed, so repeated samples of one position reuse the encoding.
+    return base64.b64encode(Path(path).read_bytes()).decode("ascii")

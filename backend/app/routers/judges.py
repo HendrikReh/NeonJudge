@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from ..blinding import blind_judge_validation
 from ..db.database import get_db
 from ..db.models import FailureMode, LLMJudgeRun, ReviewSession
+from ..db.queries import get_or_404, session_with_traces_or_404
 from ..db.schemas import LLMJudgeRunRequest
 from ..evals.llm_judge import (
     build_default_judge_prompt,
@@ -28,9 +29,7 @@ def get_default_judge_prompt(
 ):
     fm = None
     if failure_mode_id is not None:
-        fm = db.query(FailureMode).filter(FailureMode.id == failure_mode_id).first()
-        if not fm:
-            raise HTTPException(status_code=404, detail="Failure mode not found")
+        fm = get_or_404(db, FailureMode, failure_mode_id, "Failure mode")
     return {
         "failure_mode_id": failure_mode_id,
         "prompt_template": build_default_judge_prompt(fm),
@@ -39,9 +38,7 @@ def get_default_judge_prompt(
 
 @router.get("/session/{session_id}")
 def list_session_judge_runs(session_id: int, db: Session = Depends(get_db)):
-    session = db.query(ReviewSession).filter(ReviewSession.id == session_id).first()
-    if not session:
-        raise HTTPException(status_code=404, detail="Review session not found")
+    session = session_with_traces_or_404(db, session_id)
     return blind_judge_validation(summarize_session_judge_runs(db, session), session)
 
 
@@ -63,9 +60,7 @@ async def run_llm_judge(req: LLMJudgeRunRequest, db: Session = Depends(get_db)):
 
 @router.delete("/{judge_run_id}")
 def delete_judge_run(judge_run_id: int, db: Session = Depends(get_db)):
-    jr = db.query(LLMJudgeRun).filter(LLMJudgeRun.id == judge_run_id).first()
-    if not jr:
-        raise HTTPException(status_code=404, detail="Judge run not found")
+    jr = get_or_404(db, LLMJudgeRun, judge_run_id, "Judge run")
     db.delete(jr)
     db.commit()
     return {"deleted": judge_run_id}
