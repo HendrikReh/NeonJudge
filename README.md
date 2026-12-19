@@ -51,8 +51,10 @@ cd backend
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -e ".[dev]"
-uvicorn app.main:app --reload --port 8000
+python -m app.main
 ```
+
+Defaults to `http://127.0.0.1:8001` so it does not collide with local oMLX on `:8000` (override via `BACKEND_HOST` / `BACKEND_PORT` in `backend/.env`).
 
 ### 2. Start the Frontend (React + Vite + Tailwind)
 
@@ -62,11 +64,11 @@ npm install
 npm run dev
 ```
 
-Open `http://localhost:5173` and click **Seed Demo Workspace** to walk through the complete blinded **Open Coding → Axial Coding → Pass-All & TPR/TNR** loop immediately, or upload `sample_data/demo_match.mat` (or your own `.xg`/`.sgf`/`.mat`/`.bgf` matches).
+Defaults to `http://127.0.0.1:5173` proxying `/api` to `http://127.0.0.1:8001` (override via `VITE_PORT`, `VITE_BACKEND_PORT`, or `VITE_API_TARGET`). Open `http://localhost:5173` and click **Seed Demo Workspace** to walk through the complete blinded **Open Coding → Axial Coding → Pass-All & TPR/TNR** loop immediately, or upload `sample_data/demo_match.mat` (or your own `.xg`/`.sgf`/`.mat`/`.bgf` matches).
 
 ### 3. Connect Local oMLX (Apple Silicon)
 
-Start your local oMLX server (default `http://127.0.0.1:8080/v1`), open **2. Experiment Runner**, and click **Discover** to pull loaded MLX models automatically with live `tokens/sec` and latency telemetry (`$0` local cost).
+Start your local oMLX server (e.g. `http://127.0.0.1:8000/v1` or `:8080/v1`), configure `OMLX_BASE_URL` and `OMLX_API_KEY` in `backend/.env` (or in **2. Experiment Runner**), and click **Discover** to pull loaded MLX models automatically with live `tokens/sec` and latency telemetry (`$0` local cost).
 
 ---
 

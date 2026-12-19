@@ -24,6 +24,7 @@ router = APIRouter(prefix="/api/experiments", tags=["experiments"])
 def get_provider_settings():
     return {
         "omlx_base_url": settings.omlx_base_url,
+        "has_omlx_key": bool(settings.omlx_api_key),
         "openai_base_url": settings.openai_base_url,
         "has_openai_key": bool(settings.openai_api_key),
         "has_anthropic_key": bool(settings.anthropic_api_key),
@@ -98,6 +99,8 @@ def list_runs(benchmark_id: Optional[int] = Query(default=None), db: Session = D
             "created_at": r.created_at.isoformat(),
             "response_count": len(r.responses),
             "code_eval_pass_count": sum(1 for resp in r.responses if resp.code_eval_passed),
+            "error_count": sum(1 for resp in r.responses if resp.error_message),
+            "first_error": next((resp.error_message for resp in r.responses if resp.error_message), None),
             "avg_tps": round(
                 sum(resp.tokens_per_sec for resp in r.responses) / max(1, len(r.responses)), 1
             ),

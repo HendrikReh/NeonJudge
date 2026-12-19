@@ -61,7 +61,7 @@ class ModelSpec(BaseModel):
     provider: str  # 'mock' | 'omlx' | 'openai' | 'anthropic' | 'gemini' | 'openrouter'
     model_id: str
     temperature: float = 0.2
-    max_tokens: int = 1024
+    max_tokens: int = 4096
 
 
 class ExperimentLaunchRequest(BaseModel):

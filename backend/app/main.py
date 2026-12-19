@@ -47,3 +47,9 @@ def health_check():
 @app.post("/api/seed-demo")
 async def seed_demo(db: Session = Depends(get_db)):
     return await seed_demo_workspace(db)
+
+
+if __name__ == "__main__":
+    import uvicorn
+
+    uvicorn.run("app.main:app", host=settings.backend_host, port=settings.backend_port, reload=True)
