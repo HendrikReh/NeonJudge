@@ -12,6 +12,7 @@ Runs are created `queued` and processed in the background (NeonJudge-xn1.15):
 from __future__ import annotations
 
 import asyncio
+import itertools
 import json
 import re
 import weakref
@@ -19,12 +20,12 @@ from typing import Callable, Dict, Iterable, List
 
 from sqlalchemy.orm import Session, sessionmaker
 
-from ..db.models import BenchmarkItem, ExperimentRun, LLMResponse
+from ..db.models import BenchmarkItem, ExperimentRun, LLMResponse, PromptTemplate
 from ..db.schemas import ExperimentLaunchRequest, ModelSpec
 from ..engine.board import BoardState
 from ..evals.code_checks import run_code_checks
 from ..evals.move_choice import score_move_choice
-from ..prompts.templates import CHOOSE_MOVE, CHOOSE_MOVE_EXCLUDED_REPS, build_checkerplay_prompt
+from ..prompts.templates import CHOOSE_MOVE, CHOOSE_MOVE_EXCLUDED_REPS, PromptText, build_checkerplay_prompt
 from .base import LLMCallResult
 from .mock_provider import call_mock_model
 from .registry import call_provider
@@ -146,34 +147,56 @@ def validate_launch(req: ExperimentLaunchRequest) -> None:
         raise ValueError(f"choose_move cannot use {', '.join(leaking)}: that board format shows the target play")
 
 
+def _prompt_snapshots(db: Session, ids: List[int]) -> List[dict | None]:
+    """Copies of the chosen prompt versions, stored on each run; [None] = built-in wording."""
+    if not ids:
+        return [None]
+    snapshots = []
+    for pid in dict.fromkeys(ids):
+        t = db.get(PromptTemplate, pid)
+        if t is None:
+            raise ValueError(f"prompt template {pid} does not exist")
+        snapshots.append(
+            {"id": t.id, "name": t.name, "version": t.version, **{f: getattr(t, f) for f in PromptText.field_names()}}
+        )
+    return snapshots
+
+
+def run_prompt(run: ExperimentRun) -> PromptText | None:
+    snap = run.prompt_snapshot
+    return PromptText.from_dict(snap) if snap else None
+
+
 def create_runs(db: Session, req: ExperimentLaunchRequest) -> List[ExperimentRun]:
-    """One `queued` run per (model, prompt_mode, board_rep)."""
+    """One `queued` run per (model, prompt_mode, board_rep, prompt version)."""
     validate_launch(req)
+    prompts = _prompt_snapshots(db, req.prompt_template_ids)
     runs: List[ExperimentRun] = []
-    for model in req.models:
-        for prompt_mode in req.prompt_modes:
-            for board_rep in req.board_reps:
-                run = ExperimentRun(
-                    benchmark_id=req.benchmark_id,
-                    model_provider=model.provider,
-                    model_id=model.model_id,
-                    prompt_mode=prompt_mode,
-                    board_rep=board_rep,
-                    framing_mode=req.framing_mode or "item_default",
-                    params_json=json.dumps(
-                        {
-                            "temperature": model.temperature,
-                            "max_tokens": model.max_tokens,
-                            "enable_thinking": model.enable_thinking,
-                            "effort": model.effort,
-                            "framing_override": req.framing_mode,
-                            "n_samples": req.n_samples,
-                        }
-                    ),
-                    status="queued",
-                )
-                db.add(run)
-                runs.append(run)
+    for model, prompt_mode, board_rep, prompt in itertools.product(
+        req.models, req.prompt_modes, req.board_reps, prompts
+    ):
+        run = ExperimentRun(
+            benchmark_id=req.benchmark_id,
+            model_provider=model.provider,
+            model_id=model.model_id,
+            prompt_mode=prompt_mode,
+            board_rep=board_rep,
+            framing_mode=req.framing_mode or "item_default",
+            params_json=json.dumps(
+                {
+                    "temperature": model.temperature,
+                    "max_tokens": model.max_tokens,
+                    "enable_thinking": model.enable_thinking,
+                    "effort": model.effort,
+                    "framing_override": req.framing_mode,
+                    "n_samples": req.n_samples,
+                    "prompt": prompt,
+                }
+            ),
+            status="queued",
+        )
+        db.add(run)
+        runs.append(run)
     db.commit()
     for run in runs:
         db.refresh(run)
@@ -236,6 +259,7 @@ async def _process_item(
             prompt_mode=prompt_mode,
             board_rep=board_rep,
             framing_mode=framing,
+            prompt=run_prompt(run),
         )
         away_player, away_opp = pos.away_player, pos.away_opp
 

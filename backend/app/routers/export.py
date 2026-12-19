@@ -256,7 +256,8 @@ def export_narrative_report(session_id: int, db: Session = Depends(get_db)):
     if fail_notes:
         for r in fail_notes:
             lines.append(
-                f"- **{r.response.run.model_label}** ({r.response.run.prompt_mode} / {r.response.run.board_rep}, "
+                f"- **{r.response.run.model_label}** ({r.response.run.prompt_mode} / {r.response.run.board_rep} / "
+                f"prompt {r.response.run.prompt_label}, "
                 f"Dice `{r.response.benchmark_item.position.dice}`): {r.open_coding_note.strip()}"
             )
     else:

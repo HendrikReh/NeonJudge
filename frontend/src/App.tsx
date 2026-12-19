@@ -5,9 +5,10 @@ import { AxialCodingPage } from './pages/AxialCodingPage';
 import { ExperimentRunnerPage } from './pages/ExperimentRunnerPage';
 import { ExpertReviewPage } from './pages/ExpertReviewPage';
 import { ImportPickerPage } from './pages/ImportPickerPage';
+import { PromptsPage } from './pages/PromptsPage';
 import type { BenchmarkSummary } from './types';
 
-type TabKey = 'import' | 'runner' | 'review' | 'axial' | 'analytics';
+type TabKey = 'import' | 'prompts' | 'runner' | 'review' | 'axial' | 'analytics';
 
 export const App: React.FC = () => {
   const [tab, setTab] = useState<TabKey>('review');
@@ -50,6 +51,7 @@ export const App: React.FC = () => {
 
   const tabs: Array<{ id: TabKey; label: string }> = [
     { id: 'import', label: '1. Import & Picker' },
+    { id: 'prompts', label: 'Prompts' },
     { id: 'runner', label: '2. Experiment Runner' },
     { id: 'review', label: '3. Open Coding Review' },
     { id: 'axial', label: '4. Axial Coding Studio' },
@@ -116,6 +118,7 @@ export const App: React.FC = () => {
             onRefreshBenchmarks={refreshBenchmarks}
           />
         )}
+        {tab === 'prompts' && <PromptsPage />}
         {tab === 'runner' && (
           <ExperimentRunnerPage
             benchmarks={benchmarks}

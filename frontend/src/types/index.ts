@@ -223,6 +223,23 @@ export type ExperimentRunStatus =
   | 'interrupted'
   | 'failed';
 
+export interface PromptTextFields {
+  system_prompt: string;
+  choose_system_prompt: string;
+  task_single: string;
+  task_contrast: string;
+  task_choose: string;
+}
+
+export interface PromptTemplateData extends PromptTextFields {
+  id: number;
+  name: string;
+  version: number;
+  label: string;
+  notes: string;
+  created_at: string;
+}
+
 export interface ExperimentRunSummary {
   id: number;
   benchmark_id: number;
@@ -230,6 +247,7 @@ export interface ExperimentRunSummary {
   model_id: string;
   effort: string | null;
   model_label: string;
+  prompt_label?: string;
   prompt_mode: string;
   board_rep: string;
   framing_mode: string;

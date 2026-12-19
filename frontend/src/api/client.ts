@@ -6,6 +6,8 @@ import type {
   InlineAnnotationData,
   MatchSummary,
   PositionData,
+  PromptTemplateData,
+  PromptTextFields,
   ResponseReviewData,
   ReviewSessionDetail,
 } from '../types';
@@ -115,6 +117,26 @@ export const api = {
     request<ExperimentRunSummary>(`/api/experiments/runs/${runId}/cancel`, { method: 'POST' }),
   resumeRun: (runId: number) =>
     request<ExperimentRunSummary>(`/api/experiments/runs/${runId}/resume`, { method: 'POST' }),
+
+  // Prompt Library (Versioned Checkerplay Prompt Templates)
+  listPrompts: () => request<PromptTemplateData[]>('/api/prompts'),
+  getBuiltInPrompt: () => request<PromptTextFields>('/api/prompts/built-in'),
+  createPrompt: (payload: PromptTextFields & { name: string; notes?: string }) =>
+    request<PromptTemplateData>('/api/prompts', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+  createPromptVersion: (promptId: number, payload: PromptTextFields & { notes?: string }) =>
+    request<PromptTemplateData>(`/api/prompts/${promptId}/versions`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+  deletePrompt: (promptId: number, allVersions = false) =>
+    request<{ deleted: number }>(`/api/prompts/${promptId}${allVersions ? '?all_versions=true' : ''}`, {
+      method: 'DELETE',
+    }),
 
   // Reviews (Blinded Open Coding & Binary Pass/Fail)
   listSessions: (benchmarkId?: number) =>

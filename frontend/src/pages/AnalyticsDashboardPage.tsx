@@ -158,6 +158,7 @@ export const AnalyticsDashboardPage: React.FC<Props> = ({ sessionId }) => {
                   <td className="py-2.5 px-2 font-mono text-slate-300">
                     <div>{row.prompt_mode}</div>
                     <div className="text-slate-500">{row.board_rep}</div>
+                    {row.prompt_label && row.prompt_label !== 'built-in' && <div className="text-violet-300">prompt {row.prompt_label}</div>}
                     {row.framing_mode === 'choose_move' && <div className="text-amber-300">find the move (blind)</div>}
                   </td>
                   <td className="py-2.5 px-2 text-right font-mono">
@@ -519,6 +520,21 @@ export const AnalyticsDashboardPage: React.FC<Props> = ({ sessionId }) => {
         </div>
       </div>
 
+      {data.prompt_version_ablation?.length > 1 && (
+        <div className={cx(CARD, 'p-4 space-y-2')}>
+          <h3 className="text-sm font-semibold">Prompt Version Ablation</h3>
+          {data.prompt_version_ablation.map((p: any) => (
+            <div key={p.prompt_label} className="p-2.5 rounded-lg bg-slate-950 border border-slate-800 flex justify-between gap-3 font-mono">
+              <span className="shrink-0">{p.prompt_label}</span>
+              <span className="text-right">
+                Blocker Pass-All: <strong className="text-emerald-400">{p.blocker_pass_all_rate}%</strong> <CI ci={p.ci?.blocker_pass_all_rate} /> · Code:{' '}
+                {p.code_eval_pass_rate}% <CI ci={p.ci?.code_eval_pass_rate} />
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+
       {/* 5. Archetype x Model Matrix */}
       {data.archetype_matrix.length > 0 && <ArchetypeMatrix rows={data.archetype_matrix} />}
     </div>
@@ -581,6 +597,7 @@ const MoveSelectionTable: React.FC<{ rows: any[] }> = ({ rows }) => (
                 <td className="py-2.5 px-2 font-mono text-slate-300">
                   <div>{row.prompt_mode}</div>
                   <div className="text-slate-500">{row.board_rep}</div>
+                  {row.prompt_label && row.prompt_label !== 'built-in' && <div className="text-violet-300">prompt {row.prompt_label}</div>}
                 </td>
                 <td className="py-2.5 px-2 text-right font-mono">{ms.choices}</td>
                 <td className="py-2.5 px-2 text-right font-mono">{ms.best_rate}%</td>

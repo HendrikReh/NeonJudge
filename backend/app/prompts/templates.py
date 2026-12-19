@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+import re
+from dataclasses import asdict, dataclass, fields
 from pathlib import Path
 from typing import List, Optional, Tuple
 
@@ -27,6 +28,86 @@ CHOOSE_MOVE_SYSTEM_PROMPT = (
 CHOOSE_MOVE = "choose_move"
 # Board formats that show the target play cannot be used when the model must find it.
 CHOOSE_MOVE_EXCLUDED_REPS = ("before_after_diff",)
+
+
+_TASK_SINGLE = (
+    "Task: Explain clearly why `{target_move}` is the correct checkerplay here. "
+    "Cover board structure, tactical risks/shots, game plan, main alternatives, and match-score / cube implications where relevant."
+)
+_TASK_CONTRAST = (
+    "Task: Explain clearly why `{target_move}` is the best checkerplay here, "
+    "and specifically why it outperforms `{contrast_move}`. "
+    "Cover board structure, tactical risks/shots, game plan, and match-score / cube implications where relevant."
+)
+_TASK_CHOOSE = (
+    "Task: Find the best checkerplay for this roll. Start your answer with exactly one line "
+    "`MOVE: <your move>` in standard notation (e.g. `MOVE: 13/8 6/5*`, `MOVE: bar/22 13/11`), "
+    "then explain why it is best: board structure, tactical risks/shots, game plan, the main "
+    "alternatives you rejected, and match-score / cube implications where relevant."
+)
+
+
+@dataclass(frozen=True)
+class PromptText:
+    """
+    The user-editable wording of a checkerplay prompt. Everything else in the prompt (match context,
+    board, engine analysis) is assembled by code, so prompt-mode isolation does not depend on this text.
+    """
+
+    system_prompt: str = SYSTEM_PROMPT
+    choose_system_prompt: str = CHOOSE_MOVE_SYSTEM_PROMPT
+    task_single: str = _TASK_SINGLE
+    task_contrast: str = _TASK_CONTRAST
+    task_choose: str = _TASK_CHOOSE
+
+    @classmethod
+    def field_names(cls) -> List[str]:
+        return [f.name for f in fields(cls)]
+
+    @classmethod
+    def from_dict(cls, data: dict) -> "PromptText":
+        return cls(**{k: data[k] for k in cls.field_names() if data.get(k) is not None})
+
+    def to_dict(self) -> dict:
+        return asdict(self)
+
+
+DEFAULT_PROMPT = PromptText()
+
+_PLACEHOLDER_RE = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]*)\}")
+# Placeholders each field may use, and those it must use.
+_ALLOWED = {
+    "system_prompt": set(),
+    "choose_system_prompt": set(),
+    "task_single": {"target_move"},
+    "task_contrast": {"target_move", "contrast_move"},
+    # Blind move selection must never see the answer: no target or contrast play in its wording.
+    "task_choose": set(),
+}
+_REQUIRED = {"task_single": {"target_move"}, "task_contrast": {"target_move", "contrast_move"}}
+
+
+def validate_prompt_text(prompt: PromptText) -> List[str]:
+    """Problems that would make the prompt unusable or leak the answer; empty when valid."""
+    errors = []
+    for name in PromptText.field_names():
+        value = getattr(prompt, name)
+        if not value.strip():
+            errors.append(f"{name} is empty")
+            continue
+        used = set(_PLACEHOLDER_RE.findall(value))
+        for bad in sorted(used - _ALLOWED[name]):
+            errors.append(f"{name} cannot use {{{bad}}}")
+        for missing in sorted(_REQUIRED.get(name, set()) - used):
+            errors.append(f"{name} must include {{{missing}}}")
+    if "MOVE:" not in prompt.task_choose:
+        errors.append("task_choose must ask for a `MOVE:` line: the chosen play is read from it")
+    return errors
+
+
+def _fill(template: str, **values: str) -> str:
+    """Substitute known placeholders only, so other braces in user text stay as written."""
+    return _PLACEHOLDER_RE.sub(lambda m: values.get(m.group(1), m.group(0)), template)
 
 
 def format_match_label(match_length: int, away_player: int, away_opp: int, crawford: bool) -> str:
@@ -62,7 +143,9 @@ def build_checkerplay_prompt(
     board_rep: str = "structured_xgid",
     framing_mode: str = "contrast",
     renders_dir: Optional[Path] = None,
+    prompt: Optional[PromptText] = None,
 ) -> RenderedPrompt:
+    prompt = prompt or DEFAULT_PROMPT
     match_label = format_match_label(match_length, away_player, away_opp, crawford)
     choose = framing_mode == CHOOSE_MOVE
     if choose and prompt_mode != "position_only":
@@ -106,25 +189,13 @@ def build_checkerplay_prompt(
     # Task framing
     sections.append("")
     if choose:
-        sections.append(
-            "Task: Find the best checkerplay for this roll. Start your answer with exactly one line "
-            "`MOVE: <your move>` in standard notation (e.g. `MOVE: 13/8 6/5*`, `MOVE: bar/22 13/11`), "
-            "then explain why it is best: board structure, tactical risks/shots, game plan, the main "
-            "alternatives you rejected, and match-score / cube implications where relevant."
-        )
+        sections.append(prompt.task_choose)
     elif framing_mode == "contrast" and contrast_move and contrast_move != target_move:
-        sections.append(
-            f"Task: Explain clearly why `{target_move}` is the best checkerplay here, "
-            f"and specifically why it outperforms `{contrast_move}`. "
-            f"Cover board structure, tactical risks/shots, game plan, and match-score / cube implications where relevant."
-        )
+        sections.append(_fill(prompt.task_contrast, target_move=target_move, contrast_move=contrast_move))
     else:
-        sections.append(
-            f"Task: Explain clearly why `{target_move}` is the correct checkerplay here. "
-            f"Cover board structure, tactical risks/shots, game plan, main alternatives, and match-score / cube implications where relevant."
-        )
+        sections.append(_fill(prompt.task_single, target_move=target_move))
 
-    system_prompt = CHOOSE_MOVE_SYSTEM_PROMPT if choose else SYSTEM_PROMPT
+    system_prompt = prompt.choose_system_prompt if choose else prompt.system_prompt
     user_prompt = "\n".join(sections)
     full_text = f"SYSTEM:\n{system_prompt}\n\nUSER:\n{user_prompt}"
     return RenderedPrompt(

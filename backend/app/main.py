@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from .config import settings
 from .db.database import SessionLocal, get_db, init_db
 from .runners.orchestrator import mark_interrupted_runs
-from .routers import analytics, benchmarks, experiments, export, judges, matches, reviews, taxonomy
+from .routers import analytics, benchmarks, experiments, export, judges, matches, prompts, reviews, taxonomy
 from .seed_demo import seed_demo_workspace
 
 
@@ -42,6 +42,7 @@ app.include_router(reviews.router)
 app.include_router(analytics.router)
 app.include_router(judges.router)
 app.include_router(export.router)
+app.include_router(prompts.router)
 
 
 @app.get("/api/health")

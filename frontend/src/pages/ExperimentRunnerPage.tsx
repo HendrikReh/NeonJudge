@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../api/client';
-import type { BenchmarkSummary, ExperimentRunStatus, ExperimentRunSummary } from '../types';
+import type { BenchmarkSummary, ExperimentRunStatus, ExperimentRunSummary, PromptTemplateData } from '../types';
 import { BUTTON_SECONDARY, CARD, FIELD, SegmentedControl, cx } from '../components/ui/primitives';
 
 interface Props {
@@ -48,6 +48,8 @@ export const ExperimentRunnerPage: React.FC<Props> = ({
   const [customModelId, setCustomModelId] = useState('');
   const [promptModes, setPromptModes] = useState<string[]>(['position_only', 'engine_grounded']);
   const [boardReps, setBoardReps] = useState<string[]>(['structured_points']);
+  const [savedPrompts, setSavedPrompts] = useState<PromptTemplateData[]>([]);
+  const [selectedPromptIds, setSelectedPromptIds] = useState<number[]>([]);
   const [maxTokens, setMaxTokens] = useState<number>(4096);
   const [enableThinking, setEnableThinking] = useState<'default' | 'off' | 'on'>('default');
   const [nSamples, setNSamples] = useState<number>(1);
@@ -55,7 +57,8 @@ export const ExperimentRunnerPage: React.FC<Props> = ({
   const allowed = (id: string) => task === 'explain' || !CHOOSE_MOVE_BLOCKED.has(id);
   const activePromptModes = promptModes.filter(allowed);
   const activeBoardReps = boardReps.filter(allowed);
-  const matrixSize = selectedModels.length * activePromptModes.length * activeBoardReps.length;
+  const promptMultiplier = Math.max(1, selectedPromptIds.length);
+  const matrixSize = selectedModels.length * activePromptModes.length * activeBoardReps.length * promptMultiplier;
 
   const [runs, setRuns] = useState<ExperimentRunSummary[]>([]);
   const [launching, setLaunching] = useState(false);
@@ -74,6 +77,7 @@ export const ExperimentRunnerPage: React.FC<Props> = ({
       setProviderStatus(s);
       setOmlxUrl(s.omlx_base_url);
     }).catch(() => {});
+    api.listPrompts().then(setSavedPrompts).catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -148,6 +152,7 @@ export const ExperimentRunnerPage: React.FC<Props> = ({
         models: selectedModels.map(m => ({ ...m, max_tokens: maxTokens, enable_thinking: thinkingFlag })),
         prompt_modes: activePromptModes,
         board_reps: activeBoardReps,
+        prompt_template_ids: selectedPromptIds,
         framing_mode: task === 'choose_move' ? 'choose_move' : undefined,
         n_samples: nSamples,
       });
@@ -337,6 +342,59 @@ export const ExperimentRunnerPage: React.FC<Props> = ({
               </div>
             </div>
 
+            <div className="pt-2 border-t border-slate-800 space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-slate-400">
+                  Prompt Versions ({selectedPromptIds.length ? `${selectedPromptIds.length} selected` : 'built-in default'})
+                </span>
+                {selectedPromptIds.length > 0 && (
+                  <button
+                    onClick={() => setSelectedPromptIds([])}
+                    className="text-[11px] text-slate-400 hover:text-slate-200"
+                  >
+                    Clear (use built-in)
+                  </button>
+                )}
+              </div>
+              {savedPrompts.length > 0 ? (
+                <div className="flex flex-wrap gap-2">
+                  {savedPrompts.map(p => {
+                    const checked = selectedPromptIds.includes(p.id);
+                    return (
+                      <label
+                        key={p.id}
+                        title={p.notes || p.label}
+                        className={cx(
+                          'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border cursor-pointer font-mono transition',
+                          checked
+                            ? 'border-violet-500 bg-violet-950/40 text-violet-200'
+                            : 'border-slate-800 bg-slate-950 text-slate-300 hover:border-slate-700'
+                        )}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={e =>
+                            setSelectedPromptIds(
+                              e.target.checked
+                                ? [...selectedPromptIds, p.id]
+                                : selectedPromptIds.filter(id => id !== p.id)
+                            )
+                          }
+                          className="accent-violet-500"
+                        />
+                        <span>{p.label}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="text-[11px] text-slate-500">
+                  No saved prompt templates yet — create versioned prompts in the <span className="text-slate-300">Prompts</span> tab to run prompt ablations.
+                </div>
+              )}
+            </div>
+
             <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-800">
               <div className="flex flex-wrap items-center gap-3">
                 <label className="flex items-center gap-2 text-slate-400">
@@ -420,7 +478,12 @@ export const ExperimentRunnerPage: React.FC<Props> = ({
                           </div>
                         )}
                       </td>
-                      <td className="py-2 px-2 font-mono text-slate-300">{r.prompt_mode}</td>
+                      <td className="py-2 px-2 font-mono text-slate-300">
+                        <div>{r.prompt_mode}</div>
+                        {r.prompt_label && r.prompt_label !== 'built-in' && (
+                          <div className="text-[11px] text-violet-300">prompt {r.prompt_label}</div>
+                        )}
+                      </td>
                       <td className="py-2 px-2 font-mono text-slate-300">{r.board_rep}</td>
                       <td className="py-2 px-2 text-right font-mono">
                         <span className={r.code_eval_pass_count === r.response_count ? 'text-emerald-400' : 'text-rose-400'}>
