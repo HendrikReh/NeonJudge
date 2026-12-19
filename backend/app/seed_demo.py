@@ -8,7 +8,8 @@ from sqlalchemy.orm import Session
 from .db.models import Benchmark, BenchmarkItem, FailureMode, Match, Position
 from .db.schemas import ExperimentLaunchRequest, ModelSpec, ReviewSessionCreate
 from .engine.board import BoardState
-from .engine.moves import apply_move_notation, generate_legal_moves
+from .engine.analysis import candidate_from_notation
+from .engine.moves import generate_legal_moves
 from .engine.xgid import encode_xgid
 from .routers.reviews import create_review_session
 from .runners.orchestrator import execute_experiment_matrix
@@ -161,20 +162,12 @@ async def seed_demo_workspace(db: Session) -> dict:
             crawford=False,
             match_length=5,
         )
-        cands_json = []
-        for rank, (mv, eq, diff, w, g, bg) in enumerate(sp["cands"], start=1):
-            ab, steps = apply_move_notation(board, mv)
-            cands_json.append({
-                "rank": rank,
-                "move": mv,
-                "equity": eq,
-                "diff": diff,
-                "win_pct": w,
-                "gammon_pct": g,
-                "bg_pct": bg,
-                "resulting_board": ab.to_dict(),
-                "steps": [s.to_dict() for s in steps],
-            })
+        cands_json = [
+            candidate_from_notation(
+                board, rank, mv, equity=eq, diff=diff, win_pct=w, gammon_pct=g, bg_pct=bg
+            ).to_dict()
+            for rank, (mv, eq, diff, w, g, bg) in enumerate(sp["cands"], start=1)
+        ]
         pos = Position(
             match_id=match.id,
             game_num=idx,

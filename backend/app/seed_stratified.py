@@ -8,7 +8,8 @@ from pathlib import Path
 from sqlalchemy.orm import Session
 
 from .db.models import Benchmark, BenchmarkItem, FailureMode, Match, Position
-from .engine.moves import apply_move_notation, generate_legal_moves
+from .engine.analysis import candidate_from_notation
+from .engine.moves import generate_legal_moves
 from .engine.xgid import decode_xgid
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent.parent
@@ -89,20 +90,15 @@ def seed_stratified_benchmark(db: Session, fixture_path: Path | None = None) -> 
         dice = (int(item["dice"][0]), int(item["dice"][1]))
         legal = generate_legal_moves(board, dice)
 
-        cands_enriched = []
-        for c in item["candidates"]:
-            after_b, steps = apply_move_notation(board, c["move"])
-            cands_enriched.append({
-                "rank": c["rank"],
-                "move": c["move"],
-                "equity": c.get("equity"),
-                "diff": c.get("diff"),
-                "win_pct": c.get("win_pct"),
-                "gammon_pct": c.get("gammon_pct"),
-                "bg_pct": c.get("bg_pct"),
-                "resulting_board": after_b.to_dict(),
-                "steps": [s.to_dict() for s in steps],
-            })
+        cands_enriched = [
+            candidate_from_notation(
+                board,
+                c["rank"],
+                c["move"],
+                **{k: c.get(k) for k in ("equity", "diff", "win_pct", "gammon_pct", "bg_pct")},
+            ).to_dict()
+            for c in item["candidates"]
+        ]
 
         pos = Position(
             match_id=match.id,

@@ -5,10 +5,11 @@ from __future__ import annotations
 import re
 from typing import List, Optional, Tuple
 
+from ..engine.analysis import away_count, make_candidate
 from ..engine.board import BoardState
 from ..engine.moves import apply_move_notation, generate_legal_moves
 from ..engine.xgid import encode_xgid
-from .base import CandidateMoveData, ImportedMatch, ImportedPosition
+from .base import ImportedMatch, ImportedPosition
 
 
 def _parse_single_turn(turn_text: str) -> Tuple[Optional[Tuple[int, int]], Optional[str], Optional[int]]:
@@ -143,14 +144,9 @@ def parse_mat_bytes(data: bytes, filename: str = "match.mat") -> ImportedMatch:
                     crawford=is_crawford,
                     match_length=match_length,
                 )
-                away_p = max(0, match_length - score_a) if match_length > 0 else 0
-                away_o = max(0, match_length - score_b) if match_length > 0 else 0
-                cand = CandidateMoveData(
-                    rank=1,
-                    move=move_str,
-                    resulting_board=after_a.to_dict(),
-                    steps=[s.to_dict() for s in steps],
-                )
+                away_p = away_count(match_length, score_a)
+                away_o = away_count(match_length, score_b)
+                cand = make_candidate(1, move_str, after_a, steps)
                 positions.append(
                     ImportedPosition(
                         game_num=game_num,
@@ -198,14 +194,9 @@ def parse_mat_bytes(data: bytes, filename: str = "match.mat") -> ImportedMatch:
                     crawford=is_crawford,
                     match_length=match_length,
                 )
-                away_p = max(0, match_length - score_b) if match_length > 0 else 0
-                away_o = max(0, match_length - score_a) if match_length > 0 else 0
-                cand = CandidateMoveData(
-                    rank=1,
-                    move=move_str,
-                    resulting_board=after_b.to_dict(),
-                    steps=[s.to_dict() for s in steps],
-                )
+                away_p = away_count(match_length, score_b)
+                away_o = away_count(match_length, score_a)
+                cand = make_candidate(1, move_str, after_b, steps)
                 positions.append(
                     ImportedPosition(
                         game_num=game_num,

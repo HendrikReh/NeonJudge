@@ -8,13 +8,10 @@ import subprocess
 from typing import List, Tuple
 
 from ..config import settings
+from .analysis import candidate_from_notation, make_candidate, normalize_zero
 from .board import BoardState
-from .moves import apply_move_notation, generate_legal_moves, format_steps_notation
+from .moves import generate_legal_moves, format_steps_notation
 from .xgid import decode_xgid, encode_xgid
-
-
-def _normalize_zero(val: float) -> float:
-    return 0.0 if val == 0 else val
 
 
 def is_gnubg_available() -> bool:
@@ -148,8 +145,8 @@ def parse_gnubg_hint_output(
         if m:
             rank = int(m.group(1))
             move_str = m.group(2).strip()
-            equity = _normalize_zero(round(float(m.group(3)), 3))
-            diff = _normalize_zero(round(float(m.group(4)), 3)) if m.group(4) else 0.0
+            equity = normalize_zero(round(float(m.group(3)), 3))
+            diff = normalize_zero(round(float(m.group(4)), 3)) if m.group(4) else 0.0
             win_pct, gammon_pct, bg_pct = 50.0, 0.0, 0.0
             if i + 1 < len(lines):
                 pm = prob_re.match(lines[i + 1])
@@ -160,51 +157,25 @@ def parse_gnubg_hint_output(
                     bg_raw = float(pm.group(4))
                     opp_w_raw = float(pm.group(5))
                     scale = 1.0 if (is_pct_sign or w_raw > 1.0 or opp_w_raw > 1.0) else 100.0
-                    win_pct = _normalize_zero(round(w_raw * scale, 1))
-                    gammon_pct = _normalize_zero(round(g_raw * scale, 1))
-                    bg_pct = _normalize_zero(round(bg_raw * scale, 1))
+                    win_pct = normalize_zero(round(w_raw * scale, 1))
+                    gammon_pct = normalize_zero(round(g_raw * scale, 1))
+                    bg_pct = normalize_zero(round(bg_raw * scale, 1))
                     i += 1
-            after_board, steps = apply_move_notation(board, move_str)
-            candidates.append({
-                "rank": rank,
-                "move": move_str,
-                "equity": equity,
-                "diff": diff,
-                "win_pct": win_pct,
-                "gammon_pct": gammon_pct,
-                "bg_pct": bg_pct,
-                "resulting_board": after_board.to_dict(),
-                "steps": [s.to_dict() for s in steps],
-            })
+            candidates.append(
+                candidate_from_notation(
+                    board, rank, move_str,
+                    equity=equity, diff=diff, win_pct=win_pct, gammon_pct=gammon_pct, bg_pct=bg_pct,
+                ).to_dict()
+            )
         i += 1
 
     # Explicit "no legal moves" (dancing on a closed board)
     if not candidates and "there are no legal moves" in stdout.lower():
-        return [{
-            "rank": 1,
-            "move": "Cannot move",
-            "equity": None,
-            "diff": None,
-            "win_pct": None,
-            "gammon_pct": None,
-            "bg_pct": None,
-            "resulting_board": board.to_dict(),
-            "steps": [],
-        }]
+        return [make_candidate(1, "Cannot move", board, []).to_dict()]
 
     # Fallback: if gnubg returned unparseable output, generate legal moves without equities
     if not candidates:
         legal = generate_legal_moves(board, dice)[:max_candidates]
         for idx, (steps, after_board) in enumerate(legal, start=1):
-            candidates.append({
-                "rank": idx,
-                "move": format_steps_notation(steps),
-                "equity": None,
-                "diff": None,
-                "win_pct": None,
-                "gammon_pct": None,
-                "bg_pct": None,
-                "resulting_board": after_board.to_dict(),
-                "steps": [s.to_dict() for s in steps],
-            })
+            candidates.append(make_candidate(idx, format_steps_notation(steps), after_board, steps).to_dict())
     return candidates

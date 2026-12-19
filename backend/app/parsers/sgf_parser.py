@@ -5,14 +5,19 @@ from __future__ import annotations
 import re
 from typing import Dict, List, Optional, Tuple
 
+from ..engine.analysis import (
+    CandidateMoveData,
+    away_count,
+    candidate_from_notation,
+    make_candidate,
+    normalize_zero,
+    rank_candidates,
+    summarize_analysis,
+)
 from ..engine.board import BoardState
-from ..engine.moves import MoveStep, apply_move_notation, format_steps_notation, generate_legal_moves
+from ..engine.moves import MoveStep, format_steps_notation, generate_legal_moves
 from ..engine.xgid import encode_xgid
-from .base import CandidateMoveData, ImportedMatch, ImportedPosition
-
-
-def _normalize_zero(val: float) -> float:
-    return 0.0 if val == 0 else val
+from .base import ImportedMatch, ImportedPosition
 
 
 def _sgf_char_to_point(ch: str, is_white: bool) -> int:
@@ -152,23 +157,15 @@ def _parse_sgf_analysis_candidates(
         if "|" in raw_s:
             parts = [p.strip() for p in raw_s.split("|")]
             move_str = parts[0]
-            eq = _normalize_zero(round(float(parts[1]), 3)) if len(parts) > 1 and parts[1] else None
+            eq = normalize_zero(round(float(parts[1]), 3)) if len(parts) > 1 and parts[1] else None
             win_p = gam_p = bg_p = None
             if len(parts) > 2:
                 nums = re.findall(r"[+-]?\d+(?:\.\d+)?", parts[2])
                 if len(nums) >= 3:
                     win_p, gam_p, bg_p = float(nums[0]), float(nums[1]), float(nums[2])
-            after_b, steps = apply_move_notation(board, move_str)
             candidates.append(
-                CandidateMoveData(
-                    rank=len(candidates) + 1,
-                    move=move_str,
-                    equity=eq,
-                    win_pct=win_p,
-                    gammon_pct=gam_p,
-                    bg_pct=bg_p,
-                    resulting_board=after_b.to_dict(),
-                    steps=[s.to_dict() for s in steps],
+                candidate_from_notation(
+                    board, len(candidates) + 1, move_str, equity=eq, win_pct=win_p, gammon_pct=gam_p, bg_pct=bg_p
                 )
             )
             continue
@@ -179,21 +176,15 @@ def _parse_sgf_analysis_candidates(
             mv_code = m_ver.group(1)
             nums = [float(x) for x in re.findall(r"[+-]?\d+\.\d+", m_ver.group(2))]
             if len(nums) >= 6:
-                win_p = _normalize_zero(round(nums[0] * 100, 1))
-                gam_p = _normalize_zero(round(nums[1] * 100, 1))
-                bg_p = _normalize_zero(round(nums[2] * 100, 1))
-                eq = _normalize_zero(round(nums[5], 3))
+                win_p = normalize_zero(round(nums[0] * 100, 1))
+                gam_p = normalize_zero(round(nums[1] * 100, 1))
+                bg_p = normalize_zero(round(nums[2] * 100, 1))
+                eq = normalize_zero(round(nums[5], 3))
                 _, move_str, after_b, steps = _decode_sgf_move("11" + mv_code, is_white, board)
                 candidates.append(
-                    CandidateMoveData(
-                        rank=len(candidates) + 1,
-                        move=move_str,
-                        equity=eq,
-                        win_pct=win_p,
-                        gammon_pct=gam_p,
-                        bg_pct=bg_p,
-                        resulting_board=after_b.to_dict(),
-                        steps=[s.to_dict() for s in steps],
+                    make_candidate(
+                        len(candidates) + 1, move_str, after_b, steps,
+                        equity=eq, win_pct=win_p, gammon_pct=gam_p, bg_pct=bg_p,
                     )
                 )
             continue
@@ -204,38 +195,26 @@ def _parse_sgf_analysis_candidates(
             mv_code = m.group(1)
             nums = [float(x) for x in re.findall(r"[+-]?\d+\.\d+", m.group(2))]
             if len(nums) >= 6:
-                win_p = _normalize_zero(round(nums[0] * 100, 1))
-                gam_p = _normalize_zero(round(nums[1] * 100, 1))
-                bg_p = _normalize_zero(round(nums[2] * 100, 1))
-                eq = _normalize_zero(round(nums[5], 3))
+                win_p = normalize_zero(round(nums[0] * 100, 1))
+                gam_p = normalize_zero(round(nums[1] * 100, 1))
+                bg_p = normalize_zero(round(nums[2] * 100, 1))
+                eq = normalize_zero(round(nums[5], 3))
             elif len(nums) >= 1:
-                eq = _normalize_zero(round(nums[0], 3))
-                win_p = _normalize_zero(round(nums[1] * 100, 1)) if len(nums) >= 2 else None
-                gam_p = _normalize_zero(round(nums[2] * 100, 1)) if len(nums) >= 3 else None
-                bg_p = _normalize_zero(round(nums[3] * 100, 1)) if len(nums) >= 4 else None
+                eq = normalize_zero(round(nums[0], 3))
+                win_p = normalize_zero(round(nums[1] * 100, 1)) if len(nums) >= 2 else None
+                gam_p = normalize_zero(round(nums[2] * 100, 1)) if len(nums) >= 3 else None
+                bg_p = normalize_zero(round(nums[3] * 100, 1)) if len(nums) >= 4 else None
             else:
                 continue
             _, move_str, after_b, steps = _decode_sgf_move("11" + mv_code, is_white, board)
             candidates.append(
-                CandidateMoveData(
-                    rank=len(candidates) + 1,
-                    move=move_str,
-                    equity=eq,
-                    win_pct=win_p,
-                    gammon_pct=gam_p,
-                    bg_pct=bg_p,
-                    resulting_board=after_b.to_dict(),
-                    steps=[s.to_dict() for s in steps],
+                make_candidate(
+                    len(candidates) + 1, move_str, after_b, steps,
+                    equity=eq, win_pct=win_p, gammon_pct=gam_p, bg_pct=bg_p,
                 )
             )
 
-    if candidates:
-        candidates.sort(key=lambda c: -(c.equity if c.equity is not None else -999.0))
-        best_eq = candidates[0].equity
-        for idx, c in enumerate(candidates, start=1):
-            c.rank = idx
-            if best_eq is not None and c.equity is not None:
-                c.diff = _normalize_zero(round(c.equity - best_eq, 3))
+    rank_candidates(candidates)
     return candidates
 
 
@@ -295,8 +274,8 @@ def parse_sgf_bytes(data: bytes, filename: str = "match.sgf") -> ImportedMatch:
                 legal = generate_legal_moves(curr_board, dice)
                 p_score = score_w_white if is_white else score_b_black
                 o_score = score_b_black if is_white else score_w_white
-                away_p = max(0, match_length - p_score) if match_length > 0 else 0
-                away_o = max(0, match_length - o_score) if match_length > 0 else 0
+                away_p = away_count(match_length, p_score)
+                away_o = away_count(match_length, o_score)
                 cube_rel = 0 if cube_owner_side == 0 else (1 if (cube_owner_side == 2) == is_white else -1)
 
                 xgid = encode_xgid(
@@ -312,29 +291,8 @@ def parse_sgf_bytes(data: bytes, filename: str = "match.sgf") -> ImportedMatch:
                 )
 
                 candidates = _parse_sgf_analysis_candidates(node.get("A", []), is_white, curr_board)
-                analysis_source = "gnubg" if candidates else "none"
-                best_move: Optional[str] = None
-                equity_loss: Optional[float] = None
-
-                if candidates:
-                    best_move = candidates[0].move
-                    matched = next((c for c in candidates if c.move == move_str), None)
-                    if matched is None:
-                        matched = next(
-                            (c for c in candidates if c.resulting_board.get("points") == after_board.points),
-                            None,
-                        )
-                    if matched and matched.diff is not None:
-                        equity_loss = _normalize_zero(round(abs(matched.diff), 3))
-                else:
-                    candidates = [
-                        CandidateMoveData(
-                            rank=1,
-                            move=move_str,
-                            resulting_board=after_board.to_dict(),
-                            steps=[s.to_dict() for s in steps],
-                        )
-                    ]
+                # Candidates come back ranked by _parse_sgf_analysis_candidates.
+                summary = summarize_analysis(candidates, "gnubg", move_str, after_board, steps, rerank=False)
 
                 positions.append(
                     ImportedPosition(
@@ -351,11 +309,11 @@ def parse_sgf_bytes(data: bytes, filename: str = "match.sgf") -> ImportedMatch:
                         cube_value=cube_value,
                         cube_owner=cube_rel,
                         recorded_move=move_str,
-                        best_move=best_move,
-                        equity_loss=equity_loss,
+                        best_move=summary.best_move,
+                        equity_loss=summary.equity_loss,
                         legal_move_count=len(legal),
-                        analysis_source=analysis_source,
-                        candidates=candidates,
+                        analysis_source=summary.analysis_source,
+                        candidates=summary.candidates,
                     )
                 )
 

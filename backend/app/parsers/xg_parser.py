@@ -8,10 +8,18 @@ import struct
 import zlib
 from typing import Dict, List, Optional, Sequence, Tuple
 
+from ..engine.analysis import (
+    CandidateMoveData,
+    away_count,
+    candidate_from_notation,
+    make_candidate,
+    normalize_zero,
+    summarize_analysis,
+)
 from ..engine.board import BoardState
 from ..engine.moves import MoveStep, apply_move_notation, format_steps_notation, generate_legal_moves
 from ..engine.xgid import decode_xgid, encode_xgid
-from .base import CandidateMoveData, ImportedMatch, ImportedPosition
+from .base import ImportedMatch, ImportedPosition
 
 # XG SaveRecord entry types (standard eXtreme Gammon binary format)
 XG_HEADER_MATCH = 0
@@ -21,10 +29,6 @@ XG_MOVE = 3
 XG_FOOTER_GAME = 4
 XG_FOOTER_MATCH = 5
 XG_RECORD_SIZE = 2560
-
-
-def _normalize_zero(val: float) -> float:
-    return 0.0 if val == 0 else val
 
 
 def _decode_xg_move_array(raw_moves: Sequence[int], board: BoardState) -> Tuple[str, BoardState, List[MoveStep]]:
@@ -164,8 +168,8 @@ def _parse_xg_save_records(stream: bytes, filename: str) -> ImportedMatch:
 
                     p_score = score_a if active_p >= 0 else score_b
                     o_score = score_b if active_p >= 0 else score_a
-                    away_p = max(0, match_length - p_score) if match_length > 0 else 0
-                    away_o = max(0, match_length - o_score) if match_length > 0 else 0
+                    away_p = away_count(match_length, p_score)
+                    away_o = away_count(match_length, o_score)
                     cube_owner = cube_owner_global if active_p >= 0 else -cube_owner_global
 
                     xgid = encode_xgid(
@@ -202,46 +206,19 @@ def _parse_xg_save_records(stream: bytes, filename: str) -> ImportedMatch:
                                 board, c_pos_end, legal_by_points, c_raw_moves
                             )
                             candidates.append(
-                                CandidateMoveData(
-                                    rank=ci + 1,
-                                    move=c_str,
-                                    equity=_normalize_zero(round(float(eq), 3)),
+                                make_candidate(
+                                    ci + 1,
+                                    c_str,
+                                    c_after,
+                                    c_steps,
+                                    equity=normalize_zero(round(float(eq), 3)),
                                     win_pct=round(max(0.0, min(1.0, float(win_p))) * 100.0, 1),
                                     gammon_pct=round(max(0.0, min(1.0, float(gam_p))) * 100.0, 1),
                                     bg_pct=round(max(0.0, min(1.0, float(bg_p))) * 100.0, 1),
-                                    resulting_board=c_after.to_dict(),
-                                    steps=[s.to_dict() for s in c_steps],
                                 )
                             )
 
-                    analysis_source = "xg" if candidates else "none"
-                    best_move: Optional[str] = None
-                    equity_loss: Optional[float] = None
-                    if candidates:
-                        candidates.sort(key=lambda c: -(c.equity if c.equity is not None else -999.0))
-                        best_eq = candidates[0].equity
-                        best_move = candidates[0].move
-                        for idx, c in enumerate(candidates, start=1):
-                            c.rank = idx
-                            if best_eq is not None and c.equity is not None:
-                                c.diff = _normalize_zero(round(c.equity - best_eq, 3))
-                        matched = next((c for c in candidates if c.move == move_str), None)
-                        if matched is None:
-                            matched = next(
-                                (c for c in candidates if c.resulting_board.get("points") == after_board.points),
-                                None,
-                            )
-                        if matched and matched.diff is not None:
-                            equity_loss = _normalize_zero(round(abs(matched.diff), 3))
-                    else:
-                        candidates = [
-                            CandidateMoveData(
-                                rank=1,
-                                move=move_str,
-                                resulting_board=after_board.to_dict(),
-                                steps=[s.to_dict() for s in steps],
-                            )
-                        ]
+                    summary = summarize_analysis(candidates, "xg", move_str, after_board, steps)
 
                     positions.append(
                         ImportedPosition(
@@ -258,11 +235,11 @@ def _parse_xg_save_records(stream: bytes, filename: str) -> ImportedMatch:
                             cube_value=cube_value,
                             cube_owner=cube_owner,
                             recorded_move=move_str,
-                            best_move=best_move,
-                            equity_loss=equity_loss,
+                            best_move=summary.best_move,
+                            equity_loss=summary.equity_loss,
                             legal_move_count=len(legal),
-                            analysis_source=analysis_source,
-                            candidates=candidates,
+                            analysis_source=summary.analysis_source,
+                            candidates=summary.candidates,
                         )
                     )
             except Exception:
@@ -291,10 +268,7 @@ def _parse_xg_json_export(payload: dict, filename: str) -> ImportedMatch:
     for idx, item in enumerate(payload.get("positions", []), start=1):
         xgid_str = item["xgid"]
         xp = decode_xgid(xgid_str)
-        board = xp.board.swap_sides() if xp.turn == -1 else xp.board
-        cube_owner = -xp.cube_owner if xp.turn == -1 else xp.cube_owner
-        score_p = xp.score_opp if xp.turn == -1 else xp.score_player
-        score_o = xp.score_player if xp.turn == -1 else xp.score_opp
+        board, cube_owner, score_p, score_o = xp.on_roll_view()
         dice = tuple(item.get("dice", xp.dice))
         canon_xgid = encode_xgid(
             board=board,
@@ -312,38 +286,33 @@ def _parse_xg_json_export(payload: dict, filename: str) -> ImportedMatch:
         rec_board, _ = apply_move_notation(board, recorded)
         legal = generate_legal_moves(board, (int(dice[0]), int(dice[1])))
 
-        cands: List[CandidateMoveData] = []
-        for ci, c in enumerate(item.get("candidates", []), start=1):
-            after_b, steps = apply_move_notation(board, c["move"])
-            cands.append(
-                CandidateMoveData(
-                    rank=ci,
-                    move=c["move"],
-                    equity=_normalize_zero(round(float(c["equity"]), 3)) if c.get("equity") is not None else None,
-                    diff=_normalize_zero(round(float(c["diff"]), 3)) if c.get("diff") is not None else None,
-                    win_pct=c.get("win_pct"),
-                    gammon_pct=c.get("gammon_pct"),
-                    bg_pct=c.get("bg_pct"),
-                    resulting_board=after_b.to_dict(),
-                    steps=[s.to_dict() for s in steps],
-                )
+        cands: List[CandidateMoveData] = [
+            candidate_from_notation(
+                board,
+                ci,
+                c["move"],
+                equity=normalize_zero(round(float(c["equity"]), 3)) if c.get("equity") is not None else None,
+                diff=normalize_zero(round(float(c["diff"]), 3)) if c.get("diff") is not None else None,
+                win_pct=c.get("win_pct"),
+                gammon_pct=c.get("gammon_pct"),
+                bg_pct=c.get("bg_pct"),
             )
-
-        best_move = cands[0].move if cands else None
-        eq_loss = item.get("equity_loss")
-        if eq_loss is None and cands:
-            matched = next((c for c in cands if c.move == recorded), None)
-            if matched is None:
-                matched = next(
-                    (c for c in cands if c.resulting_board.get("points") == rec_board.points),
-                    None,
-                )
-            if matched and matched.diff is not None:
-                eq_loss = _normalize_zero(round(abs(matched.diff), 3))
+            for ci, c in enumerate(item.get("candidates", []), start=1)
+        ]
+        # Export already ranks candidates; keep its order, diffs and any explicit equity_loss.
+        summary = summarize_analysis(
+            cands,
+            "xg",
+            recorded,
+            rec_board,
+            rerank=False,
+            equity_loss=item.get("equity_loss"),
+            fallback_to_played=False,
+        )
 
         eff_ml = xp.match_length or match_length
-        away_p = max(0, eff_ml - score_p) if eff_ml > 0 else 0
-        away_o = max(0, eff_ml - score_o) if eff_ml > 0 else 0
+        away_p = away_count(eff_ml, score_p)
+        away_o = away_count(eff_ml, score_o)
         positions.append(
             ImportedPosition(
                 game_num=int(item.get("game_num", 1)),
@@ -359,11 +328,11 @@ def _parse_xg_json_export(payload: dict, filename: str) -> ImportedMatch:
                 cube_value=xp.cube_value,
                 cube_owner=cube_owner,
                 recorded_move=recorded,
-                best_move=best_move,
-                equity_loss=eq_loss,
+                best_move=summary.best_move,
+                equity_loss=summary.equity_loss,
                 legal_move_count=len(legal),
-                analysis_source="xg" if cands else "none",
-                candidates=cands,
+                analysis_source=summary.analysis_source,
+                candidates=summary.candidates,
             )
         )
 
