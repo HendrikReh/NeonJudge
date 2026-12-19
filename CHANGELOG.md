@@ -1,0 +1,47 @@
+# Changelog
+
+All notable changes to **NeonJudge** are documented in this file.
+
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+## [0.2.0] - 2026-12-19
+
+First feature-complete release of the local-first Backgammon LLM Checkerplay Evaluation & Expert Review Studio.
+
+### Added
+- **Versioned Prompt Templates (`#24`):** Immutable checkerplay prompt versions (`v1`, `v2`, …) with a dedicated **Prompts** Library UI, CRUD API (`/api/prompts/*`), `prompt_template_ids` experiment matrix dimension, per-run prompt snapshotting, code-enforced placeholder & blind-mode validation, and **Prompt Version Ablation** analytics.
+- **Blind Move-Selection Mode (`#21`):** Launch-only `choose_move` task (`Find the move (blind)`) that hides all engine candidates and equities (`position_only` enforced, `before_after_diff` excluded, arrow-free `vision_png`), parses `MOVE: <play>`, and scores moves deterministically by engine equity loss, Best Play %, and blunder rate (`≥ 0.080`).
+- **Repeated Samples & 95% Confidence Intervals (`#20`):** Run `n_samples` (`1`, `3`, `5`, `10`) per position with Wilson score intervals and Kish design-effect (`n / deff`) correlation adjustment across all leaderboard and ablation pass rates.
+- **Background Experiment Jobs (`#19`):** Asynchronous matrix execution with live progress polling, per-provider concurrency limits (`1` for local oMLX, `3` for cloud providers), exponential-backoff transient retries, **Cancel**, **Resume**, and startup `interrupted` recovery.
+- **Binary LLM-as-Judge Lab (`#9`, `#11`):** Strictly binary `PASS`/`FAIL` JSON judge evaluator (`/api/judges/*`) calibrated exclusively on `train`-split few-shot examples, grounded in canonical point-by-point board state, computing standalone Judge TPR/TNR, Combined (Code + Judge) TPR/TNR, and FP/FN disagreements, included in Narrative Markdown, JSON, and CSV exports.
+- **Two Built-In 18-Position Stratified Benchmarks (`#8`, `#11`):**
+  - **Real XG Blunders Benchmark v2** (`POST /api/benchmarks/seed-xg-v2`): 18 authentic 13-point eXtreme Gammon tournament blunders (`6 train / 6 dev / 6 test`) across Crawford, Bar Entry, Bear-off, Cubed, Doubles/Blitz, and Midgame Contact.
+  - **Stratified Benchmark v1** (`POST /api/benchmarks/seed-stratified`): 18 GNU Backgammon 2-ply positions (`6 train / 6 dev / 6 test`).
+- **Real `.xg` Sample Corpus (`#10`):** 9 real 13-point eXtreme Gammon `.xg` matches in `sample_data/` (`2,884` XG-analyzed positions, `148` blunders `≥ 0.050`, `205` Crawford positions) verified in CI.
+- **New Deterministic Code Checks (`#6`, `#11`):** Added `CODE_NON_EMPTY` (failing all checks on empty responses) and `CODE_PIP_DIRECTION_OK` (catching `PIP_RACE_FLIP` lead/deficit inversions with opponent-subject and conditional guards).
+- **Fifth Board Representation (`#6`):** Added `structured_points` (point-by-point checker lists without raw XGID) to prevent XGID-decoding loops on reasoning models, plus an oMLX `enable_thinking` toggle.
+- **Anthropic Claude 4.7+/5.x Adaptive Thinking, Effort & Current Pricing (`#23`):** Automatic adaptive thinking request shape (no `temperature` on 4.7+/5.x/Fable/Mythos), `effort` (`low`–`max`) setting grouped separately via `model_label`, refusal stop-reason detection, and longest-prefix pricing table.
+- **Frontend Vitest Suite & Shared UI Primitives (`#15`, `#18`):** Added 22 Vitest unit tests (`boardGeometry.test.ts`, `moveTokenParser.test.ts`), split `ExpertReviewPage`, and extracted shared UI primitives.
+- **Role-Based Handbook, Screenshots & End-to-End Walkthrough (`#25`):** Added v0.2.0 version badge to `README.md`, 4 dedicated role guides (`user-guide.md`, `ml-engineer-guide.md`, `developer-guide.md`, `testing-guide.md`), 7 high-resolution Studio screenshots (`docs/assets/screenshots/`), and a 7-stage illustrated End-to-End Evaluation Walkthrough (`docs/e2e-walkthrough.md`).
+
+### Fixed
+- **Test DB Isolation (`#24`):** Added `backend/tests/conftest.py` redirecting `DATA_DIR`, `DB_PATH`, and `RENDERS_DIR` to an isolated temp directory before app imports so `pytest` lifespan never mutates `backend/data/neonjudge.db` or interrupts live runs.
+- **Blinding & Secret Redaction (`#11`, `#16`):** Closed model-identity leaks across Analytics, LLM-as-Judge, exports (`HTTP 403` during open blind sessions), thinking traces, rendered prompts, and image URLs; moved Gemini API key to `x-goog-api-key` header and redacted secrets from persisted errors.
+- **Real Match Parsers & `gnubg` CLI (`#4`, `#7`, `#10`):** Aligned `.xg` binary parser with true eXtreme Gammon `SaveRecord` + `EngineStructBestMoveRecord` offsets (`PositionI` perspective swap, 0-based moves, `CubeEntry`, 2560-aligned zlib); hardened `.sgf`, `.mat`, `.bgf`, and `gnubg -t` parsing.
+- **Move-Token Classifier & Code Checks (`#12`, `#14`, `#15`, `#22`):** Unified backend `classify_move_tokens` as the single source of truth for code checks and review hover chips; fixed token-level `CODE_TARGET_MENTIONED`, stopped flagging opponent/hypothetical-roll moves, and tightened after-board fallback distance checks.
+- **Configurable Ports & Storage (`#5`, `#17`):** Defaulted backend to `:8001` (avoiding oMLX `:8000`) with configurable host/port env vars; compacted `positions.candidates_json` to store `steps` and reconstruct resulting boards on read.
+
+## [0.1.0] - 2026-12-19
+
+### Added
+- Initial local-first **FastAPI + SQLite (WAL)** backend and **React 19 + TypeScript + Vite 6 + Tailwind CSS v4** frontend.
+- Canonical 26-slot `BoardState`, XGID codec, legal move generator, and interactive SVG backgammon board with trajectory arrows and board–text cross-highlighting.
+- Initial `.xg`, `.sgf`, `.mat`, and `.bgf` parsers, optional `gnubg -t` hook, and Demo Mock provider.
+- Blinded Open Coding review workflow (`PASS`/`FAIL`, Open Coding journal, inline span annotations, keyboard shortcuts), Axial Coding taxonomy studio, deterministic code checks, Pass-All leaderboard, TPR/TNR validation, and Narrative Markdown / JSON / CSV exports.
+- Zensical GitHub Pages handbook and GitHub Actions CI (`ci.yml`, `docs.yml`).
+
+[Unreleased]: https://github.com/HendrikReh/NeonJudge/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/HendrikReh/NeonJudge/releases/tag/v0.2.0
+[0.1.0]: https://github.com/HendrikReh/NeonJudge/commits/main

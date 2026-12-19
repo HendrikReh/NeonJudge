@@ -22,6 +22,7 @@
 [Developer Guide](docs/developer-guide.md) ·
 [Tester & QA Guide](docs/testing-guide.md) ·
 [API Reference](docs/api-reference.md) ·
+[Changelog](CHANGELOG.md) ·
 [AGENTS.md](AGENTS.md) ·
 [License](LICENSE)
 
