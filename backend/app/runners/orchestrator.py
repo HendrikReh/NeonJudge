@@ -94,7 +94,7 @@ async def execute_experiment_matrix(db: Session, req: ExperimentLaunchRequest) -
                     d_parts = [int(x) for x in pos.dice.split("-") if x.isdigit()]
                     dice = (d_parts[0], d_parts[1]) if len(d_parts) == 2 else (0, 0)
                     candidates = json.loads(pos.candidates_json or "[]")
-                    target_move = item.target_move or pos.best_move or pos.recorded_move
+                    target_move = item.resolved_target
                     contrast_move = item.contrast_move
                     if not contrast_move and len(candidates) >= 2:
                         alt = next((c["move"] for c in candidates if c["move"] != target_move), None)

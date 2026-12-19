@@ -9,11 +9,42 @@ import re
 from typing import List, Optional, Tuple
 
 from ..engine.board import BoardState
-from ..engine.moves import apply_move_notation, generate_legal_moves, parse_move_notation, validate_move_step
-
-MOVE_TOKEN_RE = re.compile(
-    r"(?i)\b((?:bar|off|\d{1,2})\*?(?:/(?:bar|off|\d{1,2})\*?)+)(?:\((\d)\))?"
+from ..engine.moves import (
+    MOVE_TOKEN_RE,
+    apply_move_notation,
+    generate_legal_moves,
+    parse_move_notation,
+    validate_move_step,
 )
+
+# Every deterministic check, in report order: (id, display name).
+CODE_CHECKS: Tuple[Tuple[str, str], ...] = (
+    ("CODE_NON_EMPTY", "Non-empty visible response"),
+    ("CODE_NO_ILLEGAL_MOVE", "No illegal/blocked moves mentioned"),
+    ("CODE_NO_GHOST_CHECKER", "No ghost checkers (moving from empty point)"),
+    ("CODE_TARGET_MENTIONED", "Addresses the target checkerplay"),
+    ("CODE_PIP_MATH_OK", "Explicit pip counts match canonical board"),
+    ("CODE_PIP_DIRECTION_OK", "Pip-race lead/deficit direction matches board"),
+)
+_CHECK_NAMES = dict(CODE_CHECKS)
+
+
+def _check(check_id: str, passed: bool, details: str, offending: Optional[list] = None) -> dict:
+    return {
+        "id": check_id,
+        "name": _CHECK_NAMES[check_id],
+        "passed": passed,
+        "details": details,
+        "offending_tokens": offending if offending is not None else [],
+    }
+
+
+def _summary(checks: List[dict]) -> dict:
+    return {
+        "passed": all(c["passed"] for c in checks),
+        "failed_count": sum(1 for c in checks if not c["passed"]),
+        "checks": checks,
+    }
 PIP_CLAIM_RE = re.compile(r"(?i)\b(\d{2,3})\s*pips?\b")
 
 # Pip-race direction claims (used by CODE_PIP_DIRECTION_OK to catch PIP_RACE_FLIP errors)
@@ -147,55 +178,14 @@ def run_code_checks(
     after_board, _ = apply_move_notation(board, target_move)
 
     if is_empty:
-        checks = [
-            {
-                "id": "CODE_NON_EMPTY",
-                "name": "Non-empty visible response",
-                "passed": False,
-                "details": "Empty response (no visible answer emitted).",
-                "offending_tokens": [],
-            },
-            {
-                "id": "CODE_NO_ILLEGAL_MOVE",
-                "name": "No illegal/blocked moves mentioned",
-                "passed": False,
-                "details": "Cannot verify: empty response.",
-                "offending_tokens": [],
-            },
-            {
-                "id": "CODE_NO_GHOST_CHECKER",
-                "name": "No ghost checkers (moving from empty point)",
-                "passed": False,
-                "details": "Cannot verify: empty response.",
-                "offending_tokens": [],
-            },
-            {
-                "id": "CODE_TARGET_MENTIONED",
-                "name": "Addresses the target checkerplay",
-                "passed": False,
-                "details": f"Did not explicitly reference `{target_move}` (empty response).",
-                "offending_tokens": [],
-            },
-            {
-                "id": "CODE_PIP_MATH_OK",
-                "name": "Explicit pip counts match canonical board",
-                "passed": False,
-                "details": "Cannot verify: empty response.",
-                "offending_tokens": [],
-            },
-            {
-                "id": "CODE_PIP_DIRECTION_OK",
-                "name": "Pip-race lead/deficit direction matches board",
-                "passed": False,
-                "details": "Cannot verify: empty response.",
-                "offending_tokens": [],
-            },
-        ]
-        return {
-            "passed": False,
-            "failed_count": len(checks),
-            "checks": checks,
+        empty_details = {
+            "CODE_NON_EMPTY": "Empty response (no visible answer emitted).",
+            "CODE_TARGET_MENTIONED": f"Did not explicitly reference `{target_move}` (empty response).",
         }
+        return _summary([
+            _check(cid, False, empty_details.get(cid, "Cannot verify: empty response."))
+            for cid, _ in CODE_CHECKS
+        ])
 
     illegal_moves: List[dict] = []
     ghost_checkers: List[dict] = []
@@ -271,73 +261,41 @@ def run_code_checks(
     pip_flips = _detect_pip_direction_flips(text, board, after_board)
 
     checks = [
-        {
-            "id": "CODE_NON_EMPTY",
-            "name": "Non-empty visible response",
-            "passed": True,
-            "details": "Response contains visible explanation text.",
-            "offending_tokens": [],
-        },
-        {
-            "id": "CODE_NO_ILLEGAL_MOVE",
-            "name": "No illegal/blocked moves mentioned",
-            "passed": len(illegal_moves) == 0,
-            "details": (
-                "All mentioned moves are legal."
-                if not illegal_moves
-                else "; ".join(f"{e['token']} ({e['reason']})" for e in illegal_moves[:3])
-            ),
-            "offending_tokens": illegal_moves,
-        },
-        {
-            "id": "CODE_NO_GHOST_CHECKER",
-            "name": "No ghost checkers (moving from empty point)",
-            "passed": len(ghost_checkers) == 0,
-            "details": (
-                "No empty-point moves detected."
-                if not ghost_checkers
-                else "; ".join(f"{e['token']} ({e['reason']})" for e in ghost_checkers[:3])
-            ),
-            "offending_tokens": ghost_checkers,
-        },
-        {
-            "id": "CODE_TARGET_MENTIONED",
-            "name": "Addresses the target checkerplay",
-            "passed": target_ok,
-            "details": (
-                f"Mentions target play `{target_move}`."
-                if target_ok
-                else f"Did not explicitly reference `{target_move}`."
-            ),
-            "offending_tokens": [],
-        },
-        {
-            "id": "CODE_PIP_MATH_OK",
-            "name": "Explicit pip counts match canonical board",
-            "passed": len(bad_pips) == 0,
-            "details": (
-                "All stated pip counts match canonical before/after values."
-                if not bad_pips
-                else f"Stated pip count(s) {bad_pips} do not match canonical values {sorted(valid_pips)}."
-            ),
-            "offending_tokens": bad_pips,
-        },
-        {
-            "id": "CODE_PIP_DIRECTION_OK",
-            "name": "Pip-race lead/deficit direction matches board",
-            "passed": len(pip_flips) == 0,
-            "details": (
-                "No pip-race lead/deficit inversion detected."
-                if not pip_flips
-                else "; ".join(pip_flips[:3])
-            ),
-            "offending_tokens": pip_flips,
-        },
+        _check("CODE_NON_EMPTY", True, "Response contains visible explanation text."),
+        _check(
+            "CODE_NO_ILLEGAL_MOVE",
+            not illegal_moves,
+            "All mentioned moves are legal."
+            if not illegal_moves
+            else "; ".join(f"{e['token']} ({e['reason']})" for e in illegal_moves[:3]),
+            illegal_moves,
+        ),
+        _check(
+            "CODE_NO_GHOST_CHECKER",
+            not ghost_checkers,
+            "No empty-point moves detected."
+            if not ghost_checkers
+            else "; ".join(f"{e['token']} ({e['reason']})" for e in ghost_checkers[:3]),
+            ghost_checkers,
+        ),
+        _check(
+            "CODE_TARGET_MENTIONED",
+            target_ok,
+            f"Mentions target play `{target_move}`." if target_ok else f"Did not explicitly reference `{target_move}`.",
+        ),
+        _check(
+            "CODE_PIP_MATH_OK",
+            not bad_pips,
+            "All stated pip counts match canonical before/after values."
+            if not bad_pips
+            else f"Stated pip count(s) {bad_pips} do not match canonical values {sorted(valid_pips)}.",
+            bad_pips,
+        ),
+        _check(
+            "CODE_PIP_DIRECTION_OK",
+            not pip_flips,
+            "No pip-race lead/deficit inversion detected." if not pip_flips else "; ".join(pip_flips[:3]),
+            pip_flips,
+        ),
     ]
-
-    all_passed = all(c["passed"] for c in checks)
-    return {
-        "passed": all_passed,
-        "failed_count": sum(1 for c in checks if not c["passed"]),
-        "checks": checks,
-    }
+    return _summary(checks)

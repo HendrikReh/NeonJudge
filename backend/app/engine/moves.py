@@ -130,6 +130,10 @@ def format_steps_notation(steps: List[MoveStep]) -> str:
     )
 
 
+# Move tokens such as bar/22*, 13/7(2), 24/20*/18, 6/off. Group 1 = chain, group 2 = repeat count.
+MOVE_TOKEN_RE = re.compile(r"(?i)\b((?:bar|off|\d{1,2})\*?(?:/(?:bar|off|\d{1,2})\*?)+)(?:\((\d)\))?")
+
+
 def _parse_point_token(tok: str) -> Optional[int]:
     t = tok.strip().lower().rstrip("*")
     if t in ("bar", "b", "25"):
@@ -158,11 +162,7 @@ def parse_move_notation(notation: str) -> List[Tuple[int, int]]:
         return []
 
     steps: List[Tuple[int, int]] = []
-    # Match tokens like bar/22*, 13/7(2), 24/20*/18, 6/off
-    token_re = re.compile(
-        r"(?i)\b((?:bar|off|\d{1,2})\*?(?:/(?:bar|off|\d{1,2})\*?)+)(?:\((\d)\))?"
-    )
-    for m in token_re.finditer(cleaned):
+    for m in MOVE_TOKEN_RE.finditer(cleaned):
         chain_str = m.group(1)
         repeat = int(m.group(2)) if m.group(2) else 1
         parts = chain_str.split("/")

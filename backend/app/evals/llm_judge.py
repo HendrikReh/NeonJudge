@@ -29,6 +29,7 @@ from ..db.models import (
 from ..db.schemas import LLMJudgeRunRequest
 from ..engine.board import BoardState
 from ..prompts.representations import _format_point_list
+from ..prompts.templates import format_match_label
 from ..runners.base import LLMCallResult
 from ..runners.registry import call_provider
 
@@ -104,13 +105,8 @@ def select_train_few_shot_examples(
         pos = item.position
         example = {
             "review_id": rev.id,
-            "target_move": item.target_move or pos.best_move or pos.recorded_move,
-            "match_context": (
-                f"{pos.match_length}-pt match ({pos.away_player}a-{pos.away_opp}a"
-                f"{', Crawford' if pos.crawford else ''})"
-                if pos.match_length > 0
-                else "Money game"
-            ),
+            "target_move": item.resolved_target,
+            "match_context": format_match_label(pos.match_length, pos.away_player, pos.away_opp, pos.crawford),
             "dice": pos.dice,
             "response_excerpt": (rev.response.response_text or "(Empty response)")[:500],
             "human_verdict": "FAIL" if label else "PASS",
@@ -150,13 +146,8 @@ def build_judge_user_prompt(
         if not c.get("passed")
     ]
     checklist = json.loads(item.gold_checklist_json or "[]")
-    target = item.target_move or pos.best_move or pos.recorded_move
-    match_ctx = (
-        f"{pos.match_length}-pt match, {pos.away_player}-away / {pos.away_opp}-away"
-        f"{' (Crawford)' if pos.crawford else ''}"
-        if pos.match_length > 0
-        else "Money game"
-    )
+    target = item.resolved_target
+    match_ctx = format_match_label(pos.match_length, pos.away_player, pos.away_opp, pos.crawford)
 
     sections: List[str] = []
     if few_shot_examples:

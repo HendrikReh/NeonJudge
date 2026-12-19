@@ -22,7 +22,7 @@ def _serialize_item(item: BenchmarkItem) -> dict:
         "position_id": item.position_id,
         "framing_mode": item.framing_mode,
         "dataset_split": item.dataset_split,
-        "target_move": item.target_move or item.position.best_move or item.position.recorded_move,
+        "target_move": item.resolved_target,
         "contrast_move": item.contrast_move,
         "archetype_tags": json.loads(item.archetype_tags_json or "[]"),
         "gold_checklist": json.loads(item.gold_checklist_json or "[]"),
