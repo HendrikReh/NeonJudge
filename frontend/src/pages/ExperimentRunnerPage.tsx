@@ -10,6 +10,7 @@ interface Props {
 }
 
 const BOARD_REPS = [
+  { id: 'structured_points', label: 'Structured Point List (No Raw XGID)' },
   { id: 'structured_xgid', label: 'Structured Point List + XGID' },
   { id: 'ascii_board', label: 'GNUbg ASCII Board' },
   { id: 'before_after_diff', label: 'Before + After Diff' },
@@ -41,8 +42,9 @@ export const ExperimentRunnerPage: React.FC<Props> = ({
   const [customProvider, setCustomProvider] = useState('omlx');
   const [customModelId, setCustomModelId] = useState('');
   const [promptModes, setPromptModes] = useState<string[]>(['position_only', 'engine_grounded']);
-  const [boardReps, setBoardReps] = useState<string[]>(['structured_xgid']);
+  const [boardReps, setBoardReps] = useState<string[]>(['structured_points']);
   const [maxTokens, setMaxTokens] = useState<number>(4096);
+  const [enableThinking, setEnableThinking] = useState<'default' | 'off' | 'on'>('default');
 
   const [runs, setRuns] = useState<any[]>([]);
   const [running, setRunning] = useState(false);
@@ -113,9 +115,10 @@ export const ExperimentRunnerPage: React.FC<Props> = ({
     setRunning(true);
     setMsg('Running experiment matrix and deterministic code-based evaluators...');
     try {
+      const thinkingFlag = enableThinking === 'default' ? null : enableThinking === 'on';
       const res = await api.runExperiments({
         benchmark_id: activeBenchmarkId,
-        models: selectedModels.map(m => ({ ...m, max_tokens: maxTokens })),
+        models: selectedModels.map(m => ({ ...m, max_tokens: maxTokens, enable_thinking: thinkingFlag })),
         prompt_modes: promptModes,
         board_reps: boardReps,
       });
@@ -286,20 +289,34 @@ export const ExperimentRunnerPage: React.FC<Props> = ({
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-800">
-              <label className="flex items-center gap-2 text-slate-400">
-                <span>Max Tokens (reasoning + answer):</span>
-                <select
-                  value={maxTokens}
-                  onChange={e => setMaxTokens(Number(e.target.value))}
-                  className="rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 font-mono text-slate-100"
-                >
-                  {[1024, 2048, 4096, 8192].map(v => (
-                    <option key={v} value={v}>
-                      {v}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <div className="flex flex-wrap items-center gap-3">
+                <label className="flex items-center gap-2 text-slate-400">
+                  <span>Max Tokens:</span>
+                  <select
+                    value={maxTokens}
+                    onChange={e => setMaxTokens(Number(e.target.value))}
+                    className="rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 font-mono text-slate-100"
+                  >
+                    {[1024, 2048, 4096, 8192, 16384].map(v => (
+                      <option key={v} value={v}>
+                        {v}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="flex items-center gap-2 text-slate-400">
+                  <span>Thinking (oMLX):</span>
+                  <select
+                    value={enableThinking}
+                    onChange={e => setEnableThinking(e.target.value as 'default' | 'off' | 'on')}
+                    className="rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-slate-100"
+                  >
+                    <option value="default">Model Default</option>
+                    <option value="off">Off (direct answer)</option>
+                    <option value="on">On (reasoning)</option>
+                  </select>
+                </label>
+              </div>
               <button
                 disabled={running || selectedModels.length === 0 || promptModes.length === 0 || boardReps.length === 0}
                 onClick={handleRunMatrix}

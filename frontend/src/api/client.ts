@@ -74,6 +74,7 @@ export const api = {
   getProviderSettings: () =>
     request<{
       omlx_base_url: string;
+      has_omlx_key: boolean;
       openai_base_url: string;
       has_openai_key: boolean;
       has_anthropic_key: boolean;
