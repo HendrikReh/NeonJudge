@@ -18,6 +18,7 @@ The sticky left column displays the canonical position oriented to the player on
 - **Reveal policies:**
   - `per_position` *(default)*: Unlock identities for a position after rating and ranking its responses.
   - `strict_blind`: Lock all identities (`HTTP 403` on per-position reveal) until the entire session is finalized.
+  - **Outside the review page too:** while any blind session is open (either policy), Analytics and LLM-as-Judge results are served model-free (no per-model leaderboard, ablations or archetype matrix; no model, prompt mode or response id in disagreement and verdict rows), and the Narrative/JSON/CSV exports return `HTTP 403`. Finalize the session to see and export everything.
 
 ## Switchable Layouts & Keyboard Shortcuts
 

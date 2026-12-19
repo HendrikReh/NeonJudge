@@ -10,6 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import PlainTextResponse
 from sqlalchemy.orm import Session
 
+from ..blinding import require_identities_visible
 from ..db.database import get_db
 from ..db.models import Benchmark, BenchmarkItem, FailureMode, Match, Position, ReviewSession
 from ..db.schemas import BundleImportRequest
@@ -24,6 +25,7 @@ def export_session_json(session_id: int, db: Session = Depends(get_db)):
     session = db.query(ReviewSession).filter(ReviewSession.id == session_id).first()
     if not session:
         raise HTTPException(status_code=404, detail="Review session not found")
+    require_identities_visible(session)
     bm = session.benchmark
     analytics = compute_session_analytics(session, db)
     judge_runs = summarize_session_judge_runs(db, session)
@@ -104,6 +106,7 @@ def export_session_csv(session_id: int, db: Session = Depends(get_db)):
     session = db.query(ReviewSession).filter(ReviewSession.id == session_id).first()
     if not session:
         raise HTTPException(status_code=404, detail="Review session not found")
+    require_identities_visible(session)
 
     judge_runs = summarize_session_judge_runs(db, session)
     latest_jr = judge_runs[0] if judge_runs else None
@@ -149,6 +152,7 @@ def export_narrative_report(session_id: int, db: Session = Depends(get_db)):
     session = db.query(ReviewSession).filter(ReviewSession.id == session_id).first()
     if not session:
         raise HTTPException(status_code=404, detail="Review session not found")
+    require_identities_visible(session)
     data = compute_session_analytics(session, db)
     judge_runs = summarize_session_judge_runs(db, session)
 

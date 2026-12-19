@@ -93,17 +93,36 @@ export const AnalyticsDashboardPage: React.FC<Props> = ({ sessionId }) => {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <a href={`/api/export/session/${sessionId}/narrative.md`} download={`error_analysis_report_${sessionId}.md`} className="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-medium">
-            Export Narrative Report (.md)
-          </a>
-          <a href={`/api/export/session/${sessionId}/json`} download={`eval_bundle_${sessionId}.json`} className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700">
-            JSON Bundle
-          </a>
-          <a href={`/api/export/session/${sessionId}/csv`} download={`eval_traces_${sessionId}.csv`} className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700">
-            CSV Traces
-          </a>
+          {data.identities_hidden ? (
+            <span
+              className="px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-slate-400"
+              title="Exports contain model identities. Finalize the blind session in Expert Review to export."
+            >
+              Exports unlock when this blind session is finalized
+            </span>
+          ) : (
+            <>
+              <a href={`/api/export/session/${sessionId}/narrative.md`} download={`error_analysis_report_${sessionId}.md`} className="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-medium">
+                Export Narrative Report (.md)
+              </a>
+              <a href={`/api/export/session/${sessionId}/json`} download={`eval_bundle_${sessionId}.json`} className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700">
+                JSON Bundle
+              </a>
+              <a href={`/api/export/session/${sessionId}/csv`} download={`eval_traces_${sessionId}.csv`} className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700">
+                CSV Traces
+              </a>
+            </>
+          )}
         </div>
       </div>
+
+      {data.identities_hidden && (
+        <div className="bg-amber-950/40 border border-amber-800 text-amber-200 rounded-xl px-4 py-2.5">
+          <strong>Blind session in progress.</strong> Per-model leaderboard, ablations and the archetype matrix are hidden,
+          and disagreement rows carry no model, so grading stays blind. Code-check TPR/TNR, failure Pareto and judge
+          validation are shown model-free. Finalize the session in Expert Review to see everything.
+        </div>
+      )}
 
       {/* 1. Pass-All Leaderboard */}
       <div className="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden">

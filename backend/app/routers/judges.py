@@ -7,6 +7,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
+from ..blinding import blind_judge_validation
 from ..db.database import get_db
 from ..db.models import FailureMode, LLMJudgeRun, ReviewSession
 from ..db.schemas import LLMJudgeRunRequest
@@ -41,7 +42,7 @@ def list_session_judge_runs(session_id: int, db: Session = Depends(get_db)):
     session = db.query(ReviewSession).filter(ReviewSession.id == session_id).first()
     if not session:
         raise HTTPException(status_code=404, detail="Review session not found")
-    return summarize_session_judge_runs(db, session)
+    return blind_judge_validation(summarize_session_judge_runs(db, session), session)
 
 
 @router.post("/run")
@@ -56,7 +57,8 @@ async def run_llm_judge(req: LLMJudgeRunRequest, db: Session = Depends(get_db)):
         if jr.failure_mode_id
         else None
     )
-    return compute_judge_validation(jr, fm)
+    session = db.query(ReviewSession).filter(ReviewSession.id == jr.session_id).first()
+    return blind_judge_validation(compute_judge_validation(jr, fm), session)
 
 
 @router.delete("/{judge_run_id}")

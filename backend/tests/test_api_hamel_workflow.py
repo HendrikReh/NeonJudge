@@ -86,8 +86,16 @@ def test_full_hamel_workflow_blinding_axial_coding_and_tpr_tnr(tmp_path):
     fin = client.post(f"/api/reviews/sessions/{strict_id}/finalize")
     assert fin.status_code == 200
 
-    # 7. Analytics: Pass-All Leaderboard + TPR/TNR validation
+    # 7. Analytics: model-free while the blind session is open, full after finalize
+    open_analytics = client.get(f"/api/analytics/session/{sess_id}").json()
+    assert open_analytics["identities_hidden"] is True
+    assert open_analytics["leaderboard"] == []
+    assert open_analytics["evaluator_validation"]["all"]["tpr"] == 100.0
+    assert client.get(f"/api/export/session/{sess_id}/csv").status_code == 403
+    assert client.post(f"/api/reviews/sessions/{sess_id}/finalize").status_code == 200
+
     analytics = client.get(f"/api/analytics/session/{sess_id}").json()
+    assert analytics["identities_hidden"] is False
     assert analytics["labeled_traces"] == 9
     assert len(analytics["leaderboard"]) == 3
     all_val = analytics["evaluator_validation"]["all"]

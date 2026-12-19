@@ -16,6 +16,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from ..db.database import get_db
+from ..blinding import blind_session_analytics
 from ..db.models import FailureMode, ReviewSession
 from ..evals.metrics import ConfusionMatrices, normalize_split, pct
 
@@ -235,4 +236,4 @@ def get_session_analytics(session_id: int, db: Session = Depends(get_db)):
     session = db.query(ReviewSession).filter(ReviewSession.id == session_id).first()
     if not session:
         raise HTTPException(status_code=404, detail="Review session not found")
-    return compute_session_analytics(session, db)
+    return blind_session_analytics(compute_session_analytics(session, db), session)
