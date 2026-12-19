@@ -13,7 +13,7 @@ from ..db.models import Match, Position
 from ..db.schemas import ValidateMoveRequest
 from ..engine.board import BoardState
 from ..engine.gnubg_cli import analyze_position_with_gnubg, is_gnubg_available
-from ..engine.moves import validate_move_step
+from ..engine.moves import apply_move_notation, validate_move_step
 from ..parsers.registry import parse_match_file
 
 router = APIRouter(prefix="/api/matches", tags=["matches"])
@@ -182,6 +182,16 @@ def analyze_position_gnubg(position_id: int, ply: int = Query(default=2, ge=0, l
     if candidates:
         pos.best_move = candidates[0]["move"]
         matched = next((c for c in candidates if c["move"] == pos.recorded_move), None)
+        if matched is None and pos.recorded_move:
+            rec_board, _ = apply_move_notation(board, pos.recorded_move)
+            matched = next(
+                (
+                    c
+                    for c in candidates
+                    if c.get("resulting_board", {}).get("points") == rec_board.points
+                ),
+                None,
+            )
         if matched and matched.get("diff") is not None:
             pos.equity_loss = round(abs(float(matched["diff"])), 3)
     db.commit()
