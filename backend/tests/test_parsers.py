@@ -10,7 +10,7 @@ import zlib
 import pytest
 
 from app.engine.board import BoardState
-from app.engine.moves import generate_legal_moves
+from app.engine.moves import apply_move_notation, generate_legal_moves
 from app.engine.xgid import encode_xgid
 from app.parsers.registry import parse_match_file
 
@@ -137,13 +137,16 @@ def test_parse_xg_binary_rgmh_with_thumbnail_noise_and_json_turn_minus_1():
     rec_move = bytearray(2560)
     rec_move[8] = 3  # XG_MOVE
     board = BoardState.opening()
-    struct.pack_into("<26b", rec_move, 12, *board.points)
-    struct.pack_into("<i", rec_move, 64, 1)  # ActiveP
-    struct.pack_into("<8i", rec_move, 68, 13, 7, 8, 7, -1, -1, -1, -1)
+    after_best, _ = apply_move_notation(board, "13/7 8/7")
+    struct.pack_into("<26b", rec_move, 9, *board.points)
+    struct.pack_into("<26b", rec_move, 35, *after_best.points)
+    struct.pack_into("<i", rec_move, 64, 1)  # ActiveP = Player 1
+    struct.pack_into("<8i", rec_move, 68, 12, 6, 7, 6, -1, -1, -1, -1)  # 0-based 13/7 8/7
     struct.pack_into("<2i", rec_move, 100, 6, 1)
-    struct.pack_into("<i", rec_move, 160, 1)
-    struct.pack_into("<8i", rec_move, 164, 13, 7, 8, 7, -1, -1, -1, -1)
-    struct.pack_into("<4f", rec_move, 196, 0.245, 0.561, 0.164, 0.007)
+    struct.pack_into("<i", rec_move, 188, 1)  # DataMoves.NMoves
+    struct.pack_into("<26b", rec_move, 192, *after_best.points)
+    struct.pack_into("<8b", rec_move, 1024, 12, 6, 7, 6, -1, -1, -1, -1)
+    struct.pack_into("<7f", rec_move, 1408, 0.004, 0.112, 0.439, 0.561, 0.164, 0.007, 0.245)
 
     compressed = zlib.compress(bytes(rec_match + rec_game + rec_move))
     # Embed fake JPEG thumbnail bytes containing a false-positive zlib magic (0x78 0x9c)
@@ -158,6 +161,8 @@ def test_parse_xg_binary_rgmh_with_thumbnail_noise_and_json_turn_minus_1():
     assert parsed.positions[0].recorded_move == "13/7 8/7"
     assert parsed.positions[0].analysis_source == "xg"
     assert parsed.positions[0].candidates[0].equity == 0.245
+    assert parsed.positions[0].candidates[0].win_pct == 56.1
+    assert parsed.positions[0].equity_loss == 0.0
 
     # XG JSON export with turn=-1 canonicalizes board, cube_owner, and scores to turn=1
     b_hit = BoardState.from_point_maps(
@@ -238,3 +243,95 @@ def test_parse_bgf_gzip_xml_json_and_smile_detection():
     smile_bgf = b'{"version":1,"format":"smile"}\n' + gzip.compress(b":)\n\x00dummy")
     with pytest.raises(ValueError, match="Smile-binary"):
         parse_match_file(smile_bgf, "native.bgf")
+
+
+def test_parse_all_real_sample_data_xg_matches_and_api_import(tmp_path):
+    """Verify every real eXtremeGammon .xg file in sample_data/ parses with full XG analysis, legal moves, and API import."""
+    from pathlib import Path
+    from fastapi.testclient import TestClient
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+
+    from app.db.database import Base, get_db
+    from app.engine.xgid import decode_xgid
+    from app.main import app
+
+    sample_dir = Path(__file__).resolve().parents[2] / "sample_data"
+    xg_files = sorted(sample_dir.glob("*.xg"))
+    assert len(xg_files) >= 9, f"Expected real .xg fixtures in {sample_dir}"
+
+    total_positions = 0
+    total_blunders = 0
+    total_crawford = 0
+    total_cubed = 0
+
+    for xg_path in xg_files:
+        parsed = parse_match_file(xg_path.read_bytes(), xg_path.name)
+        assert parsed.format == "xg"
+        assert parsed.match_length == 13
+        assert len(parsed.positions) >= 70
+        assert all(p.analysis_source == "xg" for p in parsed.positions)
+        assert all(len(p.candidates) >= 1 for p in parsed.positions)
+
+        # Verify opening move XGID round-trip and canonical board on sample positions
+        for p in (parsed.positions[0], parsed.positions[len(parsed.positions) // 2], parsed.positions[-1]):
+            dec = decode_xgid(p.xgid)
+            assert dec.board.points == p.board.points
+            assert dec.turn == 1
+            assert dec.dice == p.dice
+            assert dec.match_length == 13
+
+        blunders = [p for p in parsed.positions if p.equity_loss is not None and p.equity_loss >= 0.05]
+        assert len(blunders) >= 5, f"Expected analyzed blunders in {xg_path.name}"
+        for b in blunders[:3]:
+            assert b.best_move is not None
+            assert b.candidates[0].equity is not None
+            assert b.candidates[0].win_pct is not None and 0.0 <= b.candidates[0].win_pct <= 100.0
+
+        total_positions += len(parsed.positions)
+        total_blunders += len(blunders)
+        total_crawford += sum(1 for p in parsed.positions if p.crawford)
+        total_cubed += sum(1 for p in parsed.positions if p.cube_value > 1)
+
+    assert total_positions >= 2800
+    assert total_blunders >= 100
+    assert total_crawford >= 100
+    assert total_cubed >= 100
+
+    # End-to-end FastAPI /api/matches/import test using the smallest real .xg match
+    smallest_xg = min(xg_files, key=lambda p: p.stat().st_size)
+    db_file = tmp_path / "test_xg_import.db"
+    eng = create_engine(f"sqlite:///{db_file}", connect_args={"check_same_thread": False})
+    Base.metadata.create_all(bind=eng)
+    TestSession = sessionmaker(autocommit=False, autoflush=False, bind=eng)
+
+    def override_get_db():
+        db = TestSession()
+        try:
+            yield db
+        finally:
+            db.close()
+
+    app.dependency_overrides[get_db] = override_get_db
+    try:
+        client = TestClient(app)
+        resp = client.post(
+            "/api/matches/import",
+            files={"file": (smallest_xg.name, smallest_xg.read_bytes(), "application/octet-stream")},
+        )
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["format"] == "xg"
+        assert body["match_length"] == 13
+        assert body["position_count"] == 79
+        assert body["player_a"] == "Schiemann"
+        assert body["player_b"] == "dannyleprotto"
+
+        # Query blunders via /api/matches/{id}/positions?min_equity_loss=0.05
+        pos_resp = client.get(f"/api/matches/{body['id']}/positions?min_equity_loss=0.05")
+        assert pos_resp.status_code == 200
+        blunder_rows = pos_resp.json()
+        assert len(blunder_rows) >= 8
+        assert all(r["analysis_source"] == "xg" and r["equity_loss"] >= 0.05 for r in blunder_rows)
+    finally:
+        app.dependency_overrides.clear()
