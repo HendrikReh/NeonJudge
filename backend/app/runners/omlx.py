@@ -35,7 +35,8 @@ async def call_openai_compatible(
     user_prompt: str,
     image_path: Optional[str] = None,
     temperature: float = 0.2,
-    max_tokens: int = 1024,
+    max_tokens: int = 4096,
+    enable_thinking: Optional[bool] = None,
 ) -> LLMCallResult:
     """Unified async client for oMLX, OpenAI, and OpenRouter OpenAI-compatible endpoints."""
     url = base_url.rstrip("/") + "/chat/completions"
@@ -52,7 +53,7 @@ async def call_openai_compatible(
     else:
         user_content = user_prompt
 
-    body = {
+    body: dict = {
         "model": model_id,
         "messages": [
             {"role": "system", "content": system_prompt},
@@ -61,6 +62,8 @@ async def call_openai_compatible(
         "temperature": temperature,
         "max_tokens": max_tokens,
     }
+    if provider == "omlx" and enable_thinking is not None:
+        body["chat_template_kwargs"] = {"enable_thinking": enable_thinking}
 
     t0 = time.perf_counter()
     try:

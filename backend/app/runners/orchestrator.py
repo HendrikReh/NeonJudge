@@ -57,6 +57,7 @@ async def _invoke_provider(
             image_path=image_path,
             temperature=model.temperature,
             max_tokens=model.max_tokens,
+            enable_thinking=model.enable_thinking,
         )
     if prov == "openai":
         return await call_openai_compatible(
@@ -125,7 +126,11 @@ async def execute_experiment_matrix(db: Session, req: ExperimentLaunchRequest) -
                     board_rep=board_rep,
                     framing_mode=req.framing_mode or "item_default",
                     params_json=json.dumps(
-                        {"temperature": model.temperature, "max_tokens": model.max_tokens}
+                        {
+                            "temperature": model.temperature,
+                            "max_tokens": model.max_tokens,
+                            "enable_thinking": model.enable_thinking,
+                        }
                     ),
                     status="running",
                 )

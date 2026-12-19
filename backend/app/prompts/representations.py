@@ -81,18 +81,32 @@ def render_board_representation(
 ) -> Tuple[str, Optional[str]]:
     """
     Build the board section of the prompt according to `board_rep`:
-    - `structured_xgid`: XGID + explicit point-by-point list + pip counts
+    - `structured_points`: Explicit point-by-point list + pip counts (no raw XGID string)
+    - `structured_xgid`: Explicit point-by-point list + pip counts + reference XGID
     - `ascii_board`: Classic GNUbg ASCII diagram + metadata
     - `before_after_diff`: Explicit Before and After checker states + hit/blot deltas
     - `vision_png`: Renders a PNG board with numbered arrows + concise text metadata
     Returns (text_block, optional_image_path_str).
     """
+    xgid_footer = (
+        f"Reference XGID: {xgid} "
+        "(already decoded above — trust the decoded board state; do not manually re-decode the XGID string)"
+    )
+
+    if board_rep == "structured_points":
+        return (
+            f"Board State (Player on Roll moves 24 -> 1):\n"
+            f"{_format_point_list(board)}\n"
+            f"Pip Difference (You - Opp): {board.pip_diff:+d}",
+            None,
+        )
+
     if board_rep == "ascii_board":
         ascii_str = render_ascii_board(board, dice, match_label, cube_label)
         return (
-            f"Position XGID: {xgid}\n"
             f"ASCII Board (X = You moving 24 -> 1; O = Opponent moving 1 -> 24):\n"
-            f"{ascii_str}",
+            f"{ascii_str}\n"
+            f"{xgid_footer}",
             None,
         )
 
@@ -101,14 +115,14 @@ def render_board_representation(
         you_blots_after = [pt for pt in range(1, 25) if after_board.points[pt] == 1]
         hits = [s.to_pt for s in steps if s.hit]
         return (
-            f"Position XGID: {xgid}\n"
             f"BEFORE {target_move} (You move 24 -> 1):\n"
             f"{_format_point_list(board)}\n\n"
             f"AFTER {target_move}:\n"
             f"{_format_point_list(after_board)}\n"
             f"- Hits inflicted: {hits if hits else 'None'}\n"
             f"- Your resulting blots: {[f'{p}-pt' for p in you_blots_after] or 'None'}\n"
-            f"- Pip diff after move: {after_board.pip_diff:+d} (You {after_board.you_pips} vs Opp {after_board.opp_pips})",
+            f"- Pip diff after move: {after_board.pip_diff:+d} (You {after_board.you_pips} vs Opp {after_board.opp_pips})\n"
+            f"{xgid_footer}",
             None,
         )
 
@@ -123,17 +137,17 @@ def render_board_representation(
             arrows=steps,
         )
         return (
-            f"Position XGID: {xgid}\n"
             f"A rendered image of the board (with Blue = You moving 24 -> 1, Ivory = Opponent, and blue arrows showing {target_move}) is attached.\n"
-            f"Pip Count (Before): You {board.you_pips} vs Opponent {board.opp_pips} (Diff: {board.pip_diff:+d}).",
+            f"Pip Count (Before): You {board.you_pips} vs Opponent {board.opp_pips} (Diff: {board.pip_diff:+d}).\n"
+            f"{xgid_footer}",
             str(png_path),
         )
 
     # Default: structured_xgid
     return (
-        f"Position XGID: {xgid}\n"
         f"Board State (Player on Roll moves 24 -> 1):\n"
         f"{_format_point_list(board)}\n"
-        f"Pip Difference (You - Opp): {board.pip_diff:+d}",
+        f"Pip Difference (You - Opp): {board.pip_diff:+d}\n"
+        f"{xgid_footer}",
         None,
     )

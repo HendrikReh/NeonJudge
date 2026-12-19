@@ -32,7 +32,52 @@ def run_code_checks(
     4. CODE_PIP_MATH_OK: Any explicit `NNN pips` claim must match canonical before/after pip counts.
     """
     text = response_text or ""
+    is_empty = not text.strip()
     after_board, _ = apply_move_notation(board, target_move)
+
+    if is_empty:
+        checks = [
+            {
+                "id": "CODE_NON_EMPTY",
+                "name": "Non-empty visible response",
+                "passed": False,
+                "details": "Empty response (no visible answer emitted).",
+                "offending_tokens": [],
+            },
+            {
+                "id": "CODE_NO_ILLEGAL_MOVE",
+                "name": "No illegal/blocked moves mentioned",
+                "passed": False,
+                "details": "Cannot verify: empty response.",
+                "offending_tokens": [],
+            },
+            {
+                "id": "CODE_NO_GHOST_CHECKER",
+                "name": "No ghost checkers (moving from empty point)",
+                "passed": False,
+                "details": "Cannot verify: empty response.",
+                "offending_tokens": [],
+            },
+            {
+                "id": "CODE_TARGET_MENTIONED",
+                "name": "Addresses the target checkerplay",
+                "passed": False,
+                "details": f"Did not explicitly reference `{target_move}` (empty response).",
+                "offending_tokens": [],
+            },
+            {
+                "id": "CODE_PIP_MATH_OK",
+                "name": "Explicit pip counts match canonical board",
+                "passed": False,
+                "details": "Cannot verify: empty response.",
+                "offending_tokens": [],
+            },
+        ]
+        return {
+            "passed": False,
+            "failed_count": len(checks),
+            "checks": checks,
+        }
 
     illegal_moves: List[dict] = []
     ghost_checkers: List[dict] = []
@@ -86,6 +131,13 @@ def run_code_checks(
             bad_pips.append(claimed)
 
     checks = [
+        {
+            "id": "CODE_NON_EMPTY",
+            "name": "Non-empty visible response",
+            "passed": True,
+            "details": "Response contains visible explanation text.",
+            "offending_tokens": [],
+        },
         {
             "id": "CODE_NO_ILLEGAL_MOVE",
             "name": "No illegal/blocked moves mentioned",

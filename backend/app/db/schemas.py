@@ -62,6 +62,7 @@ class ModelSpec(BaseModel):
     model_id: str
     temperature: float = 0.2
     max_tokens: int = 4096
+    enable_thinking: Optional[bool] = None  # None = model default; False/True = oMLX chat_template_kwargs
 
 
 class ExperimentLaunchRequest(BaseModel):
