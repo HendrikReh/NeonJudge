@@ -1,0 +1,7 @@
+{
+  "database": "dolt",
+  "backend": "dolt",
+  "dolt_mode": "embedded",
+  "dolt_database": "NeonJudge",
+  "project_id": "50a29300-11ff-4878-94c9-f7b68c9a4a18"
+}
