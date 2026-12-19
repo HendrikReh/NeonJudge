@@ -6,23 +6,25 @@ hide:
 
 <div class="handbook-hero" id="neonjudge-documentation" markdown="1">
 
-Evaluation handbook
+Evaluation handbook · v0.2.0
 
 # NeonJudge
 
-Evaluate local Apple Silicon (**oMLX**) and hyperscaler LLMs on backgammon checkerplay explanations with deterministic code checks, blinded binary review, and Axial Coding.
+Evaluate local Apple Silicon (**oMLX**) and hyperscaler LLMs on backgammon checkerplay analysis and move selection with deterministic code checks, blinded binary review, Axial Coding, and train-calibrated LLM-as-Judges.
 
-[Quick start](#run-neonjudge-locally) [Methodology](methodology.md)
+[Quick start](#run-neonjudge-locally) [End-to-End Walkthrough](e2e-walkthrough.md)
 
 </div>
 
 <div class="paths" markdown="1">
 
-## Start evaluating
+## Choose your path
 
-- [Run a controlled matrix](providers.md) Compare local oMLX models against hyperscalers across Position-Only vs. Engine-Grounded modes and 4 board representations.
-- [Review blinded traces](review-guide.md) Use board–text cross-highlighting, keyboard shortcuts (`P`/`F`/`N`/`E`), and Open Coding journals to catch hallucinations in seconds.
-- [Measure Pass-All &amp; TPR/TNR](methodology.md) Cluster failure notes in Axial Coding, inspect Pass-All rates, and validate code checks against human verdicts across `train`/`dev`/`test` splits.
+- [End-to-End Eval Walkthrough](e2e-walkthrough.md) Follow a complete illustrated evaluation cycle across all 6 Studio screens — from real `.xg` match import to calibrated LLM-as-Judge and report export.
+- [End-User Guide (Evals)](user-guide.md) Quick reference for importing matches or built-in stratified benchmarks, blinded trace review (`P`/`F`/`N`/`E`), Axial Coding, and exports.
+- [ML Engineer Guide](ml-engineer-guide.md) Run controlled Model × Effort × Prompt Version × Board Rep matrices, blind `choose_move` equity scoring, Wilson/Kish 95% CIs, and train-only LLM-as-Judge calibration.
+- [Developer Guide](developer-guide.md) Architecture, 6 evaluation invariants, canonical 26-slot `BoardState`, shared move-token classifier, background job runner, and schema migrations.
+- [Tester &amp; QA Guide](testing-guide.md) Automated `pytest` (`116`) + Vitest (`22`) + strict Zensical docs checks, isolated temp-DB `conftest.py`, 9 real `.xg` fixtures, and live QA checklists.
 
 </div>
 
@@ -30,7 +32,7 @@ Evaluate local Apple Silicon (**oMLX**) and hyperscaler LLMs on backgammon check
 
 ## Run NeonJudge locally
 
-NeonJudge runs as a local FastAPI + SQLite backend alongside a React + Vite frontend so your matches, prompts, and oMLX inferences never need to leave your Mac.
+NeonJudge runs as a local FastAPI + SQLite backend (`:8001`, avoiding oMLX on `:8000`) alongside a React 19 + Vite 6 frontend (`:5173`) so your matches, prompts, and oMLX inferences stay on your Mac.
 
 ```sh
 git clone https://github.com/HendrikReh/NeonJudge.git
@@ -38,7 +40,7 @@ cd NeonJudge/backend
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -e ".[dev]"
-uvicorn app.main:app --reload --port 8000
+python -m app.main
 ```
 
 In a second terminal, launch the frontend:
@@ -49,13 +51,13 @@ npm install
 npm run dev
 ```
 
-Open `http://localhost:5173` and click **Seed Demo Workspace** to populate three championship positions, deterministic code-check results, and a blinded Open Coding review session.
+Open `http://localhost:5173` and click **Seed Demo Workspace** — or load **Real XG Blunders v2 (18)** in **1. Import & Picker** — to walk through the complete blinded **Open Coding → Axial Coding → Pass-All & TPR/TNR** loop.
 
 ## Run automated verification
 
 ```sh
 backend/.venv/bin/pytest -v backend/tests
-npm --prefix frontend run typecheck && npm --prefix frontend run build
+npm --prefix frontend run typecheck && npm --prefix frontend test && npm --prefix frontend run build
 zensical build --clean --strict
 ```
 
@@ -64,17 +66,25 @@ zensical build --clean --strict
 <div class="directory" markdown="1">
 <div markdown="1">
 
-## Evaluation Guide
+## Guides by Role
 
-- [Methodology (Hamel Evals FAQ)](methodology.md) explains binary Pass/Fail verdicts, Open → Axial Coding, Pass-All metrics, and TPR/TNR validation.
-- [Expert Review &amp; Axial Coding](review-guide.md) covers the interactive SVG board, cross-highlighting, inline span tagging, and keyboard shortcuts.
-- [Providers, oMLX &amp; Prompts](providers.md) details local oMLX discovery, hyperscaler APIs, and the 4 board representation experiments.
-- [Match Formats &amp; gnubg](formats.md) covers `.xg`, `.sgf`, `.mat`, `.bgf` ingestion and optional `gnubg -t` auto-analysis.
+- [End-to-End Eval Walkthrough](e2e-walkthrough.md) — illustrated 7-stage tutorial covering every screen from real `.xg` import to LLM-as-Judge calibration.
+- [End-User Guide (Backgammon Evals)](user-guide.md) — concise studio workflow reference for backgammon experts and evaluators.
+- [Machine Learning Engineer Guide](ml-engineer-guide.md) — experiment design, oMLX &amp; Claude 5.x tuning, CIs, and judge TPR/TNR.
+- [Developer Guide](developer-guide.md) — system invariants, board/XGID contracts, prompt snapshots, and contribution workflow.
+- [Tester &amp; QA Guide](testing-guide.md) — CI gates, test DB isolation, real `.xg` test corpus, and manual QA checklists.
+
+## Evaluation Reference
+
+- [Methodology (Hamel Evals FAQ)](methodology.md) — binary Pass/Fail, 6 code checks, `choose_move`, Axial Coding, and LLM-as-Judge TPR/TNR.
+- [Expert Review &amp; Axial Coding](review-guide.md) — interactive SVG board, cross-highlighting, blinding rules, and shortcuts.
+- [Providers, oMLX &amp; Prompts](providers.md) — oMLX discovery, Claude 4.7+/5.x effort, versioned prompts, and 5 board reps.
+- [Match Formats &amp; gnubg](formats.md) — `.xg`, `.sgf`, `.mat`, `.bgf`, built-in stratified benchmarks, and `gnubg -t`.
 
 </div>
 <div markdown="1">
 
-## Reference &amp; Suite
+## Architecture &amp; API
 
 - [API &amp; Schema Reference](api-reference.md) documents every FastAPI endpoint and SQLite table.
 - [Design &amp; Architecture Spec](design_and_architecture_spec.md) contains the full system design.

@@ -27,10 +27,12 @@ Before spending time aligning an LLM-as-a-Judge, objective backgammon rules are 
 
 | Check ID | What it verifies |
 | :--- | :--- |
-| `CODE_NO_ILLEGAL_MOVE` | Every move token (`24/21`, `8/5*`, `bar/22`) obeys opponent blocking, bar entry, bear-off rules, and dice distances. |
+| `CODE_NON_EMPTY` | Response emits visible answer text (fails when reasoning models exhaust `max_tokens` inside hidden thinking). |
+| `CODE_NO_ILLEGAL_MOVE` | Every player move token (`24/21`, `8/5*`, `bar/22`) obeys opponent blocking, bar entry, bear-off rules, and dice distances (ignoring opponent-perspective and hypothetical-roll clauses). |
 | `CODE_NO_GHOST_CHECKER` | No move starts from a point with zero player checkers. |
-| `CODE_TARGET_MENTIONED` | The explanation explicitly addresses the target checkerplay. |
-| `CODE_PIP_MATH_OK` | Any explicit `NNN pips` claim matches canonical before/after pip counts. |
+| `CODE_TARGET_MENTIONED` | The explanation explicitly addresses the target checkerplay (token-level check). |
+| `CODE_PIP_MATH_OK` | Any explicit whole-board pip count claim matches canonical before/after pip values. |
+| `CODE_PIP_DIRECTION_OK` | Catches `PIP_RACE_FLIP` inversions (e.g., claiming you are behind/in a deficit when canonical pips are strictly lower both before and after the move, with opponent-subject and conditional guards). |
 
 Failed code checks automatically float likely-failing traces to the top of the review queue (**Sort: Code-Eval Failed First**).
 
@@ -55,3 +57,12 @@ Every curated position in an Eval Set is assigned to a `train`, `dev`, or `test`
 - **TPR (True Positive Rate / Failure Recall):** `TP / (TP + FN)` — fraction of human-identified failures caught by the evaluator.
 - **TNR (True Negative Rate / Pass Specificity):** `TN / (TN + FP)` — fraction of good outputs passed without false alarms.
 - **Disagreement Inspector:** Lists every **False Negative** (candidate for a targeted LLM-as-a-Judge) and **False Positive** (code-check rule to refine).
+
+## 5. Binary LLM-as-Judge (Train-Only Few-Shot Calibration)
+
+For semantic or coaching failure modes that deterministic code checks cannot detect (such as perspective confusion, fabricated primes, or score blindness), NeonJudge provides a **Binary LLM-as-Judge Lab** (`backend/app/evals/llm_judge.py`):
+
+- **Strictly binary JSON verdicts (`PASS` / `FAIL`)** targeting either a specific emergent `FailureMode` or overall coaching quality — never 1–5 Likert scores.
+- **Anti-leakage calibration:** Few-shot examples are drawn exclusively from human-labeled `train` traces so `dev` and `test` TPR/TNR measurements remain unbiased.
+- **Canonical board grounding:** Every judge prompt includes the point-by-point board state, canonical pips, match score, Gold Key Concepts, and code-check outcomes.
+- **Combined validation & exports:** Tracks both standalone **Judge TPR/TNR** and **Combined (Code + Judge) TPR/TNR**, plus FP/FN disagreements, persisted in SQLite and included in Narrative Markdown, JSON, and CSV exports.
