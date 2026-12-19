@@ -9,6 +9,7 @@ Part of the **Apple Silicon Backgammon Suite** alongside `HendrikReh/neondojo`, 
 ## 1. Platform Scope & Core Architectural Invariants
 
 - **Local-first on Apple Silicon (oMLX + hyperscalers):** Designed to run locally right alongside **oMLX** (`http://127.0.0.1:8080/v1`) and optional local `gnubg -t` on macOS, while remaining pure Python + TypeScript so CI tests and Zensical docs build cleanly on Linux `ubuntu-latest`.
+- **Optional Local Backgammon Engines:** When running local evaluation workflows or parser/ground-truth verification on macOS, agents may detect and utilize locally installed backgammon engines if present (**GNU Backgammon** `gnubg -t`, **BGBlitz**, **eXtremeGammon**) without hardcoding workstation-specific paths. Unit tests, CI (`ubuntu-latest`), and docs builds MUST remain completely independent of local engine binaries.
 - **Hamel Husain & Shreya Shankar Evals FAQ Invariants (Do Not Regress):**
   1. **Binary Pass/Fail over 1–5 Likert Scales:** Keep human trace verdicts strictly binary (`pass` | `fail` | `null`), binary Gold Key Concept sub-checks, and grouped **Blocker Pass-All %** / **Full Pass-All %** metrics. Never reintroduce weighted 1–5 Likert composite scores.
   2. **Error Analysis First (Open Coding → Axial Coding):** Do not force rigid upfront rubrics before inspecting traces. Preserve the free-text `open_coding_note` journal, `non_model_issue` flag, inline span annotations, and emergent [`FailureMode`](backend/app/db/models.py) taxonomy CRUD + clustering workflow.
