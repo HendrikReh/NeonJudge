@@ -66,3 +66,53 @@ def test_xgid_on_roll_view_flips_turn_minus_one():
     assert (cube_owner, sp, so) == (-1, 4, 2)
     same = decode_xgid(encode_xgid(b, cube_owner=1, turn=1, score_player=2, score_opp=4)).on_roll_view()
     assert same[0].points == b.points and same[1:] == (1, 2, 4)
+
+
+def test_candidates_are_stored_compact_and_rebuilt_exactly():
+    """NeonJudge-xn1.11: no per-candidate board in storage; reads rebuild the same dicts."""
+    from app.engine.analysis import compact_candidates, expand_candidates, make_candidate
+
+    b = BoardState.opening()
+    cands = [candidate_from_notation(b, 1, "8/5 6/5", equity=0.1).to_dict(), make_candidate(2, "Cannot move", b, []).to_dict()]
+    stored = compact_candidates(b, cands)
+    assert all("resulting_board" not in c and "after_points" not in c for c in stored)
+    assert expand_candidates(b, stored) == cands
+    assert [list(c) for c in expand_candidates(b, stored)] == [list(c) for c in cands]  # key order kept
+
+    # Engine data whose steps do not replay to its board keeps just the 26 points.
+    odd = dict(cands[0], resulting_board=BoardState([0] * 26).to_dict())
+    stored_odd = compact_candidates(b, [odd])[0]
+    assert stored_odd["after_points"] == [0] * 26
+    assert expand_candidates(b, [stored_odd]) == [odd]
+
+
+def test_stored_candidates_are_compacted_once_at_startup(tmp_path):
+    import asyncio
+    import json
+
+    from sqlalchemy import create_engine, text
+    from sqlalchemy.orm import sessionmaker
+
+    from app.db.database import Base, compact_stored_candidates
+    from app.db.models import Position
+    from app.engine.analysis import expand_candidates
+    from app.seed_demo import seed_demo_workspace
+
+    eng = create_engine(f"sqlite:///{tmp_path / 'c.db'}")
+    Base.metadata.create_all(bind=eng)
+    with sessionmaker(bind=eng)() as db:
+        asyncio.run(seed_demo_workspace(db))
+        pos = db.query(Position).first()
+        pos_id = pos.id
+        board, stored = pos.board_state, json.loads(pos.candidates_json)
+        assert stored and all("resulting_board" not in c for c in stored)  # new rows are compact
+        # Simulate a row written by an older version: full board per candidate.
+        old_style = expand_candidates(board, stored)
+        pos.candidates_json = json.dumps(old_style)
+        db.commit()
+
+    assert compact_stored_candidates(eng) == 1
+    assert compact_stored_candidates(eng) == 0  # idempotent
+    with eng.connect() as conn:
+        rewritten = json.loads(conn.execute(text("SELECT candidates_json FROM positions WHERE id = :i"), {"i": pos_id}).scalar())
+    assert rewritten == stored
