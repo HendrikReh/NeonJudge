@@ -22,9 +22,10 @@ The sticky left column displays the canonical position oriented to the player on
   - `strict_blind`: Lock all identities (`HTTP 403` on per-position reveal) until the entire session is finalized.
   - **Outside the review page too:** while any blind session is open (either policy), Analytics and LLM-as-Judge results are served model-free (no per-model leaderboard, ablations or archetype matrix; no model, prompt mode or response id in disagreement and verdict rows), and the Narrative/JSON/CSV exports return `HTTP 403`. Finalize the session to see and export everything.
 
-## Switchable Layouts & Keyboard Shortcuts
+## Switchable Layouts, Markdown Toggle & Keyboard Shortcuts
 
-Switch between **Focus** (single blinded response), **Stack** (all responses vertically), and **2-Up** (side-by-side comparison).
+- **Prose Format (`Rendered` | `Raw .md`):** By default, responses render formatted Markdown (headings, bullet/numbered lists, bold/italic, inline code, tables) while slicing server `move_spans` by character offset so every interactive move/point chip and inline text selection stays exact. Switch to **Raw `.md`** in the header toolbar at any time to inspect the raw monospace Markdown output without losing hover chips.
+- **View Layouts:** Switch between **Focus** (single blinded response), **Stack** (all responses vertically), and **2-Up** (side-by-side comparison).
 
 | Key | Action |
 | :--- | :--- |

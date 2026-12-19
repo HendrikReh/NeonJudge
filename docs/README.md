@@ -24,7 +24,7 @@ Evaluate local Apple Silicon (**oMLX**) and hyperscaler LLMs on backgammon check
 - [End-User Guide (Evals)](user-guide.md) Quick reference for importing matches or built-in stratified benchmarks, blinded trace review (`P`/`F`/`N`/`E`), Axial Coding, and exports.
 - [ML Engineer Guide](ml-engineer-guide.md) Run controlled Model × Effort × Prompt Version × Board Rep matrices, blind `choose_move` equity scoring, Wilson/Kish 95% CIs, and train-only LLM-as-Judge calibration.
 - [Developer Guide](developer-guide.md) Architecture, 6 evaluation invariants, canonical 26-slot `BoardState`, shared move-token classifier, background job runner, and schema migrations.
-- [Tester &amp; QA Guide](testing-guide.md) Automated `pytest` (`116`) + Vitest (`22`) + strict Zensical docs checks, isolated temp-DB `conftest.py`, 9 real `.xg` fixtures, and live QA checklists.
+- [Tester &amp; QA Guide](testing-guide.md) Automated `pytest` (`120`) + Vitest (`25`) + strict Zensical docs checks, isolated temp-DB `conftest.py`, 9 real `.xg` fixtures, and live QA checklists.
 
 </div>
 
@@ -32,7 +32,7 @@ Evaluate local Apple Silicon (**oMLX**) and hyperscaler LLMs on backgammon check
 
 ## Run NeonJudge locally
 
-NeonJudge runs as a local FastAPI + SQLite backend (`:8001`, avoiding oMLX on `:8000`) alongside a React 19 + Vite 6 frontend (`:5173`) so your matches, prompts, and oMLX inferences stay on your Mac.
+NeonJudge runs as a local FastAPI + SQLite backend (`:8001`, avoiding oMLX on `:8000`; configure `OMLX_BASE_URL` in `backend/.env` to override the `:8080/v1` default) alongside a React 19 + Vite 6 frontend (`:5173`) so your matches, prompts, and oMLX inferences stay on your Mac.
 
 ```sh
 git clone https://github.com/HendrikReh/NeonJudge.git

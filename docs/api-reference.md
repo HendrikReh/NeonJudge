@@ -28,6 +28,27 @@ Stored at `backend/data/neonjudge.db` (or `DB_PATH` in `backend/.env`) with `PRA
 3. `benchmarks` & `benchmark_items` — Curated Eval Sets with framing mode, `dataset_split` (`train`/`dev`/`test`), archetype tags, and binary Gold Checklists.
 4. `prompt_templates` — Named, immutable checkerplay prompt versions (`name`, `version`, `notes`, and 5 validated prompt text fields).
 5. `failure_modes` — Emergent Axial Coding taxonomy categories (`code`, `name`, `definition`, `severity: blocker | tolerable`).
-6. `experiment_runs` & `llm_responses` — Run matrix metadata (including `effort`, `n_samples`, and snapshotted prompt text in `params_json`), `sample_index`, exact rendered prompt/PNG snapshot, final prose, hidden thinking trace, deterministic `code_eval_json`, blind `move_choice_json`, `tokens_per_sec`, latency, and estimated USD cost.
+6. `experiment_runs` & `llm_responses` — Run matrix metadata (including `effort`, `n_samples`, snapshotted prompt text or external `prompt_label` fallback, `source_app`, `imported`, and `metadata` in `params_json`), `sample_index`, exact rendered prompt/PNG snapshot, final prose, hidden thinking trace, deterministic `code_eval_json` (all 6 code checks), blind `move_choice_json`, `tokens_per_sec`, latency, and estimated USD cost.
 7. `review_sessions`, `response_reviews` & `inline_annotations` — Blinded session config (`per_position` vs. `strict_blind`), deterministic per-position aliases, binary `verdict`, Open Coding journal, `non_model_issue` flag, assigned failure mode IDs, checked concepts, rankings, and text span annotations.
 8. `llm_judge_runs` & `llm_judge_verdicts` — Persisted binary LLM-as-Judge runs (`failure_mode_id`, rubric prompt, `train`-only `few_shot_count`, target splits) and per-review verdicts, reasoning, latency, and cost.
+
+## External Trace Contract (`NeonDojo` → `NeonJudge`)
+
+For the full end-to-end CLI and UI workflow (including `NeonDojo`'s `neonjudge_eval` runner and example JSON payloads), see [ML Engineer Guide — Evaluating External Production Systems](ml-engineer-guide.md#6-evaluating-external-production-systems-neondojo--neonjudge).
+
+### `GET /api/benchmarks/{id}/export-inputs`
+
+Exports a canonical benchmark manifest (`schema_version: "1.0"`) with `benchmark_id`, `benchmark_name`, `description`, `item_count`, and `items[]`. Each item provides:
+
+- `benchmark_item_id`, `dataset_split`, `framing_mode`, `xgid`, `dice` (`[d1, d2]`)
+- `match_length`, `away_player`, `away_opp`, `crawford`, `cube_value`, `cube_owner`
+- `target_move`, `contrast_move`, `recorded_move`, `best_move`, `equity_loss`
+- `archetype_tags`, `gold_checklist`
+- `board` (canonical 26-slot player-on-roll orientation: index `0` opponent bar `<= 0`, `1..24` points `> 0` player moving `24 → 1` and `< 0` opponent moving `1 → 24`, index `25` player bar `>= 0`) and `candidates[]`
+
+### `POST /api/experiments/import-traces`
+
+Ingests finished external traces as a native `ExperimentRun` (tagged `imported: true` with an `imported` badge in `2. Experiment Runner`), runs all 6 deterministic code checks + `<think>` extraction + blind `choose_move` scoring, and stores them for blinded Open → Axial Coding and analytics:
+
+- Top-level fields: `benchmark_id`, `source_app` (default `"neondojo"`), `model_provider` (optional, defaults to `source_app`), `model_id`, `effort` (`low` | `medium` | `high` | `xhigh` | `max` | `null`), `prompt_label` (stored in `params_json` as fallback when no prompt template snapshot exists), `prompt_mode` (default `"engine_grounded"`), `board_rep` (default `"external_custom"`), `framing_mode` (default `"item_default"`), `metadata` (free-form dict), and `traces[]`.
+- Per-trace fields: `benchmark_item_id` or `xgid` (auto-canonicalizes `turn=-1` XGIDs), `sample_index` (0-based), `rendered_prompt_text`, `response_text`, `thinking_trace`, `latency_ms`, `tokens_per_sec`, `input_tokens`, `output_tokens`, `thinking_tokens`, `cost_usd`, and `error_message`. Unmatched items, duplicates, or `choose_move` isolation violations return `HTTP 422`.
