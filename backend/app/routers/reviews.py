@@ -21,6 +21,7 @@ from ..db.models import (
     ResponseReview,
     ReviewSession,
 )
+from ..db.queries import get_or_404, session_with_traces_or_404
 from ..db.schemas import (
     InlineAnnotationCreate,
     PositionRankingRequest,
@@ -28,7 +29,7 @@ from ..db.schemas import (
     ReviewUpdateRequest,
 )
 from ..evals.code_checks import hover_spans
-from .benchmarks import _serialize_item
+from .benchmarks import serialize_item
 
 router = APIRouter(prefix="/api/reviews", tags=["reviews"])
 
@@ -167,9 +168,7 @@ def list_sessions(benchmark_id: Optional[int] = Query(default=None), db: Session
 
 @router.post("/sessions")
 def create_review_session(req: ReviewSessionCreate, db: Session = Depends(get_db)):
-    bm = db.query(Benchmark).filter(Benchmark.id == req.benchmark_id).first()
-    if not bm:
-        raise HTTPException(status_code=404, detail="Benchmark not found")
+    get_or_404(db, Benchmark, req.benchmark_id, "Benchmark")
 
     seed = req.seed if req.seed is not None else random.randint(1, 999999)
     session = ReviewSession(
@@ -225,9 +224,7 @@ def create_review_session(req: ReviewSessionCreate, db: Session = Depends(get_db
 
 @router.get("/sessions/{session_id}")
 def get_review_session(session_id: int, db: Session = Depends(get_db)):
-    session = db.query(ReviewSession).filter(ReviewSession.id == session_id).first()
-    if not session:
-        raise HTTPException(status_code=404, detail="Review session not found")
+    session = session_with_traces_or_404(db, session_id)
 
     items = (
         db.query(BenchmarkItem)
@@ -251,7 +248,7 @@ def get_review_session(session_id: int, db: Session = Depends(get_db)):
         revs = sorted(reviews_by_item.get(item.id, []), key=lambda r: r.blind_alias)
         revealed = _is_item_revealed(session, item.id)
         items_payload.append({
-            "item": _serialize_item(item),
+            "item": serialize_item(item),
             "revealed": revealed,
             "reviews": [_serialize_review(r, revealed=revealed) for r in revs],
         })
@@ -278,9 +275,7 @@ def get_review_session(session_id: int, db: Session = Depends(get_db)):
 
 @router.patch("/{review_id}")
 def update_review(review_id: int, req: ReviewUpdateRequest, db: Session = Depends(get_db)):
-    rev = db.query(ResponseReview).filter(ResponseReview.id == review_id).first()
-    if not rev:
-        raise HTTPException(status_code=404, detail="Review not found")
+    rev = get_or_404(db, ResponseReview, review_id, "Review")
 
     grading_change = req.verdict is not None or req.checked_concepts is not None or req.rank_order is not None
     if grading_change and _grading_locked(rev.session, rev.response.benchmark_item_id):
@@ -314,9 +309,7 @@ def update_review(review_id: int, req: ReviewUpdateRequest, db: Session = Depend
 
 @router.post("/{review_id}/annotations")
 def add_inline_annotation(review_id: int, req: InlineAnnotationCreate, db: Session = Depends(get_db)):
-    rev = db.query(ResponseReview).filter(ResponseReview.id == review_id).first()
-    if not rev:
-        raise HTTPException(status_code=404, detail="Review not found")
+    get_or_404(db, ResponseReview, review_id, "Review")
     anno = InlineAnnotation(
         review_id=review_id,
         start_offset=req.start_offset,
@@ -341,9 +334,7 @@ def add_inline_annotation(review_id: int, req: InlineAnnotationCreate, db: Sessi
 
 @router.delete("/annotations/{annotation_id}")
 def delete_inline_annotation(annotation_id: int, db: Session = Depends(get_db)):
-    anno = db.query(InlineAnnotation).filter(InlineAnnotation.id == annotation_id).first()
-    if not anno:
-        raise HTTPException(status_code=404, detail="Annotation not found")
+    anno = get_or_404(db, InlineAnnotation, annotation_id, "Annotation")
     db.delete(anno)
     db.commit()
     return {"deleted": annotation_id}
@@ -356,9 +347,7 @@ def save_position_rankings(
     req: PositionRankingRequest,
     db: Session = Depends(get_db),
 ):
-    session = db.query(ReviewSession).filter(ReviewSession.id == session_id).first()
-    if not session:
-        raise HTTPException(status_code=404, detail="Session not found")
+    session = get_or_404(db, ReviewSession, session_id, "Session")
     if _grading_locked(session, item_id):
         raise HTTPException(status_code=409, detail=POST_REVEAL_LOCK_DETAIL)
     for entry in req.rankings:
@@ -375,9 +364,7 @@ def save_position_rankings(
 
 @router.post("/sessions/{session_id}/items/{item_id}/reveal")
 def reveal_position(session_id: int, item_id: int, db: Session = Depends(get_db)):
-    session = db.query(ReviewSession).filter(ReviewSession.id == session_id).first()
-    if not session:
-        raise HTTPException(status_code=404, detail="Session not found")
+    session = get_or_404(db, ReviewSession, session_id, "Session")
     if session.reveal_policy == "strict_blind" and session.status != "finalized":
         raise HTTPException(
             status_code=403,
@@ -392,9 +379,7 @@ def reveal_position(session_id: int, item_id: int, db: Session = Depends(get_db)
 
 @router.post("/sessions/{session_id}/finalize")
 def finalize_session(session_id: int, db: Session = Depends(get_db)):
-    session = db.query(ReviewSession).filter(ReviewSession.id == session_id).first()
-    if not session:
-        raise HTTPException(status_code=404, detail="Session not found")
+    session = get_or_404(db, ReviewSession, session_id, "Session")
     session.status = "finalized"
     session.finalized_at = datetime.now(timezone.utc)
     db.commit()

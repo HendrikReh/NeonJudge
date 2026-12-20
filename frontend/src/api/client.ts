@@ -1,4 +1,5 @@
 import type {
+  AppMeta,
   BenchmarkItemData,
   BenchmarkSummary,
   ExperimentRunSummary,
@@ -8,6 +9,7 @@ import type {
   PositionData,
   PromptTemplateData,
   PromptTextFields,
+  ProviderSettings,
   ResponseReviewData,
   ReviewSessionDetail,
 } from '../types';
@@ -86,18 +88,10 @@ export const api = {
     }),
 
   // Experiments & Providers
-  getProviderSettings: () =>
-    request<{
-      omlx_base_url: string;
-      has_omlx_key: boolean;
-      openai_base_url: string;
-      has_openai_key: boolean;
-      has_anthropic_key: boolean;
-      has_gemini_key: boolean;
-      has_openrouter_key: boolean;
-    }>('/api/experiments/providers'),
+  getMeta: () => request<AppMeta>('/api/meta'),
+  getProviderSettings: () => request<ProviderSettings>('/api/experiments/providers'),
   updateProviderSettings: (payload: Record<string, string>) =>
-    request('/api/experiments/providers', {
+    request<ProviderSettings>('/api/experiments/providers', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),

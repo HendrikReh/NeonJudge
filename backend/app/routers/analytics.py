@@ -12,12 +12,13 @@ import json
 from collections import defaultdict
 from typing import Dict, List
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
-from ..db.database import get_db
 from ..blinding import blind_session_analytics
+from ..db.database import get_db
 from ..db.models import FailureMode, ReviewSession
+from ..db.queries import session_with_traces_or_404
 from ..evals.metrics import ConfusionMatrices, normalize_split, pct, rate_ci
 from ..evals.move_choice import BLUNDER_THRESHOLD
 
@@ -56,23 +57,15 @@ def compute_session_analytics(session: ReviewSession, db: Session) -> dict:
         if key not in container:
             container[key] = {
                 **meta,
-                "total": 0,
-                "labeled": 0,
-                "human_pass": 0,
-                "code_pass": 0,
-                "blocker_pass_all": 0,
-                "full_pass_all": 0,
                 "wins": 0,
                 "concepts_hit": 0,
                 "concepts_total": 0,
                 "tps_sum": 0.0,
                 "latency_sum": 0,
                 "cost_sum": 0.0,
-                # Blind move selection (choose_move responses only)
-                "mc_total": 0,
+                # Blind move selection (choose_move responses only); totals and blunders are per-item tallies
                 "mc_scored": 0,
                 "mc_best": 0,
-                "mc_blunder": 0,
                 "mc_illegal": 0,
                 "mc_missing": 0,
                 "mc_loss_sum": 0.0,
@@ -156,8 +149,6 @@ def compute_session_analytics(session: ReviewSession, db: Session) -> dict:
                 blundered = move_choice["status"] in ("illegal", "missing") or bool(move_choice.get("blunder"))
                 t["mc_total"] += 1
                 t["mc_blunder"] += int(blundered)
-                b["mc_total"] += 1
-                b["mc_blunder"] += int(blundered)
                 b["mc_illegal"] += int(move_choice["status"] == "illegal")
                 b["mc_missing"] += int(move_choice["status"] == "missing")
                 b["mc_best"] += int(move_choice["status"] == "best")
@@ -169,17 +160,6 @@ def compute_session_analytics(session: ReviewSession, db: Session) -> dict:
                 t["human_pass"] += int(human_ok)
                 t["blocker_pass_all"] += int(blocker_pass_all)
                 t["full_pass_all"] += int(full_pass_all)
-            b["total"] += 1
-            if code_ok:
-                b["code_pass"] += 1
-            if is_labeled:
-                b["labeled"] += 1
-                if human_ok:
-                    b["human_pass"] += 1
-                if blocker_pass_all:
-                    b["blocker_pass_all"] += 1
-                if full_pass_all:
-                    b["full_pass_all"] += 1
             if rev.rank_order == 1:
                 b["wins"] += 1
             b["concepts_hit"] += len(checked)
@@ -207,6 +187,8 @@ def compute_session_analytics(session: ReviewSession, db: Session) -> dict:
             )
 
     def finalize_bucket(b: dict) -> dict:
+        # Bucket totals are the sums of the per-item tallies (counted once, in the review loop).
+        b = {**b, **{k: sum(t[k] for t in b["per_item"].values()) for k in _TALLIES}}
         den_lbl = b["labeled"]
         den_tot = b["total"]
         per_item = b["per_item"].values()
@@ -309,7 +291,5 @@ def compute_session_analytics(session: ReviewSession, db: Session) -> dict:
 
 @router.get("/session/{session_id}")
 def get_session_analytics(session_id: int, db: Session = Depends(get_db)):
-    session = db.query(ReviewSession).filter(ReviewSession.id == session_id).first()
-    if not session:
-        raise HTTPException(status_code=404, detail="Review session not found")
+    session = session_with_traces_or_404(db, session_id)
     return blind_session_analytics(compute_session_analytics(session, db), session)

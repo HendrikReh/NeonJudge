@@ -2,13 +2,11 @@
 
 from __future__ import annotations
 
-import time
 from typing import List, Optional
 
-import httpx
-
 from ..config import settings
-from .base import LLMCallResult, encode_image_base64, extract_think_tags, redact_secrets
+from .base import LLMCallResult, encode_image_base64, estimate_cost_usd, extract_think_tags, redact_secrets
+from .http import get_client, post_json
 
 
 async def discover_omlx_models(base_url: Optional[str] = None, api_key: Optional[str] = None) -> dict:
@@ -16,12 +14,15 @@ async def discover_omlx_models(base_url: Optional[str] = None, api_key: Optional
     url = (base_url or settings.omlx_base_url).rstrip("/")
     key = api_key or settings.omlx_api_key
     try:
-        async with httpx.AsyncClient(timeout=4.0) as client:
-            resp = await client.get(f"{url}/models", headers={"Authorization": f"Bearer {key}"})
-            resp.raise_for_status()
-            payload = resp.json()
-            models: List[str] = [m["id"] for m in payload.get("data", []) if "id" in m]
-            return {"reachable": True, "base_url": url, "models": models, "error": None}
+        resp = await get_client().get(
+            f"{url}/models",
+            headers={"Authorization": f"Bearer {key}"},
+            timeout=settings.http.discovery_timeout_s,
+        )
+        resp.raise_for_status()
+        payload = resp.json()
+        models: List[str] = [m["id"] for m in payload.get("data", []) if "id" in m]
+        return {"reachable": True, "base_url": url, "models": models, "error": None}
     except Exception as exc:
         return {"reachable": False, "base_url": url, "models": [], "error": redact_secrets(str(exc), key)}
 
@@ -34,8 +35,8 @@ async def call_openai_compatible(
     system_prompt: str,
     user_prompt: str,
     image_path: Optional[str] = None,
-    temperature: float = 0.2,
-    max_tokens: int = 4096,
+    temperature: Optional[float] = None,
+    max_tokens: Optional[int] = None,
     enable_thinking: Optional[bool] = None,
 ) -> LLMCallResult:
     """Unified async client for oMLX, OpenAI, and OpenRouter OpenAI-compatible endpoints."""
@@ -59,38 +60,15 @@ async def call_openai_compatible(
             {"role": "system", "content": system_prompt},
             {"role": "user", "content": user_content},
         ],
-        "temperature": temperature,
-        "max_tokens": max_tokens,
+        "temperature": settings.defaults.model.temperature if temperature is None else temperature,
+        "max_tokens": max_tokens or settings.defaults.model.max_tokens,
     }
     if provider == "omlx" and enable_thinking is not None:
         body["chat_template_kwargs"] = {"enable_thinking": enable_thinking}
 
-    t0 = time.perf_counter()
-    try:
-        async with httpx.AsyncClient(timeout=120.0) as client:
-            resp = await client.post(url, headers=headers, json=body)
-            resp.raise_for_status()
-            data = resp.json()
-    except httpx.HTTPStatusError as exc:
-        elapsed_ms = int((time.perf_counter() - t0) * 1000)
-        detail = ""
-        try:
-            err_json = exc.response.json()
-            if isinstance(err_json, dict):
-                err_obj = err_json.get("error")
-                if isinstance(err_obj, dict) and err_obj.get("message"):
-                    detail = str(err_obj["message"])
-                elif err_json.get("detail"):
-                    detail = str(err_json["detail"])
-        except Exception:
-            detail = (exc.response.text or "").strip()[:300]
-        msg_str = f"HTTP {exc.response.status_code}: {detail}" if detail else str(exc)
-        return LLMCallResult(response_text="", latency_ms=elapsed_ms, error_message=redact_secrets(msg_str, api_key))
-    except Exception as exc:
-        elapsed_ms = int((time.perf_counter() - t0) * 1000)
-        return LLMCallResult(response_text="", latency_ms=elapsed_ms, error_message=redact_secrets(str(exc), api_key))
-
-    elapsed_s = max(0.001, time.perf_counter() - t0)
+    data, elapsed_s, error = await post_json(url, headers, body, api_key)
+    if error:
+        return error
     elapsed_ms = int(elapsed_s * 1000)
 
     choice = (data.get("choices") or [{}])[0]
@@ -109,8 +87,6 @@ async def call_openai_compatible(
     # Use server-reported timings if oMLX/llama.cpp provides them, else wall-clock estimate
     timings = data.get("timings") or {}
     tps = float(timings.get("predicted_per_second") or round(out_tok / elapsed_s, 1))
-
-    from .base import estimate_cost_usd
 
     return LLMCallResult(
         response_text=cleaned,

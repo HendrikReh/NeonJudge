@@ -1,0 +1,79 @@
+# NeonJudge configuration. Environment variables and backend/.env override any key here
+# (nested keys use "__", e.g. RUNNER__MAX_ATTEMPTS=5). Never put API keys in this file.
+
+backend_host = "127.0.0.1"
+backend_port = 8001
+cors_origins = ["http://127.0.0.1:5173", "http://localhost:5173"]
+
+omlx_base_url = "http://127.0.0.1:8080/v1"
+openai_base_url = "https://api.openai.com/v1"
+openrouter_base_url = "https://openrouter.ai/api/v1"
+anthropic_base_url = "https://api.anthropic.com"
+anthropic_api_version = "2023-06-01"
+gemini_base_url = "https://generativelanguage.googleapis.com/v1beta"
+
+[http]
+timeout_s = 120.0
+discovery_timeout_s = 4.0
+error_detail_chars = 300
+
+[runner]
+default_concurrency = 3
+max_attempts = 3
+backoff_s = 2.0
+
+[runner.concurrency]
+omlx = 1
+mock = 4
+
+[defaults.model]
+temperature = 0.2
+max_tokens = 4096
+
+[defaults.judge]
+temperature = 0.0
+max_tokens = 1024
+
+[judge]
+default_provider = "omlx"
+default_model_id = "Qwen4-35B-A3B-4bit"
+few_shot_count = 4
+excerpt_chars = 500
+
+[gnubg]
+ply = 2
+timeout_s = 60
+
+[ui]
+run_poll_interval_ms = 1500
+default_mock_models = ["demo-grandmaster-opus", "demo-local-quant-omlx", "demo-concise-gemini"]
+
+# Approximate USD per 1M tokens [input, output] for cost telemetry. Local oMLX and mock cost 0.
+[pricing]
+as_of = "2026-12-19"
+fallback = [2.0, 8.0]
+
+[pricing.models]
+"gpt-4o" = [2.50, 10.00]
+"gpt-4o-mini" = [0.15, 0.60]
+"gpt-4.1" = [2.00, 8.00]
+"o3" = [2.00, 8.00]
+"o4-mini" = [1.10, 4.40]
+"claude-fable-5-2" = [8.00, 40.00]
+"claude-fable-5" = [10.00, 50.00]
+"claude-mythos-5-2" = [8.00, 40.00]
+"claude-mythos-5" = [10.00, 50.00]
+"claude-opus-5-5" = [4.00, 20.00]
+"claude-opus-5" = [5.00, 25.00]
+"claude-opus-4-8" = [5.00, 25.00]
+"claude-opus-4-7" = [5.00, 25.00]
+"claude-opus-4-6" = [5.00, 25.00]
+"claude-opus-4-5" = [5.00, 25.00]
+"claude-opus-4" = [15.00, 75.00]
+"claude-sonnet-5" = [2.00, 10.00]
+"claude-sonnet-4" = [3.00, 15.00]
+"claude-haiku-5-5" = [0.10, 0.50]
+"claude-haiku-4-5" = [1.00, 5.00]
+"claude-3-7-sonnet" = [3.00, 15.00]
+"gemini-2.5-pro" = [1.25, 10.00]
+"gemini-2.5-flash" = [0.15, 0.60]

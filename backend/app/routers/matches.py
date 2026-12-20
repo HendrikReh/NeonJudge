@@ -8,12 +8,14 @@ from typing import Optional
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from sqlalchemy.orm import Session
 
+from ..config import settings
 from ..db.database import get_db
 from ..db.models import Match, Position
+from ..db.queries import get_or_404
 from ..db.schemas import ValidateMoveRequest
-from ..engine.gnubg_cli import analyze_position_with_gnubg, is_gnubg_available
 from ..engine.analysis import compact_candidates, expand_candidates
 from ..engine.board import BoardState
+from ..engine.gnubg_cli import analyze_position_with_gnubg, is_gnubg_available
 from ..engine.moves import apply_move_notation, validate_move_step
 from ..parsers.registry import parse_match_file
 
@@ -57,8 +59,9 @@ def gnubg_status():
 
 
 @router.post("/import")
-async def import_match(file: UploadFile = File(...), db: Session = Depends(get_db)):
-    data = await file.read()
+def import_match(file: UploadFile = File(...), db: Session = Depends(get_db)):
+    # Sync on purpose: FastAPI runs it in a worker thread, so parsing a large match never stalls the loop.
+    data = file.file.read()
     filename = file.filename or "upload.mat"
     try:
         parsed = parse_match_file(data, filename)
@@ -166,10 +169,11 @@ def list_match_positions(
 
 
 @router.post("/positions/{position_id}/analyze-gnubg")
-def analyze_position_gnubg(position_id: int, ply: int = Query(default=2, ge=0, le=3), db: Session = Depends(get_db)):
-    pos = db.query(Position).filter(Position.id == position_id).first()
-    if not pos:
-        raise HTTPException(status_code=404, detail="Position not found")
+def analyze_position_gnubg(
+    position_id: int, ply: Optional[int] = Query(default=None, ge=0, le=3), db: Session = Depends(get_db)
+):
+    pos = get_or_404(db, Position, position_id, "Position")
+    ply = settings.gnubg.ply if ply is None else ply
     board = pos.board_state
     dice = pos.dice_pair or (0, 0)
     try:
@@ -201,7 +205,5 @@ def analyze_position_gnubg(position_id: int, ply: int = Query(default=2, ge=0, l
 
 @router.post("/positions/{position_id}/validate-move")
 def validate_position_move(position_id: int, req: ValidateMoveRequest, db: Session = Depends(get_db)):
-    pos = db.query(Position).filter(Position.id == position_id).first()
-    if not pos:
-        raise HTTPException(status_code=404, detail="Position not found")
+    pos = get_or_404(db, Position, position_id, "Position")
     return validate_move_step(pos.board_state, req.from_pt, req.to_pt, dice=pos.dice_pair)

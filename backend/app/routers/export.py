@@ -11,22 +11,22 @@ from fastapi.responses import PlainTextResponse
 from sqlalchemy.orm import Session
 
 from ..blinding import require_identities_visible
+from ..db.database import get_db
+from ..db.models import Benchmark, BenchmarkItem, FailureMode, Match, Position
+from ..db.queries import session_with_traces_or_404
+from ..db.schemas import BundleImportRequest
 from ..engine.analysis import compact_candidates, expand_candidates
 from ..engine.board import BoardState
-from ..db.database import get_db
-from ..db.models import Benchmark, BenchmarkItem, FailureMode, Match, Position, ReviewSession
-from ..db.schemas import BundleImportRequest
 from ..evals.llm_judge import summarize_session_judge_runs
 from .analytics import compute_session_analytics
+from .benchmarks import item_labels
 
 router = APIRouter(prefix="/api/export", tags=["export"])
 
 
 @router.get("/session/{session_id}/json")
 def export_session_json(session_id: int, db: Session = Depends(get_db)):
-    session = db.query(ReviewSession).filter(ReviewSession.id == session_id).first()
-    if not session:
-        raise HTTPException(status_code=404, detail="Review session not found")
+    session = session_with_traces_or_404(db, session_id)
     require_identities_visible(session)
     bm = session.benchmark
     analytics = compute_session_analytics(session, db)
@@ -58,13 +58,9 @@ def export_session_json(session_id: int, db: Session = Depends(get_db)):
                     "candidates": expand_candidates(
                         it.position.board_state, json.loads(it.position.candidates_json or "[]")
                     ),
-                    "framing_mode": it.framing_mode,
-                    "dataset_split": it.dataset_split,
+                    **item_labels(it),
+                    # The stored target (not the resolved one), so a re-import keeps "use recorded move".
                     "target_move": it.target_move,
-                    "contrast_move": it.contrast_move,
-                    "archetype_tags": json.loads(it.archetype_tags_json or "[]"),
-                    "gold_checklist": json.loads(it.gold_checklist_json or "[]"),
-                    "expert_reference_note": it.expert_reference_note,
                 }
                 for it in bm.items
             ],
@@ -117,9 +113,7 @@ def _move_choice_cells(raw: str | None) -> list:
 
 @router.get("/session/{session_id}/csv", response_class=PlainTextResponse)
 def export_session_csv(session_id: int, db: Session = Depends(get_db)):
-    session = db.query(ReviewSession).filter(ReviewSession.id == session_id).first()
-    if not session:
-        raise HTTPException(status_code=404, detail="Review session not found")
+    session = session_with_traces_or_404(db, session_id)
     require_identities_visible(session)
 
     judge_runs = summarize_session_judge_runs(db, session)
@@ -167,9 +161,7 @@ def export_narrative_report(session_id: int, db: Session = Depends(get_db)):
     Generate a Hamel-style Narrative Error Analysis Findings Report telling the story
     of discovered failure modes, frequencies, concrete trace examples, and next fixes.
     """
-    session = db.query(ReviewSession).filter(ReviewSession.id == session_id).first()
-    if not session:
-        raise HTTPException(status_code=404, detail="Review session not found")
+    session = session_with_traces_or_404(db, session_id)
     require_identities_visible(session)
     data = compute_session_analytics(session, db)
     judge_runs = summarize_session_judge_runs(db, session)

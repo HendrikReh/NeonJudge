@@ -7,7 +7,7 @@ This guide covers NeonJudge's automated test architecture, database isolation gu
 Every pull request must pass all three verification gates on Linux (`ubuntu-latest`) without requiring local `gnubg`, oMLX, or cloud API keys:
 
 ```bash
-# 1. Backend unit & API workflow suite (120 tests, ~5s)
+# 1. Backend unit & API workflow suite (125 tests, ~5s)
 cd backend
 .venv/bin/pytest -v tests
 
@@ -37,7 +37,7 @@ test -s site/index.html
 
 ## 3. Automated Test Suite Coverage Map
 
-### Backend (`backend/tests/` — 120 tests)
+### Backend (`backend/tests/` — 125 tests)
 
 | Test Module | What It Verifies |
 | :--- | :--- |
@@ -57,6 +57,7 @@ test -s site/index.html
 | `test_llm_judge.py` | Binary JSON verdict parsing, strict `train`-only few-shot anti-leakage, canonical board grounding, standalone + combined TPR/TNR & disagreements, `/api/judges/*` routes, and Narrative/JSON/CSV judge exports |
 | `test_blinding.py` & `test_api_hamel_workflow.py` | Server-side identity stripping across reviews, analytics, judges, and exports (`HTTP 403` during open blind sessions and on `strict_blind` per-position reveal); end-to-end Hamel workflow |
 | `test_analysis_helpers.py` & `test_export_target.py` | Compact candidate storage (`resulting_board` reconstruction from `steps`) and consistent target-move fallback in CSV exports |
+| `test_config_and_api_meta.py` | `backend/neonjudge.toml` loading + env overrides (`__`), `GET /api/meta` contract, restricted CORS origins, and externalized judge prompt files |
 | `test_db_isolation.py` | Verifies `pytest` and FastAPI lifespan never touch `backend/data/neonjudge.db` |
 
 ### Frontend (`frontend/src/components/` — 25 Vitest tests)

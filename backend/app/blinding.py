@@ -22,13 +22,20 @@ IDENTITY_KEYS = frozenset(
         "prompt_mode",
         "board_rep",
         "framing_mode",
+        "prompt_label",
         "response_id",
         "tokens_per_sec",
         "by_model",
     }
 )
 # Analytics sections that are per model or per run configuration.
-MODEL_LEVEL_SECTIONS = ("leaderboard", "representation_ablation", "prompt_mode_ablation", "archetype_matrix")
+MODEL_LEVEL_SECTIONS = (
+    "leaderboard",
+    "representation_ablation",
+    "prompt_mode_ablation",
+    "prompt_version_ablation",
+    "archetype_matrix",
+)
 
 EXPORT_LOCK_DETAIL = (
     "This blind review session is not finalized. Exports contain model identities, "

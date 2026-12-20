@@ -16,16 +16,25 @@ import itertools
 import json
 import re
 import weakref
-from typing import Callable, Dict, Iterable, List
+from collections import deque
+from dataclasses import dataclass
+from typing import Awaitable, Callable, Dict, Iterable, List
 
 from sqlalchemy.orm import Session, sessionmaker
 
+from ..config import settings
 from ..db.models import BenchmarkItem, ExperimentRun, LLMResponse, PromptTemplate
 from ..db.schemas import ExperimentLaunchRequest, ModelSpec
 from ..engine.board import BoardState
 from ..evals.code_checks import run_code_checks
 from ..evals.move_choice import score_move_choice
-from ..prompts.templates import CHOOSE_MOVE, CHOOSE_MOVE_EXCLUDED_REPS, PromptText, build_checkerplay_prompt
+from ..prompts.templates import (
+    CHOOSE_MOVE,
+    CHOOSE_MOVE_EXCLUDED_REPS,
+    PromptText,
+    RenderedPrompt,
+    build_checkerplay_prompt,
+)
 from .base import LLMCallResult
 from .mock_provider import call_mock_model
 from .registry import call_provider
@@ -35,11 +44,7 @@ SessionFactory = Callable[[], Session]
 ACTIVE_STATUSES = ("queued", "running")
 RESUMABLE_STATUSES = ("cancelled", "interrupted", "failed")
 
-# Concurrent calls per provider. oMLX serves one local model, so it gets one at a time.
-PROVIDER_CONCURRENCY: Dict[str, int] = {"omlx": 1, "mock": 4}
-DEFAULT_CONCURRENCY = 3
-MAX_ATTEMPTS = 3
-BACKOFF_SECONDS = 2.0
+# Concurrency, retries and backoff live in neonjudge.toml ([runner]).
 _TRANSIENT_RE = re.compile(r"(?i)\b(429|5\d\d|rate.?limit|overloaded|timed? ?out|timeout|connection|temporarily)\b")
 
 # Semaphores per event loop (an asyncio.Semaphore binds to the loop it is first awaited on).
@@ -48,10 +53,13 @@ _semaphores: "weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, Dict[str, asy
 )
 # Runs this process is working on; a cancelled run stays here until its in-flight calls return.
 _active_runs: set[int] = set()
+# Runs cancelled in this process: checked before each provider call without a database round-trip.
+_cancelled_runs: set[int] = set()
 
 
 def _limit(provider: str) -> int:
-    return PROVIDER_CONCURRENCY.get(provider.lower(), DEFAULT_CONCURRENCY)
+    cfg = settings.runner
+    return cfg.concurrency.get(provider.lower(), cfg.default_concurrency)
 
 
 def _semaphore(provider: str) -> asyncio.Semaphore:
@@ -105,32 +113,40 @@ async def _invoke_provider(
     )
 
 
-async def _invoke_with_retry(model: ModelSpec, stopped: Callable[[], bool], **kwargs) -> LLMCallResult | None:
+async def call_with_retry(
+    provider: str, call: Callable[[], Awaitable[LLMCallResult]], stopped: Callable[[], bool] = lambda: False
+) -> LLMCallResult | None:
     """
-    Call the provider under its concurrency limit; retry transient failures with exponential backoff.
-    `stopped` is checked once a slot is free, so a cancelled run makes no further calls (returns None).
+    Run `call` under the provider's concurrency limit; retry transient failures with exponential backoff.
+    `stopped` is checked once a slot is free, so a cancelled job makes no further calls (returns None).
+    Shared by experiment runs and LLM-judge runs.
     """
+    cfg = settings.runner
     result: LLMCallResult | None = None
-    for attempt in range(MAX_ATTEMPTS):
-        async with _semaphore(model.provider):
+    for attempt in range(cfg.max_attempts):
+        async with _semaphore(provider):
             if stopped():
                 return None
-            result = await _invoke_provider(model=model, **kwargs)
+            result = await call()
         if not result.error_message or not _TRANSIENT_RE.search(result.error_message):
             return result
-        if attempt < MAX_ATTEMPTS - 1:
-            await asyncio.sleep(BACKOFF_SECONDS * (2**attempt))
+        if attempt < cfg.max_attempts - 1:
+            await asyncio.sleep(cfg.backoff_s * (2**attempt))
     assert result is not None
     return result
 
 
+async def _invoke_with_retry(model: ModelSpec, stopped: Callable[[], bool], **kwargs) -> LLMCallResult | None:
+    return await call_with_retry(model.provider, lambda: _invoke_provider(model=model, **kwargs), stopped)
+
+
 def _model_spec(run: ExperimentRun) -> ModelSpec:
-    params = json.loads(run.params_json or "{}")
+    params = run.params
     return ModelSpec(
         provider=run.model_provider,
         model_id=run.model_id,
-        temperature=params.get("temperature", 0.2),
-        max_tokens=params.get("max_tokens", 4096),
+        temperature=params.get("temperature", settings.defaults.model.temperature),
+        max_tokens=params.get("max_tokens", settings.defaults.model.max_tokens),
         enable_thinking=params.get("enable_thinking"),
         effort=params.get("effort"),
     )
@@ -204,7 +220,7 @@ def create_runs(db: Session, req: ExperimentLaunchRequest) -> List[ExperimentRun
 
 
 def run_samples(run: ExperimentRun) -> int:
-    return int(json.loads(run.params_json or "{}").get("n_samples") or 1)
+    return int(run.params.get("n_samples") or 1)
 
 
 def _status(session_factory: SessionFactory, run_id: int) -> str:
@@ -221,14 +237,27 @@ def _set_status(session_factory: SessionFactory, run_id: int, status: str, only_
             db.commit()
 
 
-async def _process_item(
-    session_factory: SessionFactory, run_id: int, model: ModelSpec, item_id: int, sample_index: int
-) -> bool:
-    """Generate, code-check and store one response. Returns True if the provider reported an error."""
-    if _status(session_factory, run_id) != "running":
-        return False
+@dataclass
+class _PreparedItem:
+    rendered: RenderedPrompt
+    board: BoardState
+    dice: tuple[int, int]
+    candidates: list
+    target_move: str
+    contrast_move: str | None
+    away_player: int
+    away_opp: int
+    prompt_mode: str
+    board_rep: str
+    framing: str
+
+
+def _prepare_item(session_factory: SessionFactory, run_id: int, item_id: int) -> _PreparedItem | None:
+    """Load the item and build its prompt (and vision PNG). Sync: runs in a worker thread."""
     with session_factory() as db:
         run = db.get(ExperimentRun, run_id)
+        if run is None or run.status != "running":
+            return None
         item = db.get(BenchmarkItem, item_id)
         pos = item.position
         board = pos.board_state
@@ -238,11 +267,10 @@ async def _process_item(
         contrast_move = item.contrast_move
         if not contrast_move and len(candidates) >= 2:
             contrast_move = next((c["move"] for c in candidates if c["move"] != target_move), None)
-        override = json.loads(run.params_json or "{}").get("framing_override")
+        override = run.params.get("framing_override")
         framing = override or item.framing_mode
         if framing == CHOOSE_MOVE and override != CHOOSE_MOVE:
             framing = "contrast"  # blind move selection is a launch setting, where validate_launch checks it
-        prompt_mode, board_rep = run.prompt_mode, run.board_rep
         rendered = build_checkerplay_prompt(
             board=board,
             xgid=pos.xgid,
@@ -256,47 +284,52 @@ async def _process_item(
             target_move=target_move,
             contrast_move=contrast_move,
             candidates=candidates,
-            prompt_mode=prompt_mode,
-            board_rep=board_rep,
+            prompt_mode=run.prompt_mode,
+            board_rep=run.board_rep,
             framing_mode=framing,
             prompt=run_prompt(run),
         )
-        away_player, away_opp = pos.away_player, pos.away_opp
+        return _PreparedItem(
+            rendered=rendered,
+            board=board,
+            dice=dice,
+            candidates=candidates,
+            target_move=target_move,
+            contrast_move=contrast_move,
+            away_player=pos.away_player,
+            away_opp=pos.away_opp,
+            prompt_mode=run.prompt_mode,
+            board_rep=run.board_rep,
+            framing=framing,
+        )
 
-    result = await _invoke_with_retry(
-        model,
-        lambda: _status(session_factory, run_id) != "running",
-        system_prompt=rendered.system_prompt,
-        user_prompt=rendered.user_prompt,
-        image_path=rendered.image_path,
-        board=board,
-        dice=dice,
-        target_move=target_move,
-        contrast_move=contrast_move,
-        away_player=away_player,
-        away_opp=away_opp,
-        prompt_mode=prompt_mode,
-        board_rep=board_rep,
-        framing_mode=framing,
-    )
-    if result is None:  # cancelled while waiting for a provider slot
-        return False
+
+def _store_response(
+    session_factory: SessionFactory,
+    run_id: int,
+    item_id: int,
+    sample_index: int,
+    prep: _PreparedItem,
+    result: LLMCallResult,
+) -> None:
+    """Code-check and save one response. Sync: runs in a worker thread."""
     move_choice = None
-    checked_target: str | None = target_move
-    if framing == CHOOSE_MOVE:
-        move_choice = score_move_choice(board, dice, candidates, result.response_text)
+    checked_target: str | None = prep.target_move
+    if prep.framing == CHOOSE_MOVE:
+        move_choice = score_move_choice(prep.board, prep.dice, prep.candidates, result.response_text)
         checked_target = move_choice["chosen"]  # the explanation is checked against the model's own play
     # Every generated response passes the deterministic code checks before it is saved.
-    code_eval = run_code_checks(board=board, dice=dice, target_move=checked_target, response_text=result.response_text)
-
+    code_eval = run_code_checks(
+        board=prep.board, dice=prep.dice, target_move=checked_target, response_text=result.response_text
+    )
     with session_factory() as db:
         db.add(
             LLMResponse(
                 run_id=run_id,
                 benchmark_item_id=item_id,
                 sample_index=sample_index,
-                rendered_prompt_text=rendered.full_text,
-                rendered_image_path=rendered.image_path,
+                rendered_prompt_text=prep.rendered.full_text,
+                rendered_image_path=prep.rendered.image_path,
                 response_text=result.response_text,
                 thinking_trace=result.thinking_trace,
                 code_eval_passed=bool(code_eval["passed"]) and not bool(result.error_message),
@@ -312,6 +345,35 @@ async def _process_item(
             )
         )
         db.commit()
+
+
+async def _process_item(
+    session_factory: SessionFactory, run_id: int, model: ModelSpec, item_id: int, sample_index: int
+) -> bool:
+    """Generate, code-check and store one response. Returns True if the provider reported an error."""
+    # Database work, PNG rendering and code checks run off the event loop so the API stays responsive.
+    prep = await asyncio.to_thread(_prepare_item, session_factory, run_id, item_id)
+    if prep is None:
+        return False
+    result = await _invoke_with_retry(
+        model,
+        lambda: run_id in _cancelled_runs,
+        system_prompt=prep.rendered.system_prompt,
+        user_prompt=prep.rendered.user_prompt,
+        image_path=prep.rendered.image_path,
+        board=prep.board,
+        dice=prep.dice,
+        target_move=prep.target_move,
+        contrast_move=prep.contrast_move,
+        away_player=prep.away_player,
+        away_opp=prep.away_opp,
+        prompt_mode=prep.prompt_mode,
+        board_rep=prep.board_rep,
+        framing_mode=prep.framing,
+    )
+    if result is None:  # cancelled while waiting for a provider slot
+        return False
+    await asyncio.to_thread(_store_response, session_factory, run_id, item_id, sample_index, prep, result)
     return bool(result.error_message)
 
 
@@ -339,8 +401,13 @@ async def _process_run(session_factory: SessionFactory, run_id: int) -> str:
         db.commit()
         model = _model_spec(run)
         n_samples = run_samples(run)
-        done = {(r.benchmark_item_id, r.sample_index) for r in run.responses}
-        had_error = any(r.error_message for r in run.responses)
+        existing = (
+            db.query(LLMResponse.benchmark_item_id, LLMResponse.sample_index, LLMResponse.error_message)
+            .filter(LLMResponse.run_id == run_id)
+            .all()
+        )
+        done = {(item_id, sample) for item_id, sample, _ in existing}
+        had_error = any(err for _, _, err in existing)
         item_ids = [
             i.id
             for i in db.query(BenchmarkItem)
@@ -348,14 +415,14 @@ async def _process_run(session_factory: SessionFactory, run_id: int) -> str:
             .order_by(BenchmarkItem.id.asc())
         ]
     # Sample-major order: every item gets its first sample before any item gets a second.
-    todo = [(i, s) for s in range(n_samples) for i in item_ids if (i, s) not in done]
+    todo = deque((i, s) for s in range(n_samples) for i in item_ids if (i, s) not in done)
 
     # A few workers per run, so prompts (and vision PNGs) are only built for calls about to be made;
     # the shared per-provider semaphore bounds the total across runs.
     async def worker() -> bool:
         worker_error = False
         while todo:
-            item_id, sample_index = todo.pop(0)
+            item_id, sample_index = todo.popleft()
             if await _process_item(session_factory, run_id, model, item_id, sample_index):
                 worker_error = True
         return worker_error
@@ -381,6 +448,7 @@ def cancel_run(db: Session, run: ExperimentRun) -> None:
     if run.status in ACTIVE_STATUSES:
         run.status = "cancelled"
         db.commit()
+        _cancelled_runs.add(run.id)
 
 
 def requeue_run(db: Session, run: ExperimentRun) -> bool:
@@ -389,6 +457,7 @@ def requeue_run(db: Session, run: ExperimentRun) -> bool:
         return False
     run.status = "queued"
     db.commit()
+    _cancelled_runs.discard(run.id)
     return True
 
 

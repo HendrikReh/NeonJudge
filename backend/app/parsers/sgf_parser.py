@@ -133,6 +133,13 @@ def _parse_sgf_nodes(sgf_text: str) -> List[List[Dict[str, List[str]]]]:
     return games
 
 
+def _pcts(nums: List[float], start: int) -> Tuple[Optional[float], ...]:
+    """Win / gammon / backgammon probabilities at nums[start:start + 3] as percentages (None if absent)."""
+    return tuple(
+        normalize_zero(round(nums[i] * 100, 1)) if i < len(nums) else None for i in range(start, start + 3)
+    )
+
+
 def _parse_sgf_analysis_candidates(
     a_vals: List[str],
     is_white: bool,
@@ -176,9 +183,7 @@ def _parse_sgf_analysis_candidates(
             mv_code = m_ver.group(1)
             nums = [float(x) for x in re.findall(r"[+-]?\d+\.\d+", m_ver.group(2))]
             if len(nums) >= 6:
-                win_p = normalize_zero(round(nums[0] * 100, 1))
-                gam_p = normalize_zero(round(nums[1] * 100, 1))
-                bg_p = normalize_zero(round(nums[2] * 100, 1))
+                win_p, gam_p, bg_p = _pcts(nums, 0)
                 eq = normalize_zero(round(nums[5], 3))
                 _, move_str, after_b, steps = _decode_sgf_move("11" + mv_code, is_white, board)
                 candidates.append(
@@ -195,15 +200,11 @@ def _parse_sgf_analysis_candidates(
             mv_code = m.group(1)
             nums = [float(x) for x in re.findall(r"[+-]?\d+\.\d+", m.group(2))]
             if len(nums) >= 6:
-                win_p = normalize_zero(round(nums[0] * 100, 1))
-                gam_p = normalize_zero(round(nums[1] * 100, 1))
-                bg_p = normalize_zero(round(nums[2] * 100, 1))
+                win_p, gam_p, bg_p = _pcts(nums, 0)
                 eq = normalize_zero(round(nums[5], 3))
             elif len(nums) >= 1:
                 eq = normalize_zero(round(nums[0], 3))
-                win_p = normalize_zero(round(nums[1] * 100, 1)) if len(nums) >= 2 else None
-                gam_p = normalize_zero(round(nums[2] * 100, 1)) if len(nums) >= 3 else None
-                bg_p = normalize_zero(round(nums[3] * 100, 1)) if len(nums) >= 4 else None
+                win_p, gam_p, bg_p = _pcts(nums, 1)
             else:
                 continue
             _, move_str, after_b, steps = _decode_sgf_move("11" + mv_code, is_white, board)

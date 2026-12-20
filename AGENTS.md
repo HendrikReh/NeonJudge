@@ -8,13 +8,13 @@ Part of the **Apple Silicon Backgammon Suite** alongside `HendrikReh/neondojo`, 
 
 ## 1. Platform Scope & Core Architectural Invariants
 
-- **Local-first on Apple Silicon (oMLX + hyperscalers):** Designed to run locally right alongside **oMLX** (`backend/app/config.py` defaults `OMLX_BASE_URL` to `http://127.0.0.1:8080/v1`, configurable via `backend/.env` or Experiment Runner — e.g., `http://127.0.0.1:8000/v1` for the Apple Silicon oMLX+Splash+DFlash2+Qwen4 setup, while NeonJudge's FastAPI backend defaults to `:8001` to avoid port collisions) and optional local `gnubg -t` on macOS, while remaining pure Python + TypeScript so CI tests and Zensical docs build cleanly on Linux `ubuntu-latest`.
+- **Local-first on Apple Silicon (oMLX + hyperscalers):** Designed to run locally right alongside **oMLX** (`backend/neonjudge.toml` & `backend/app/config.py` default `OMLX_BASE_URL` to `http://127.0.0.1:8080/v1`, configurable via `backend/neonjudge.toml`, `backend/.env`, or Experiment Runner — e.g., `http://127.0.0.1:8000/v1` for the Apple Silicon oMLX+Splash+DFlash2+Qwen4 setup, while NeonJudge's FastAPI backend defaults to `:8001` to avoid port collisions) and optional local `gnubg -t` on macOS, while remaining pure Python + TypeScript so CI tests and Zensical docs build cleanly on Linux `ubuntu-latest`.
 - **Optional Local Backgammon Engines:** When running local evaluation workflows or parser/ground-truth verification on macOS, agents may detect and utilize locally installed backgammon engines if present (**GNU Backgammon** `gnubg -t`, **BGBlitz**, **eXtremeGammon**) without hardcoding workstation-specific paths. Unit tests, CI (`ubuntu-latest`), and docs builds MUST remain completely independent of local engine binaries.
 - **Hamel Husain & Shreya Shankar Evals FAQ Invariants (Do Not Regress):**
   1. **Binary Pass/Fail over 1–5 Likert Scales:** Keep human trace verdicts strictly binary (`pass` | `fail` | `null`), binary Gold Key Concept sub-checks, and grouped **Blocker Pass-All %** / **Full Pass-All %** metrics (with Wilson/Kish 95% CIs). Never reintroduce weighted 1–5 Likert composite scores.
   2. **Error Analysis First (Open Coding → Axial Coding):** Do not force rigid upfront rubrics before inspecting traces. Preserve the free-text `open_coding_note` journal, `non_model_issue` flag, inline span annotations, and emergent [`FailureMode`](backend/app/db/models.py) taxonomy CRUD + clustering workflow.
   3. **Deterministic Code-Based Evaluators First:** Every generated or externally imported (`POST /api/experiments/import-traces`) `LLMResponse` MUST pass through [`run_code_checks`](backend/app/evals/code_checks.py) (`CODE_NON_EMPTY`, `CODE_NO_ILLEGAL_MOVE`, `CODE_NO_GHOST_CHECKER`, `CODE_TARGET_MENTIONED`, `CODE_PIP_MATH_OK`, `CODE_PIP_DIRECTION_OK`) before saving. Keep code checks fast, deterministic, and zero-cost.
-  4. **Server-Side Blinding Integrity:** In [`backend/app/routers/reviews.py`](backend/app/routers/reviews.py) and [`backend/app/blinding.py`](backend/app/blinding.py), NEVER leak `model_id`, `model_provider`, `effort`, `prompt_label`, `prompt_mode`, `board_rep`, `tokens_per_sec`, `cost_usd`, `rendered_prompt_text`, `rendered_image_url`, or `thinking_trace` on unrevealed items. Enforce `strict_blind` locks server-side (`HTTP 403` on per-position reveal until finalized), strip identities from Analytics & Judge endpoints while any blind session is open, and return `HTTP 403` on exports until finalized.
+  4. **Server-Side Blinding Integrity:** In [`backend/app/routers/reviews.py`](backend/app/routers/reviews.py) and [`backend/app/blinding.py`](backend/app/blinding.py), NEVER leak `model_id`, `model_provider`, `effort`, `prompt_label`, `prompt_mode`, `board_rep`, `tokens_per_sec`, `cost_usd`, `rendered_prompt_text`, `rendered_image_url`, or `thinking_trace` on unrevealed items. Enforce `strict_blind` locks server-side (`HTTP 403` on per-position reveal until finalized), strip identities (including `prompt_version_ablation` and `prompt_label`) from Analytics & Judge endpoints while any blind session is open, and return `HTTP 403` on exports until finalized.
   5. **Prompt Mode Isolation:** In [`backend/app/prompts/templates.py`](backend/app/prompts/templates.py), `position_only` MUST NEVER include engine equities, diffs, or win/gammon/BG percentages. Blind move selection (`choose_move` framing) MUST NEVER show the target, contrast, or candidate moves: it is launch-only (and enforced on `POST /api/experiments/import-traces`), `position_only` only, and excludes `before_after_diff` (validated in [`validate_launch`](backend/app/runners/orchestrator.py)).
   6. **Evaluator Validation (TPR / TNR) & Dataset Splits:** Preserve `train` / `dev` / `test` splits on `BenchmarkItem`, strictly `train`-only few-shot selection in [`backend/app/evals/llm_judge.py`](backend/app/evals/llm_judge.py), and confusion-matrix **TPR** (recall on failures) / **TNR** (specificity on passes) calculations in [`backend/app/evals/metrics.py`](backend/app/evals/metrics.py) / [`backend/app/routers/analytics.py`](backend/app/routers/analytics.py) (where Positive = Error/Fail).
 
@@ -27,18 +27,19 @@ NeonJudge/
 ├── assets/                     # Canonical NeonJudge brand SVGs & PNGs (logo, banner, social preview, favicon)
 ├── backend/
 │   ├── pyproject.toml          # Dependencies & setuptools find include=["app*"]
+│   ├── neonjudge.toml          # Non-secret defaults (ports, CORS, timeouts, concurrency, pricing, UI)
 │   ├── app/
-│   │   ├── main.py             # FastAPI app, routers, /api/health, /api/seed-demo
-│   │   ├── config.py           # Settings (SQLite path, ports, oMLX URL, API keys, gnubg bin)
+│   │   ├── main.py             # FastAPI app, restricted CORS, routers, /api/health, /api/meta, /api/seed-demo
+│   │   ├── config.py           # Pydantic Settings (neonjudge.toml + backend/.env overrides, API keys, gnubg bin)
 │   │   ├── blinding.py         # Shared open-session blinding guard for Analytics, Judges & Exports
-│   │   ├── db/                 # SQLAlchemy WAL engine, ORM models, idempotent migrations, schemas
+│   │   ├── db/                 # SQLAlchemy WAL engine, ORM models, queries.py eager-loading, migrations, schemas
 │   │   ├── engine/             # 26-slot BoardState, XGID codec, legal moves, PNG renderer, gnubg CLI
 │   │   ├── evals/              # code_checks.py (6 checks), move_choice.py, metrics.py, llm_judge.py
 │   │   ├── parsers/            # .xg (RGMH/zlib), .sgf, .mat, .bgf parsers + registry
-│   │   ├── prompts/            # 5 board representations & versioned Position-Only/Engine-Grounded templates
-│   │   ├── runners/            # oMLX discovery/client, Anthropic, Gemini, OpenAI-compat, Mock, Orchestrator
+│   │   ├── prompts/            # 5 board representations, versioned templates, judge/*.md rubric prompts
+│   │   ├── runners/            # Pooled http.py, oMLX, Anthropic, Gemini, OpenAI-compat, Mock, Orchestrator
 │   │   └── routers/            # matches, benchmarks, prompts, experiments, taxonomy, reviews, judges, analytics, export
-│   └── tests/                  # conftest.py (temp DB isolation) + pytest unit & API workflow tests
+│   └── tests/                  # conftest.py (temp DB isolation) + 125 pytest unit & API workflow tests
 ├── frontend/
 │   ├── public/                 # favicon.svg & neonjudge-logo.svg
 │   └── src/

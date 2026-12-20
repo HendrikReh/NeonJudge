@@ -9,13 +9,11 @@ from .base import LLMCallResult
 from .hyperscalers import call_anthropic, call_gemini
 from .omlx import call_openai_compatible
 
-OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
-
 # Settings are read at call time: POST /api/experiments/providers changes them while the app runs.
 _OPENAI_COMPATIBLE: Dict[str, Callable[[], Tuple[str, str]]] = {
     "omlx": lambda: (settings.omlx_base_url, settings.omlx_api_key),
     "openai": lambda: (settings.openai_base_url, settings.openai_api_key),
-    "openrouter": lambda: (OPENROUTER_BASE_URL, settings.openrouter_api_key),
+    "openrouter": lambda: (settings.openrouter_base_url, settings.openrouter_api_key),
 }
 _NATIVE: Dict[str, Tuple[Callable[..., Awaitable[LLMCallResult]], Callable[[], str]]] = {
     "anthropic": (call_anthropic, lambda: settings.anthropic_api_key),

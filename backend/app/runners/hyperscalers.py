@@ -3,13 +3,11 @@
 from __future__ import annotations
 
 import re
-import time
 from typing import Optional
 
-import httpx
-
-from .base import LLMCallResult, encode_image_base64, estimate_cost_usd, extract_think_tags, redact_secrets
-
+from ..config import settings
+from .base import LLMCallResult, encode_image_base64, estimate_cost_usd, extract_think_tags
+from .http import post_json
 
 _CLAUDE_VERSION_RE = re.compile(r"claude-(opus|sonnet|haiku|fable|mythos)-(\d+)(?:-(\d{1,2}))?(?!\d)")
 
@@ -35,8 +33,8 @@ async def call_anthropic(
     system_prompt: str,
     user_prompt: str,
     image_path: Optional[str] = None,
-    temperature: float = 0.2,
-    max_tokens: int = 1024,
+    temperature: Optional[float] = None,
+    max_tokens: Optional[int] = None,
     effort: Optional[str] = None,
 ) -> LLMCallResult:
     if not api_key:
@@ -51,9 +49,10 @@ async def call_anthropic(
         })
     content.append({"type": "text", "text": user_prompt})
 
+    defaults = settings.defaults.model
     body = {
         "model": model_id,
-        "max_tokens": max_tokens,
+        "max_tokens": max_tokens or defaults.max_tokens,
         "system": system_prompt,
         "messages": [{"role": "user", "content": content}],
     }
@@ -63,23 +62,17 @@ async def call_anthropic(
         if effort:
             body["output_config"] = {"effort": effort}
     else:
-        body["temperature"] = temperature
+        body["temperature"] = defaults.temperature if temperature is None else temperature
     headers = {
         "x-api-key": api_key,
-        "anthropic-version": "2023-06-01",
+        "anthropic-version": settings.anthropic_api_version,
         "content-type": "application/json",
     }
 
-    t0 = time.perf_counter()
-    try:
-        async with httpx.AsyncClient(timeout=120.0) as client:
-            resp = await client.post("https://api.anthropic.com/v1/messages", headers=headers, json=body)
-            resp.raise_for_status()
-            data = resp.json()
-    except Exception as exc:
-        return LLMCallResult(response_text="", latency_ms=int((time.perf_counter() - t0) * 1000), error_message=redact_secrets(str(exc), api_key))
-
-    elapsed_s = max(0.001, time.perf_counter() - t0)
+    url = settings.anthropic_base_url.rstrip("/") + "/v1/messages"
+    data, elapsed_s, error = await post_json(url, headers, body, api_key)
+    if error:
+        return error
     if data.get("stop_reason") == "refusal":
         category = (data.get("stop_details") or {}).get("category")
         return LLMCallResult(
@@ -116,8 +109,8 @@ async def call_gemini(
     system_prompt: str,
     user_prompt: str,
     image_path: Optional[str] = None,
-    temperature: float = 0.2,
-    max_tokens: int = 1024,
+    temperature: Optional[float] = None,
+    max_tokens: Optional[int] = None,
 ) -> LLMCallResult:
     if not api_key:
         return LLMCallResult(response_text="", error_message="Google Gemini API key is not configured.")
@@ -128,24 +121,21 @@ async def call_gemini(
         parts.append({"inline_data": {"mime_type": "image/png", "data": b64_img}})
 
     # Key goes in a header, never the URL: httpx error text includes the full URL.
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_id}:generateContent"
+    url = f"{settings.gemini_base_url.rstrip('/')}/models/{model_id}:generateContent"
     headers = {"x-goog-api-key": api_key, "content-type": "application/json"}
+    defaults = settings.defaults.model
     body = {
         "system_instruction": {"parts": [{"text": system_prompt}]},
         "contents": [{"role": "user", "parts": parts}],
-        "generationConfig": {"temperature": temperature, "maxOutputTokens": max_tokens},
+        "generationConfig": {
+            "temperature": defaults.temperature if temperature is None else temperature,
+            "maxOutputTokens": max_tokens or defaults.max_tokens,
+        },
     }
 
-    t0 = time.perf_counter()
-    try:
-        async with httpx.AsyncClient(timeout=120.0) as client:
-            resp = await client.post(url, headers=headers, json=body)
-            resp.raise_for_status()
-            data = resp.json()
-    except Exception as exc:
-        return LLMCallResult(response_text="", latency_ms=int((time.perf_counter() - t0) * 1000), error_message=redact_secrets(str(exc), api_key))
-
-    elapsed_s = max(0.001, time.perf_counter() - t0)
+    data, elapsed_s, error = await post_json(url, headers, body, api_key)
+    if error:
+        return error
     cand = (data.get("candidates") or [{}])[0]
     text_parts = []
     think_parts = []

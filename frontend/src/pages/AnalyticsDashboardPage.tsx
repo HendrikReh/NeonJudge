@@ -327,7 +327,7 @@ export const AnalyticsDashboardPage: React.FC<Props> = ({ sessionId }) => {
                 <select
                   value={judgeFailureModeId}
                   onChange={e => setJudgeFailureModeId(e.target.value)}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5"
+                  className={FIELD}
                 >
                   <option value="overall">Overall Coaching Quality</option>
                   {data.failure_pareto.map((fm: any) => (
@@ -346,7 +346,7 @@ export const AnalyticsDashboardPage: React.FC<Props> = ({ sessionId }) => {
                     if (e.target.value === 'mock') setJudgeModelId('mock-binary-judge');
                     else if (e.target.value === 'omlx') setJudgeModelId('Qwen4-35B-A3B-4bit');
                   }}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5"
+                  className={FIELD}
                 >
                   <option value="omlx">omlx (local)</option>
                   <option value="mock">mock (deterministic)</option>
@@ -364,7 +364,7 @@ export const AnalyticsDashboardPage: React.FC<Props> = ({ sessionId }) => {
                 <input
                   value={judgeModelId}
                   onChange={e => setJudgeModelId(e.target.value)}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 font-mono"
+                  className={cx(FIELD, 'font-mono')}
                 />
               </label>
               <label className="space-y-1">
@@ -372,7 +372,7 @@ export const AnalyticsDashboardPage: React.FC<Props> = ({ sessionId }) => {
                 <select
                   value={judgeFewShot}
                   onChange={e => setJudgeFewShot(Number(e.target.value))}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 font-mono"
+                  className={cx(FIELD, 'font-mono')}
                 >
                   {[0, 2, 4, 6].map(n => (
                     <option key={n} value={n}>{n}</option>

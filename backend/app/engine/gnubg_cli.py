@@ -5,12 +5,12 @@ from __future__ import annotations
 import re
 import shutil
 import subprocess
-from typing import List, Tuple
+from typing import List, Optional, Tuple
 
 from ..config import settings
 from .analysis import candidate_from_notation, make_candidate, normalize_zero
 from .board import BoardState
-from .moves import generate_legal_moves, format_steps_notation
+from .moves import format_steps_notation, generate_legal_moves
 from .xgid import decode_xgid, encode_xgid
 
 
@@ -61,9 +61,9 @@ def analyze_position_with_gnubg(
     xgid: str,
     board: BoardState,
     dice: Tuple[int, int],
-    ply: int = 2,
+    ply: Optional[int] = None,
     max_candidates: int = 5,
-    timeout: int = 60,
+    timeout: Optional[int] = None,
 ) -> List[dict]:
     """
     Attempt to analyze a position using local `gnubg -t`.
@@ -71,6 +71,8 @@ def analyze_position_with_gnubg(
       [{rank, move, equity, diff, win_pct, gammon_pct, bg_pct, resulting_board, steps}]
     Raises RuntimeError if `gnubg` is unavailable or fails.
     """
+    ply = settings.gnubg.ply if ply is None else ply
+    timeout = settings.gnubg.timeout_s if timeout is None else timeout
     if not is_gnubg_available():
         raise RuntimeError(
             "GNU Backgammon CLI (`gnubg`) is not installed on PATH. "

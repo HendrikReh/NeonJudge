@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import json
-from fastapi import APIRouter, Depends, HTTPException
+
+from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
 from ..db.database import get_db
 from ..db.models import Benchmark, BenchmarkItem, Position
+from ..db.queries import get_or_404
 from ..db.schemas import BenchmarkCreate, BenchmarkItemCreate, BenchmarkItemUpdate
 from ..seed_stratified import seed_stratified_benchmark, seed_xg_v2_benchmark
 from .matches import _serialize_position
@@ -15,18 +17,25 @@ from .matches import _serialize_position
 router = APIRouter(prefix="/api/benchmarks", tags=["benchmarks"])
 
 
-def _serialize_item(item: BenchmarkItem) -> dict:
+def item_labels(item: BenchmarkItem) -> dict:
+    """The expert labels on an item, shared by the API payload and the portable export."""
     return {
-        "id": item.id,
-        "benchmark_id": item.benchmark_id,
-        "position_id": item.position_id,
         "framing_mode": item.framing_mode,
         "dataset_split": item.dataset_split,
-        "target_move": item.resolved_target,
         "contrast_move": item.contrast_move,
         "archetype_tags": json.loads(item.archetype_tags_json or "[]"),
         "gold_checklist": json.loads(item.gold_checklist_json or "[]"),
         "expert_reference_note": item.expert_reference_note,
+    }
+
+
+def serialize_item(item: BenchmarkItem) -> dict:
+    return {
+        "id": item.id,
+        "benchmark_id": item.benchmark_id,
+        "position_id": item.position_id,
+        **item_labels(item),
+        "target_move": item.resolved_target,
         "position": _serialize_position(item.position),
     }
 
@@ -102,24 +111,20 @@ def seed_xg_v2_route(db: Session = Depends(get_db)):
 
 @router.get("/{benchmark_id}")
 def get_benchmark(benchmark_id: int, db: Session = Depends(get_db)):
-    bm = db.query(Benchmark).filter(Benchmark.id == benchmark_id).first()
-    if not bm:
-        raise HTTPException(status_code=404, detail="Benchmark not found")
+    bm = get_or_404(db, Benchmark, benchmark_id, "Benchmark")
     return {
         "id": bm.id,
         "name": bm.name,
         "description": bm.description,
         "created_at": bm.created_at.isoformat(),
-        "items": [_serialize_item(it) for it in bm.items],
+        "items": [serialize_item(it) for it in bm.items],
     }
 
 
 @router.get("/{benchmark_id}/export-inputs")
 def export_benchmark_inputs(benchmark_id: int, db: Session = Depends(get_db)):
     """Export canonical benchmark position inputs for external systems (e.g. NeonDojo)."""
-    bm = db.query(Benchmark).filter(Benchmark.id == benchmark_id).first()
-    if not bm:
-        raise HTTPException(status_code=404, detail="Benchmark not found")
+    bm = get_or_404(db, Benchmark, benchmark_id, "Benchmark")
     items = (
         db.query(BenchmarkItem)
         .filter(BenchmarkItem.benchmark_id == benchmark_id)
@@ -138,9 +143,7 @@ def export_benchmark_inputs(benchmark_id: int, db: Session = Depends(get_db)):
 
 @router.delete("/{benchmark_id}")
 def delete_benchmark(benchmark_id: int, db: Session = Depends(get_db)):
-    bm = db.query(Benchmark).filter(Benchmark.id == benchmark_id).first()
-    if not bm:
-        raise HTTPException(status_code=404, detail="Benchmark not found")
+    bm = get_or_404(db, Benchmark, benchmark_id, "Benchmark")
     db.delete(bm)
     db.commit()
     return {"deleted": benchmark_id}
@@ -148,12 +151,8 @@ def delete_benchmark(benchmark_id: int, db: Session = Depends(get_db)):
 
 @router.post("/{benchmark_id}/items")
 def add_benchmark_item(benchmark_id: int, req: BenchmarkItemCreate, db: Session = Depends(get_db)):
-    bm = db.query(Benchmark).filter(Benchmark.id == benchmark_id).first()
-    if not bm:
-        raise HTTPException(status_code=404, detail="Benchmark not found")
-    pos = db.query(Position).filter(Position.id == req.position_id).first()
-    if not pos:
-        raise HTTPException(status_code=404, detail="Position not found")
+    get_or_404(db, Benchmark, benchmark_id, "Benchmark")
+    pos = get_or_404(db, Position, req.position_id, "Position")
 
     candidates = json.loads(pos.candidates_json or "[]")
     target = req.target_move or pos.best_move or pos.recorded_move
@@ -175,14 +174,12 @@ def add_benchmark_item(benchmark_id: int, req: BenchmarkItemCreate, db: Session 
     db.add(item)
     db.commit()
     db.refresh(item)
-    return _serialize_item(item)
+    return serialize_item(item)
 
 
 @router.patch("/items/{item_id}")
 def update_benchmark_item(item_id: int, req: BenchmarkItemUpdate, db: Session = Depends(get_db)):
-    item = db.query(BenchmarkItem).filter(BenchmarkItem.id == item_id).first()
-    if not item:
-        raise HTTPException(status_code=404, detail="Benchmark item not found")
+    item = get_or_404(db, BenchmarkItem, item_id, "Benchmark item")
     if req.framing_mode is not None:
         item.framing_mode = req.framing_mode
     if req.dataset_split is not None:
@@ -199,14 +196,12 @@ def update_benchmark_item(item_id: int, req: BenchmarkItemUpdate, db: Session = 
         item.expert_reference_note = req.expert_reference_note
     db.commit()
     db.refresh(item)
-    return _serialize_item(item)
+    return serialize_item(item)
 
 
 @router.delete("/items/{item_id}")
 def delete_benchmark_item(item_id: int, db: Session = Depends(get_db)):
-    item = db.query(BenchmarkItem).filter(BenchmarkItem.id == item_id).first()
-    if not item:
-        raise HTTPException(status_code=404, detail="Benchmark item not found")
+    item = get_or_404(db, BenchmarkItem, item_id, "Benchmark item")
     db.delete(item)
     db.commit()
     return {"deleted": item_id}

@@ -11,18 +11,19 @@ NeonJudge/
 ├── assets/                     # Canonical SVGs & PNGs (logo, banner, social preview)
 ├── backend/
 │   ├── pyproject.toml          # Dependencies & flat-layout setuptools include=["app*"]
+│   ├── neonjudge.toml          # Non-secret defaults (ports, CORS, timeouts, concurrency, pricing, UI)
 │   ├── app/
-│   │   ├── main.py             # FastAPI app, lifespan (init_db + mark_interrupted_runs), routers
-│   │   ├── config.py           # Pydantic Settings (DB_PATH, ports, oMLX URL, API keys, gnubg)
+│   │   ├── main.py             # FastAPI app, restricted CORS, lifespan (init_db + mark_interrupted_runs), /api/meta, routers
+│   │   ├── config.py           # Pydantic Settings (neonjudge.toml + backend/.env overrides, API keys, gnubg)
 │   │   ├── blinding.py         # Shared open-session blinding guard for Analytics, Judges & Exports
-│   │   ├── db/                 # SQLAlchemy WAL engine, ORM models, idempotent migrations, schemas
+│   │   ├── db/                 # SQLAlchemy WAL engine, ORM models, queries.py eager-loading, migrations, schemas
 │   │   ├── engine/             # 26-slot BoardState, XGID codec, legal moves, compact analysis, PNG renderer, gnubg CLI
 │   │   ├── evals/              # code_checks.py (6 checks), move_choice.py, metrics.py (Wilson/Kish + TPR/TNR), llm_judge.py
 │   │   ├── parsers/            # .xg (RGMH/SaveRecord), .sgf, .mat, .bgf + registry
-│   │   ├── prompts/            # 5 board representations, PromptText validation, template builder
-│   │   ├── runners/            # oMLX, Anthropic/Gemini, Mock, provider registry, background orchestrator
+│   │   ├── prompts/            # 5 board representations, PromptText validation, template builder, judge/*.md rubrics
+│   │   ├── runners/            # Pooled http.py, oMLX, Anthropic/Gemini, Mock, provider registry, background orchestrator
 │   │   └── routers/            # matches, benchmarks, prompts, experiments, taxonomy, reviews, judges, analytics, export
-│   └── tests/                  # conftest.py (temp DB isolation) + 120 pytest unit & API tests
+│   └── tests/                  # conftest.py (temp DB isolation) + 125 pytest unit & API tests
 ├── frontend/
 │   ├── public/                 # Mirrored favicon.svg & neonjudge-logo.svg
 │   └── src/
@@ -47,7 +48,7 @@ Never regress these architectural contracts (enforced by tests and documented in
 1. **Binary Pass/Fail Only:** Human verdicts are strictly `'pass' | 'fail' | None`, with binary Gold Key Concepts and grouped **Blocker Pass-All %** / **Full Pass-All %** (with 95% Wilson/Kish CIs). Never introduce 1–5 Likert averages.
 2. **Error Analysis First (Open → Axial Coding):** Preserve free-text `open_coding_note`, `non_model_issue`, inline span annotations, and emergent `FailureMode` CRUD + clustering.
 3. **Deterministic Code Checks First:** Every generated or externally imported (`POST /api/experiments/import-traces`) `LLMResponse` passes through `run_code_checks` (`backend/app/evals/code_checks.py`: `CODE_NON_EMPTY`, `CODE_NO_ILLEGAL_MOVE`, `CODE_NO_GHOST_CHECKER`, `CODE_TARGET_MENTIONED`, `CODE_PIP_MATH_OK`, `CODE_PIP_DIRECTION_OK`) before saving. Keep checks fast, deterministic, and zero-cost.
-4. **Server-Side Blinding Across All Endpoints:** Strip model/provider/effort/prompt/board/speed/cost/rendered-prompt/thinking-trace/image-URL fields on unrevealed reviews; enforce `HTTP 403` on per-position reveal under `strict_blind`; serve Analytics & Judge endpoints model-free and return `HTTP 403` on exports while any blind session is open.
+4. **Server-Side Blinding Across All Endpoints:** Strip model/provider/effort/prompt/board/speed/cost/rendered-prompt/thinking-trace/image-URL fields on unrevealed reviews; enforce `HTTP 403` on per-position reveal under `strict_blind`; serve Analytics & Judge endpoints model-free (including stripping `prompt_version_ablation` and `prompt_label`) and return `HTTP 403` on exports while any blind session is open.
 5. **Prompt-Mode & `choose_move` Isolation:** `position_only` must never include equities, diffs, or win/gammon/BG percentages. `choose_move` is launch-only, `position_only`-only, excludes `before_after_diff`, renders `vision_png` without arrows, and forbids `{target_move}` / `{contrast_move}` placeholders in `task_choose` (enforced in `validate_prompt_text` and `validate_launch`).
 6. **Leak-Free Splits & Evaluator Validation:** Preserve `train` / `dev` / `test` splits; `select_train_few_shot_examples` must draw strictly from `train`; compute confusion-matrix **TPR** and **TNR** with `Positive = Error / Fail` via the shared `backend/app/evals/metrics.py` helper.
 
@@ -85,14 +86,15 @@ cd backend && UPDATE_FIXTURES=1 .venv/bin/pytest tests/test_move_spans.py
 
 `POST /api/experiments/run` (`backend/app/runners/orchestrator.py`) validates the launch matrix, creates `queued` `ExperimentRun` rows, schedules execution via FastAPI background tasks, and returns immediately:
 
-- **Per-provider semaphores:** `1` concurrent call for `omlx` (prevents Apple Silicon KV-cache contention), `3` for cloud providers.
-- **Retries:** Up to 3 retries with exponential backoff on transient HTTP 429 / 5xx / timeout / connection errors.
-- **Persistence & recovery:** Each trace commits independently so SQLite write locks are never held across HTTP calls. On server restart, `lifespan` runs `mark_interrupted_runs(db)` so queued/running runs become `interrupted` and resumable via `POST /api/experiments/runs/{id}/resume`.
-- **Prompt snapshots:** Runs store the exact `PromptText` used in `params_json`, decoupling historical runs from prompt deletions.
+- **Per-provider semaphores & pooled HTTP:** `runner.concurrency` in `backend/neonjudge.toml` defaults to `1` concurrent call for `omlx` (prevents Apple Silicon KV-cache contention), `4` for `mock`, and `3` for cloud providers. Both experiment runners and concurrent LLM-as-Judge runs share a pooled `httpx.AsyncClient` (`backend/app/runners/http.py`, closed cleanly on FastAPI shutdown).
+- **Retries:** Up to `runner.max_attempts` (`3`) attempts with exponential backoff (`runner.backoff_s`) on transient HTTP 429 / 5xx / timeout / connection errors.
+- **Persistence & recovery:** Each trace commits independently so SQLite write locks are never held across HTTP calls. Shared eager-loading helpers live in `backend/app/db/queries.py`. On server restart, `lifespan` runs `mark_interrupted_runs(db)` so queued/running runs become `interrupted` and resumable via `POST /api/experiments/runs/{id}/resume`.
+- **Prompt snapshots & externalized judge rubrics:** Runs store the exact `PromptText` used in `params_json`, decoupling historical runs from prompt deletions. Default LLM-as-Judge rubric prompts live in `backend/app/prompts/judge/{overall,failure_mode}.md`.
 
-### Secret Redaction & `.env` Hygiene
+### Secret Redaction, Restricted CORS & `.env` Hygiene
 
-- Never commit `backend/.env`, API keys, or `backend/data/*.db`.
+- Never commit `backend/.env`, API keys, or `backend/data/*.db`. Put non-secret defaults in `backend/neonjudge.toml` (override any nested key via `__`, e.g., `RUNNER__MAX_ATTEMPTS=5`, or in `backend/.env`).
+- `CORSMiddleware` restricts origins to `cors_origins` from `backend/neonjudge.toml` (`http://127.0.0.1:5173`, `http://localhost:5173`) with `allow_credentials=False`. Frontend configuration constants (board reps, `choose_move` guards, default params, poll interval) are served from `GET /api/meta`.
 - Pass provider keys in request headers (e.g., `x-goog-api-key` for Gemini, never query params) and wrap persisted error strings through `redact_secrets()` (`backend/app/runners/base.py`).
 
 ### Database Schema Evolution

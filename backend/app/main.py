@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
+from importlib.metadata import PackageNotFoundError, version
 
 from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -10,8 +11,10 @@ from sqlalchemy.orm import Session
 
 from .config import settings
 from .db.database import SessionLocal, get_db, init_db
-from .runners.orchestrator import mark_interrupted_runs
+from .prompts.templates import BOARD_REPS, CHOOSE_MOVE_EXCLUDED_REPS
 from .routers import analytics, benchmarks, experiments, export, judges, matches, prompts, reviews, taxonomy
+from .runners.http import close_client
+from .runners.orchestrator import mark_interrupted_runs
 from .seed_demo import seed_demo_workspace
 
 
@@ -22,14 +25,22 @@ async def lifespan(_app: FastAPI):
     with SessionLocal() as db:
         mark_interrupted_runs(db)
     yield
+    await close_client()
 
 
-app = FastAPI(title=settings.app_name, version="0.2.0", lifespan=lifespan)
+try:
+    APP_VERSION = version("neonjudge-backend")
+except PackageNotFoundError:  # running from a source checkout that was never pip-installed
+    APP_VERSION = "0.0.0+local"
 
+app = FastAPI(title=settings.app_name, version=APP_VERSION, lifespan=lifespan)
+
+# Only configured origins may call the API from a browser: a wildcard would let any web page
+# change provider settings (and so redirect API keys) on this local server. No cookies are used.
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
+    allow_origins=settings.cors_origins,
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -48,6 +59,24 @@ app.include_router(prompts.router)
 @app.get("/api/health")
 def health_check():
     return {"status": "ok", "app": settings.app_name, "methodology": "hamel-evals-faq"}
+
+
+@app.get("/api/meta")
+def meta():
+    """Options and defaults the frontend renders instead of hardcoding them."""
+    return {
+        "version": APP_VERSION,
+        "board_reps": [{"id": rep_id, "label": label} for rep_id, label in BOARD_REPS.items()],
+        # Blind move selection must not see the answer: no engine data, no format that draws the target play.
+        "choose_move_blocked": sorted({"engine_grounded", *CHOOSE_MOVE_EXCLUDED_REPS}),
+        "defaults": {
+            "model": settings.defaults.model.model_dump(),
+            "judge": settings.defaults.judge.model_dump(),
+            "omlx_base_url": settings.omlx_base_url,
+            "mock_models": settings.ui.default_mock_models,
+        },
+        "ui": {"run_poll_interval_ms": settings.ui.run_poll_interval_ms},
+    }
 
 
 @app.post("/api/seed-demo")

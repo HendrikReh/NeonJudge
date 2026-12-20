@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 from typing import Any, List, Literal, Optional
+
 from pydantic import BaseModel, Field
+
+from ..config import settings
 
 
 class GoldConceptItem(BaseModel):
@@ -60,8 +63,8 @@ class AssignFailureModeRequest(BaseModel):
 class ModelSpec(BaseModel):
     provider: str  # 'mock' | 'omlx' | 'openai' | 'anthropic' | 'gemini' | 'openrouter'
     model_id: str
-    temperature: float = 0.2
-    max_tokens: int = 4096
+    temperature: float = Field(default_factory=lambda: settings.defaults.model.temperature)
+    max_tokens: int = Field(default_factory=lambda: settings.defaults.model.max_tokens)
     enable_thinking: Optional[bool] = None  # None = model default; False/True = oMLX chat_template_kwargs
     # Anthropic output_config.effort on adaptive-thinking Claude models; None = the model's default.
     effort: Optional[Literal["low", "medium", "high", "xhigh", "max"]] = None
@@ -183,12 +186,13 @@ class LLMJudgeRunRequest(BaseModel):
     session_id: int
     failure_mode_id: Optional[int] = None  # None = overall binary quality judge
     name: Optional[str] = None
-    judge_provider: str = "omlx"  # 'omlx' | 'mock' | 'openai' | 'anthropic' | 'gemini' | 'openrouter'
-    judge_model_id: str = "Qwen4-35B-A3B-4bit"
+    # 'omlx' | 'mock' | 'openai' | 'anthropic' | 'gemini' | 'openrouter'
+    judge_provider: str = Field(default_factory=lambda: settings.judge.default_provider)
+    judge_model_id: str = Field(default_factory=lambda: settings.judge.default_model_id)
     prompt_template: Optional[str] = None
-    few_shot_count: int = Field(default=4, ge=0, le=12)
+    few_shot_count: int = Field(default_factory=lambda: settings.judge.few_shot_count, ge=0, le=12)
     target_splits: List[str] = Field(default_factory=lambda: ["train", "dev", "test"])
     labeled_only: bool = True
-    temperature: float = 0.0
-    max_tokens: int = 1024
+    temperature: float = Field(default_factory=lambda: settings.defaults.judge.temperature)
+    max_tokens: int = Field(default_factory=lambda: settings.defaults.judge.max_tokens)
     enable_thinking: Optional[bool] = False
