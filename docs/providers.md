@@ -58,3 +58,13 @@ Use the **Prompts** tab (`GET/POST/DELETE /api/prompts`) to iterate on checkerpl
 ## External System Traces (`NeonDojo` → `NeonJudge`)
 
 To evaluate production prompts owned by an external app (such as `NeonDojo`'s `BASE_SYSTEM_PROMPT` + `position_facts.rs` pipeline) without duplicating them inside NeonJudge, use the **External System Traces (NeonDojo → NeonJudge)** card (**Export Inputs (.json)** / **Import Traces (.json)**) in **2. Experiment Runner** or the REST endpoints `GET /api/benchmarks/{id}/export-inputs` and `POST /api/experiments/import-traces`. Imported runs are badged **`imported`**, group by `prompt_label`, and run through all 6 deterministic code checks identically to native runs — see [ML Engineer Guide — Evaluating External Production Systems](ml-engineer-guide.md#6-evaluating-external-production-systems-neondojo--neonjudge).
+
+---
+
+## API Cost Telemetry & Pricing Maintenance
+
+NeonJudge estimates per-trace and per-run USD cost locally using the `[pricing]` table in `backend/neonjudge.toml` (`[input_per_1M, output_per_1M]`):
+
+- **Longest-prefix matching:** `estimate_cost_usd()` in `backend/app/runners/base.py` matches the longest key in `[pricing.models]` contained in `model_id` (so `"claude-opus-5-5"` wins over `"claude-opus-5"`). Unlisted cloud models fall back to `[pricing].fallback` (`$2.00 / $8.00`), while local `omlx` and `mock` runs are always `$0.00`.
+- **Reasoning / thinking token billing:** OpenAI `completion_tokens` and Anthropic `output_tokens` already include reasoning tokens. Google Gemini reports `thoughtsTokenCount` separately from `candidatesTokenCount`, so `backend/app/runners/hyperscalers.py` bills `output_tokens + thinking_tokens` at the output rate.
+- **Periodic pricing updates:** Cloud API rates change frequently (including expiring promotional rates, e.g., `gemini-3.8-flash` introductory pricing through `2026-12-31`). Refresh `[pricing.models]` and bump `[pricing].as_of` in `backend/neonjudge.toml` before cutting a release or launching a new multi-provider sweep using the **[AI Cost Calculator](https://www.ai-toolbox.co/tools/ai-cost-calculator)** alongside official OpenAI, Anthropic, and Google pricing docs.
