@@ -34,9 +34,25 @@ def test_hover_verdicts_equal_code_check_verdicts():
         assert {s["label"].split("(")[0] for s in spans if s["type"] == "illegal"} == flagged, text
         for s in spans:
             assert text[s["start"]:s["end"]] == s["label"]
-    # Fractions (including markdown-bolded **20/36**) and prose point lists are not move tokens.
-    labels = [s["label"] for s in hover_spans(b, dice, target, texts[0] + " " + texts[2] + " Odds are **20/36** and **3/4**.")]
-    assert "15/36" not in labels and not any("20/36" in lbl for lbl in labels) and not any(lbl.startswith("4/6/8") for lbl in labels)
+    # Fractions (including markdown-bolded **20/36** and 6/6 home board) and prose point lists are not move tokens.
+    labels = [
+        s["label"]
+        for s in hover_spans(
+            b, dice, target, texts[0] + " " + texts[2] + " Odds are **20/36**, **3/4**, and a 6/6 home board."
+        )
+    ]
+    assert "15/36" not in labels and "6/6" not in labels
+    assert not any("20/36" in lbl for lbl in labels) and not any(lbl.startswith("4/6/8") for lbl in labels)
+
+    # Markdown-bolded moves with escaped hit markers (**8/5\* 7/5**) stay inside bold delimiters and mark hits.
+    bold_text = "Play **8/5\\* 7/5** to make the 5-point."
+    bold_spans = hover_spans(b, dice, target, bold_text)
+    assert [(s["label"], s["type"], s["hit"]) for s in bold_spans] == [
+        ("8/5\\*", "move", True),
+        ("7/5", "move", False),
+    ]
+    for s in bold_spans:
+        assert bold_text[s["start"]:s["end"]] == s["label"]
 
 
 def test_span_offsets_are_utf16_for_javascript():

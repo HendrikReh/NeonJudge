@@ -188,8 +188,9 @@ def _mentions_target_play(board: BoardState, target_move: str, text: str) -> boo
     target_points = _resulting_points(board, parse_move_notation(target_move))
     if target_points is None:
         # Unplayable or non-move target (e.g. "Cannot move"): require the literal text.
-        literal = target_move.strip().lower().replace("*", "")
-        return bool(literal) and re.search(rf"(?<![\w/]){re.escape(literal)}(?![\w/])", text.lower().replace("*", "")) is not None
+        literal = target_move.strip().lower().replace("\\*", "").replace("*", "")
+        norm_text = text.lower().replace("\\*", "").replace("*", "")
+        return bool(literal) and re.search(rf"(?<![\w/]){re.escape(literal)}(?![\w/])", norm_text) is not None
 
     tokens = []
     for m in MOVE_TOKEN_RE.finditer(text):
@@ -252,7 +253,7 @@ def _detect_pip_direction_flips(text: str, board: BoardState, after_board: Board
 
 
 def _parse_landing(part: str) -> Optional[int]:
-    p_ = part.replace("*", "").lower()
+    p_ = part.replace("\\*", "").replace("*", "").lower()
     return 0 if p_ == "off" else (int(p_) if p_.isdigit() else None)
 
 
@@ -283,13 +284,17 @@ def classify_move_tokens(
         # Skip obvious fractions like "15/36" or bolded "**20/36**" (denominator > 24)
         parts = raw_tok.split("/")
         if len(parts) == 2:
-            p0, p1 = parts[0].rstrip("*"), parts[1].rstrip("*")
+            p0 = parts[0].replace("\\*", "").rstrip("*")
+            p1 = parts[1].replace("\\*", "").rstrip("*")
             if p0.isdigit() and p1.isdigit():
                 a, b = int(p0), int(p1)
                 if a > 25 or b > 25:
                     continue
                 # Skip explicit probability/fraction ratios like "1/2", "3/4", "2/5"
                 if a < b and b in (2, 3, 4, 5, 6, 8, 10, 12, 16, 20, 36):
+                    continue
+                # Skip full small fractions & doubles shorthand ("6/6 home board", "home_pts=6/6", "4/4")
+                if a == b and 1 <= b <= 6:
                     continue
 
         steps = parse_move_notation(raw_tok)
