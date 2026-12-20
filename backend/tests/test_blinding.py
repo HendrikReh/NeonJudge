@@ -196,3 +196,28 @@ def test_unblinded_session_analytics_and_exports_are_never_locked(tmp_path):
     analytics = client.get(f"/api/analytics/session/{sess_id}").json()
     assert analytics["identities_hidden"] is False and analytics["leaderboard"]
     assert client.get(f"/api/export/session/{sess_id}/csv").status_code == 200
+
+
+def test_review_session_can_filter_specific_run_ids(tmp_path):
+    """NeonJudge-efz: optional run_ids limits a ReviewSession to selected runs only."""
+    client, _ = _seed(tmp_path)
+    benchmarks = client.get("/api/benchmarks").json()
+    bm_id = benchmarks[0]["id"]
+    runs = client.get(f"/api/experiments/runs?benchmark_id={bm_id}").json()
+    assert len(runs) >= 2
+    chosen_id = runs[0]["id"]
+
+    # Empty run_ids or unmatched run_ids reject cleanly with 422
+    assert client.post("/api/reviews/sessions", json={"benchmark_id": bm_id, "run_ids": []}).status_code == 422
+    assert client.post("/api/reviews/sessions", json={"benchmark_id": bm_id, "run_ids": [999999]}).status_code == 422
+
+    created = client.post(
+        "/api/reviews/sessions",
+        json={"benchmark_id": bm_id, "name": "Filtered 1-Run Blind", "blind_mode": True, "run_ids": [chosen_id]},
+    )
+    assert created.status_code == 200
+    sess_id = created.json()["id"]
+    items = _items(client, sess_id)
+    assert items and all(len(blk["reviews"]) == 1 for blk in items)
+    # Still blinded before reveal
+    assert items[0]["reviews"][0]["model_id"] is None
