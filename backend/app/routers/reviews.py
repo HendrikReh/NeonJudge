@@ -170,6 +170,12 @@ def list_sessions(benchmark_id: Optional[int] = Query(default=None), db: Session
 def create_review_session(req: ReviewSessionCreate, db: Session = Depends(get_db)):
     get_or_404(db, Benchmark, req.benchmark_id, "Benchmark")
 
+    run_id_filter: Optional[set[int]] = None
+    if req.run_ids is not None:
+        run_id_filter = {int(rid) for rid in req.run_ids}
+        if not run_id_filter:
+            raise HTTPException(status_code=422, detail="run_ids must contain at least one experiment run ID.")
+
     seed = req.seed if req.seed is not None else random.randint(1, 999999)
     session = ReviewSession(
         benchmark_id=req.benchmark_id,
@@ -190,12 +196,10 @@ def create_review_session(req: ReviewSessionCreate, db: Session = Depends(get_db
     )
     total_created = 0
     for item in items:
-        responses = (
-            db.query(LLMResponse)
-            .filter(LLMResponse.benchmark_item_id == item.id)
-            .order_by(LLMResponse.id.asc())
-            .all()
-        )
+        resp_q = db.query(LLMResponse).filter(LLMResponse.benchmark_item_id == item.id)
+        if run_id_filter is not None:
+            resp_q = resp_q.filter(LLMResponse.run_id.in_(run_id_filter))
+        responses = resp_q.order_by(LLMResponse.id.asc()).all()
         rng = random.Random(seed * 10007 + item.id * 97)
         shuffled = list(responses)
         rng.shuffle(shuffled)
@@ -208,6 +212,13 @@ def create_review_session(req: ReviewSessionCreate, db: Session = Depends(get_db
                 )
             )
             total_created += 1
+
+    if run_id_filter is not None and total_created == 0:
+        db.rollback()
+        raise HTTPException(
+            status_code=422,
+            detail="No responses matched the requested run_ids for this benchmark.",
+        )
 
     db.commit()
     db.refresh(session)

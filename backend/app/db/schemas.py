@@ -145,6 +145,7 @@ class ReviewSessionCreate(BaseModel):
     blind_mode: bool = True
     reveal_policy: str = "per_position"  # 'per_position' | 'strict_blind'
     seed: Optional[int] = None
+    run_ids: Optional[List[int]] = None
 
 
 class ReviewUpdateRequest(BaseModel):
