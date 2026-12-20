@@ -11,8 +11,9 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import HTTPException
+from sqlalchemy.orm import Session
 
-from .db.models import ReviewSession
+from .db.models import LLMResponse, ResponseReview, ReviewSession
 
 # Fields that identify (or group responses by) the model / run configuration.
 IDENTITY_KEYS = frozenset(
@@ -36,6 +37,10 @@ MODEL_LEVEL_SECTIONS = (
     "prompt_version_ablation",
     "archetype_matrix",
 )
+
+# Per-run aggregates of the experiment run list that pair with what an unrevealed review shows:
+# its provider-error notice (error_count, first_error) and its code-check badge (code_eval_pass_count).
+RUN_PAIRABLE_FIELDS = ("error_count", "first_error", "code_eval_pass_count")
 
 EXPORT_LOCK_DETAIL = (
     "This blind review session is not finalized. Exports contain model identities, "
@@ -71,6 +76,32 @@ def blind_session_analytics(payload: dict, session: ReviewSession) -> dict:
 def blind_judge_validation(payload: Any, session: ReviewSession) -> Any:
     """LLM-judge validation (one run or a list) without model identity while the session is hidden."""
     return _strip_identity(payload) if identities_hidden(session) else payload
+
+
+def runs_under_blind_review(db: Session, run_ids: list[int]) -> set[int]:
+    """Runs among `run_ids` with a response under review in a blind session that is not finalized."""
+    if not run_ids:
+        return set()
+    rows = (
+        db.query(LLMResponse.run_id)
+        .join(ResponseReview, ResponseReview.response_id == LLMResponse.id)
+        .join(ReviewSession, ReviewSession.id == ResponseReview.session_id)
+        .filter(
+            LLMResponse.run_id.in_(run_ids),
+            ReviewSession.blind_mode.is_(True),
+            ReviewSession.status != "finalized",
+        )
+        .distinct()
+        .all()
+    )
+    return {run_id for (run_id,) in rows}
+
+
+def blind_run_aggregates(run: dict, hidden: bool) -> dict:
+    """A serialized experiment run with review-pairable aggregates nulled while a blind session is open."""
+    if not hidden:
+        return {**run, "aggregates_hidden": False}
+    return {**run, **{field: None for field in RUN_PAIRABLE_FIELDS}, "aggregates_hidden": True}
 
 
 def require_identities_visible(session: ReviewSession) -> None:

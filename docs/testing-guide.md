@@ -7,7 +7,7 @@ This guide covers NeonJudge's automated test architecture, database isolation gu
 Every pull request must pass all three verification gates on Linux (`ubuntu-latest`) without requiring local `gnubg`, oMLX, or cloud API keys:
 
 ```bash
-# 1. Backend unit & API workflow suite (150 tests, ~5s)
+# 1. Backend unit & API workflow suite (152 tests, ~5s)
 cd backend
 .venv/bin/pytest -v tests
 
@@ -37,7 +37,7 @@ test -s site/index.html
 
 ## 3. Automated Test Suite Coverage Map
 
-### Backend (`backend/tests/` — 150 tests)
+### Backend (`backend/tests/` — 152 tests)
 
 | Test Module | What It Verifies |
 | :--- | :--- |
@@ -56,7 +56,7 @@ test -s site/index.html
 | `test_samples_and_ci.py` & `test_metrics.py` | Repeated `n_samples`, Wilson score intervals, Kish design effect (`n / deff`), and shared confusion-matrix TPR/TNR math |
 | `test_llm_judge.py` | Binary JSON verdict parsing, strict `train`-only few-shot anti-leakage, few-shot reviews never judged or scored, canonical board grounding, standalone + combined TPR/TNR & disagreements, `/api/judges/*` routes, and Narrative/JSON/CSV judge exports |
 | `test_judge_write_lock.py` | Another session can save review verdicts while LLM-as-Judge calls are pending (no SQLite write lock held across judge calls) |
-| `test_blinding.py` & `test_api_hamel_workflow.py` | Server-side identity stripping across reviews, analytics, judges, and exports (`HTTP 403` during open blind sessions and on `strict_blind` per-position reveal); end-to-end Hamel workflow |
+| `test_blinding.py` & `test_api_hamel_workflow.py` | Server-side identity stripping across reviews, analytics, judges, and exports (`HTTP 403` during open blind sessions and on `strict_blind` per-position reveal), run-list error/pass counts hidden for runs under open blind review; end-to-end Hamel workflow |
 | `test_analysis_helpers.py` & `test_export_target.py` | Compact candidate storage (`resulting_board` reconstruction from `steps`) and consistent target-move fallback in CSV exports |
 | `test_config_and_api_meta.py` | `backend/neonjudge.toml` loading + env overrides (`__`), `GET /api/meta` contract, restricted CORS origins, and externalized judge prompt files |
 | `test_cross_site_guard.py` | Cross-site browser requests (`Sec-Fetch-Site`, foreign or `null` `Origin`) refused with `HTTP 403` before any outbound call; configured origins, the Vite proxy and non-browser clients still served; the stored oMLX key sent only to the configured `omlx_base_url` |

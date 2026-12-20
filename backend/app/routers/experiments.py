@@ -12,6 +12,7 @@ from fastapi.responses import FileResponse
 from sqlalchemy import case, func
 from sqlalchemy.orm import Session, sessionmaker
 
+from ..blinding import blind_run_aggregates, runs_under_blind_review
 from ..config import settings
 from ..db.database import get_db
 from ..db.models import Benchmark, BenchmarkItem, ExperimentRun, LLMResponse
@@ -143,9 +144,18 @@ def _serialize_run(r: ExperimentRun, total_items: int, stats: dict) -> dict:
 
 
 def _serialize_runs(db: Session, runs: list[ExperimentRun]) -> list[dict]:
+    run_ids = [r.id for r in runs]
     totals = _item_counts(db, {r.benchmark_id for r in runs})
-    stats = _response_stats(db, [r.id for r in runs])
-    return [_serialize_run(r, totals.get(r.benchmark_id, 0), stats.get(r.id, _EMPTY_STATS)) for r in runs]
+    stats = _response_stats(db, run_ids)
+    # Error and code-check counts per run would tell a reviewer which model wrote a blinded response.
+    blinded = runs_under_blind_review(db, run_ids)
+    return [
+        blind_run_aggregates(
+            _serialize_run(r, totals.get(r.benchmark_id, 0), stats.get(r.id, _EMPTY_STATS)),
+            hidden=r.id in blinded,
+        )
+        for r in runs
+    ]
 
 
 def _canonical_xgid(xgid: Optional[str]) -> Optional[str]:

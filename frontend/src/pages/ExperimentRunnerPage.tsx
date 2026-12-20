@@ -223,7 +223,9 @@ export const ExperimentRunnerPage: React.FC<Props> = ({
       const label = res.run.prompt_label && res.run.prompt_label !== 'built-in' ? ` (${res.run.prompt_label})` : '';
       setMsg(
         `Imported ${res.imported_traces} external trace(s) from ${res.run.source_app || res.run.model_provider}${label}: ` +
-          `${res.run.code_eval_pass_count}/${res.run.response_count} passed deterministic code checks.`
+          (res.run.aggregates_hidden
+            ? 'code-check results are hidden while a blind review session that includes this run is open.'
+            : `${res.run.code_eval_pass_count}/${res.run.response_count} passed deterministic code checks.`)
       );
     } catch (err) {
       setMsg(`Trace import error: ${err instanceof Error ? err.message : String(err)}`);
@@ -569,7 +571,7 @@ export const ExperimentRunnerPage: React.FC<Props> = ({
                           )}
                         </div>
                         <RunProgress run={r} onAction={handleRunAction} />
-                        {r.error_count > 0 && (
+                        {r.error_count != null && r.error_count > 0 && (
                           <div className="text-[11px] text-rose-400 truncate max-w-[340px]" title={r.first_error || ''}>
                             {r.error_count} error(s): {r.first_error}
                           </div>
@@ -583,9 +585,18 @@ export const ExperimentRunnerPage: React.FC<Props> = ({
                       </td>
                       <td className="py-2 px-2 font-mono text-slate-300">{r.board_rep}</td>
                       <td className="py-2 px-2 text-right font-mono">
-                        <span className={r.code_eval_pass_count === r.response_count ? 'text-emerald-400' : 'text-rose-400'}>
-                          {r.code_eval_pass_count}/{r.response_count} pass
-                        </span>
+                        {r.aggregates_hidden ? (
+                          <span
+                            className="text-slate-500"
+                            title="Pass and error counts are hidden while a blind review session that includes this run is open."
+                          >
+                            hidden
+                          </span>
+                        ) : (
+                          <span className={r.code_eval_pass_count === r.response_count ? 'text-emerald-400' : 'text-rose-400'}>
+                            {r.code_eval_pass_count}/{r.response_count} pass
+                          </span>
+                        )}
                       </td>
                       <td className="py-2 px-3 text-right font-mono text-slate-400">
                         {r.avg_tps} tok/s · ${r.total_cost_usd.toFixed(3)}

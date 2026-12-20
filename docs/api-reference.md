@@ -17,7 +17,7 @@ The FastAPI backend exposes interactive OpenAPI docs at `http://127.0.0.1:8001/d
 | **Analytics & Exports** | `GET /api/analytics/session/{id}`, `GET /api/export/session/{id}/json`, `GET /api/export/session/{id}/csv`, `GET /api/export/session/{id}/narrative.md`, `POST /api/export/import-bundle` |
 
 !!! note "Server-side blinding across endpoints"
-    While any blind `ReviewSession` is open (not finalized), `GET /api/analytics/session/{id}` and `GET /api/judges/session/{id}` strip model/provider/prompt identities (including `prompt_version_ablation` and `prompt_label`), and `GET /api/export/session/{id}/*` returns `HTTP 403`. Finalize the session via `POST /api/reviews/sessions/{id}/finalize` to unlock full leaderboards and exports.
+    While any blind `ReviewSession` is open (not finalized), `GET /api/analytics/session/{id}` and `GET /api/judges/session/{id}` strip model/provider/prompt identities (including `prompt_version_ablation` and `prompt_label`), and `GET /api/export/session/{id}/*` returns `HTTP 403`. The run list (`GET /api/experiments/runs` and the run objects returned by launch, import, cancel and resume) sets `aggregates_hidden: true` and returns `error_count`, `first_error` and `code_eval_pass_count` as `null` for every run with a response in such a session, because they pair with the review payload's provider-error notice and code-check badge. Finalize the session via `POST /api/reviews/sessions/{id}/finalize` to unlock full leaderboards and exports.
 
 ## SQLite Tables (WAL Mode)
 

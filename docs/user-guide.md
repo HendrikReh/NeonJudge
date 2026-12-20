@@ -66,7 +66,7 @@ Open the **Prompts** tab to inspect or refine the wording sent to models:
 3. **Choose matrix dimensions:** Select **Models**, **Prompt Modes** (`position_only` vs. `engine_grounded`), **Board Representations** (`structured_points`, `structured_xgid`, `ascii_board`, `before_after_diff`, `vision_png`), optional **Prompt Versions**, **Max Tokens**, and **Samples / position** (`1`, `3`, `5`, `10`).
 4. **Or import external system traces (`NeonDojo` → `NeonJudge`):** Use the **External System Traces (NeonDojo → NeonJudge)** card on the left to click **Export Inputs (.json)** (`GET /api/benchmarks/{id}/export-inputs`), generate traces in `NeonDojo` using its production prompt pipeline, and click **Import Traces (.json)** (`POST /api/experiments/import-traces`). Imported runs appear in **Experiment Runs** with an **`imported`** badge and go through all 6 deterministic code checks automatically.
 5. Click **Run Experiment(s)**. Runs execute asynchronously in the background with live progress bars, automatic retries, **Cancel**, and **Resume**.
-6. Click **Launch Blinded Trace Review →** to create a blinded session (`per_position` or `strict_blind`).
+6. Click **Launch Blinded Trace Review →** to create a blinded session (`per_position` or `strict_blind`). Until you finalize it, the **Experiment Runs** table shows `hidden` (hover for why) instead of pass and error counts for the runs in that session, because those counts would tell you which model wrote an errored or code-check-failed response.
 
 ![2. Experiment Runner with oMLX/Anthropic providers, Prompt Versions picker, and completed runs](assets/screenshots/03-experiment-runner.png)
 

@@ -15,7 +15,7 @@ NeonJudge/
 │   ├── app/
 │   │   ├── main.py             # FastAPI app, restricted CORS, lifespan (init_db + mark_interrupted_runs), /api/meta, routers
 │   │   ├── config.py           # Pydantic Settings (neonjudge.toml + backend/.env overrides, API keys, gnubg)
-│   │   ├── blinding.py         # Shared open-session blinding guard for Analytics, Judges & Exports
+│   │   ├── blinding.py         # Shared open-session blinding guard for Analytics, Judges, Exports & the run list
 │   │   ├── db/                 # SQLAlchemy WAL engine, ORM models, queries.py eager-loading, migrations, schemas
 │   │   ├── engine/             # 26-slot BoardState, XGID codec, legal moves, compact analysis, PNG renderer, gnubg CLI
 │   │   ├── evals/              # code_checks.py (6 checks), move_choice.py, metrics.py (Wilson/Kish + TPR/TNR), llm_judge.py
@@ -48,7 +48,7 @@ Never regress these architectural contracts (enforced by tests and documented in
 1. **Binary Pass/Fail Only:** Human verdicts are strictly `'pass' | 'fail' | None`, with binary Gold Key Concepts and grouped **Blocker Pass-All %** / **Full Pass-All %** (with 95% Wilson/Kish CIs). Never introduce 1–5 Likert averages.
 2. **Error Analysis First (Open → Axial Coding):** Preserve free-text `open_coding_note`, `non_model_issue`, inline span annotations, and emergent `FailureMode` CRUD + clustering.
 3. **Deterministic Code Checks First:** Every generated or externally imported (`POST /api/experiments/import-traces`) `LLMResponse` passes through `run_code_checks` (`backend/app/evals/code_checks.py`: `CODE_NON_EMPTY`, `CODE_NO_ILLEGAL_MOVE`, `CODE_NO_GHOST_CHECKER`, `CODE_TARGET_MENTIONED`, `CODE_PIP_MATH_OK`, `CODE_PIP_DIRECTION_OK`) before saving. Keep checks fast, deterministic, and zero-cost.
-4. **Server-Side Blinding Across All Endpoints:** Strip model/provider/effort/prompt/board/speed/cost/rendered-prompt/thinking-trace/image-URL fields on unrevealed reviews; enforce `HTTP 403` on per-position reveal under `strict_blind`; serve Analytics & Judge endpoints model-free (including stripping `prompt_version_ablation` and `prompt_label`) and return `HTTP 403` on exports while any blind session is open.
+4. **Server-Side Blinding Across All Endpoints:** Strip model/provider/effort/prompt/board/speed/cost/rendered-prompt/thinking-trace/image-URL fields on unrevealed reviews; enforce `HTTP 403` on per-position reveal under `strict_blind`; serve Analytics & Judge endpoints model-free (including stripping `prompt_version_ablation` and `prompt_label`) and return `HTTP 403` on exports while any blind session is open. The experiment run list nulls the review-pairable per-run aggregates (`error_count`, `first_error`, `code_eval_pass_count`; `blind_run_aggregates` in `backend/app/blinding.py`) for runs under open blind review.
 5. **Prompt-Mode & `choose_move` Isolation:** `position_only` must never include equities, diffs, or win/gammon/BG percentages. `choose_move` is launch-only, `position_only`-only, excludes `before_after_diff`, renders `vision_png` without arrows, and forbids `{target_move}` / `{contrast_move}` placeholders in `task_choose` (enforced in `validate_prompt_text` and `validate_launch`).
 6. **Leak-Free Splits & Evaluator Validation:** Preserve `train` / `dev` / `test` splits; `select_train_few_shot_examples` must draw strictly from `train`; compute confusion-matrix **TPR** and **TNR** with `Positive = Error / Fail` via the shared `backend/app/evals/metrics.py` helper.
 

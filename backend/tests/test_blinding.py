@@ -221,3 +221,63 @@ def test_review_session_can_filter_specific_run_ids(tmp_path):
     assert items and all(len(blk["reviews"]) == 1 for blk in items)
     # Still blinded before reveal
     assert items[0]["reviews"][0]["model_id"] is None
+
+
+PAIRABLE_RUN_FIELDS = ("error_count", "first_error", "code_eval_pass_count")
+
+
+def _seed_one_errored_response(tmp_path, blind_mode=True):
+    """Demo seed where exactly one response of one run has a provider error (GitHub #42)."""
+    client, TestSession = _client_and_db(tmp_path)
+    seed = client.post("/api/seed-demo").json()
+    bm_id = seed["benchmark_id"]
+    # The demo opens a blind session of its own; close it so only this test's session counts.
+    assert client.post(f"/api/reviews/sessions/{seed['session_id']}/finalize").status_code == 200
+    with TestSession() as db:
+        errored = db.query(LLMResponse).order_by(LLMResponse.id.desc()).first()
+        errored.error_message = "HTTP 503 upstream overloaded"
+        errored_run_id = errored.run_id
+        db.commit()
+    sess_id = client.post(
+        "/api/reviews/sessions",
+        json={"benchmark_id": bm_id, "name": "S", "blind_mode": blind_mode, "reveal_policy": "strict_blind"},
+    ).json()["id"]
+    return client, bm_id, sess_id, errored_run_id
+
+
+def test_run_list_hides_review_pairable_aggregates_while_a_blind_session_is_open(tmp_path):
+    try:
+        client, bm_id, sess_id, errored_run_id = _seed_one_errored_response(tmp_path)
+        # The review payload says one blinded response had a provider error...
+        notices = [r for blk in _items(client, sess_id) for r in blk["reviews"] if r["error_message"]]
+        assert len(notices) == 1 and notices[0]["model_id"] is None
+
+        # ...so per-run error and pass counts must not say which model it was.
+        for url in ("/api/experiments/runs", f"/api/experiments/runs?benchmark_id={bm_id}"):
+            runs = client.get(url).json()
+            assert runs
+            for run in runs:
+                assert run["aggregates_hidden"] is True
+                assert all(run[field] is None for field in PAIRABLE_RUN_FIELDS), run
+                assert run["response_count"] > 0  # progress stays visible
+            assert "HTTP 503" not in str(runs)
+
+        # Finalized: the counts come back.
+        assert client.post(f"/api/reviews/sessions/{sess_id}/finalize").status_code == 200
+        runs = {r["id"]: r for r in client.get("/api/experiments/runs").json()}
+        assert runs[errored_run_id]["aggregates_hidden"] is False
+        assert runs[errored_run_id]["error_count"] == 1
+        assert runs[errored_run_id]["first_error"] == "HTTP 503 upstream overloaded"
+        assert all(r["code_eval_pass_count"] is not None for r in runs.values())
+    finally:
+        app.dependency_overrides.pop(get_db, None)
+
+
+def test_run_list_aggregates_stay_visible_without_an_open_blind_session(tmp_path):
+    try:
+        client, _, _, errored_run_id = _seed_one_errored_response(tmp_path, blind_mode=False)
+        runs = {r["id"]: r for r in client.get("/api/experiments/runs").json()}
+        assert runs[errored_run_id]["aggregates_hidden"] is False
+        assert runs[errored_run_id]["error_count"] == 1
+    finally:
+        app.dependency_overrides.pop(get_db, None)

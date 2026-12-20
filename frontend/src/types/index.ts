@@ -259,9 +259,11 @@ export interface ExperimentRunSummary {
   n_samples: number;
   expected_responses: number;
   response_count: number;
-  code_eval_pass_count: number;
-  error_count: number;
+  // Null while a blind review session that includes this run is open (they would pair with blinded reviews).
+  code_eval_pass_count: number | null;
+  error_count: number | null;
   first_error: string | null;
+  aggregates_hidden: boolean;
   avg_tps: number;
   total_cost_usd: number;
 }

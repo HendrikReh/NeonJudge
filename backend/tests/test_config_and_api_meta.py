@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 
 from app.config import Settings, settings
 from app.db.database import SessionLocal
-from app.db.models import LLMResponse
+from app.db.models import LLMResponse, ReviewSession
 from app.main import app
 from app.runners.base import estimate_cost_usd
 
@@ -55,6 +55,10 @@ def test_meta_serves_frontend_options_from_config():
 def test_run_list_stats_match_the_stored_responses():
     with TestClient(app) as client:
         client.post("/api/seed-demo")
+        # Open blind sessions hide per-run error and pass counts (GitHub #42): close them to compare sums.
+        with SessionLocal() as db:
+            db.query(ReviewSession).filter(ReviewSession.status != "finalized").update({"status": "finalized"})
+            db.commit()
         runs = client.get("/api/experiments/runs").json()
     assert runs
     with SessionLocal() as db:

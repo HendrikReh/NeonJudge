@@ -62,7 +62,7 @@ In the **Experiment Runs** table below, you immediately see deterministic code-e
 
 ## Stage 4 — Blinded Open Coding Review
 
-Open **3. Open Coding Review**. While a blind session is open, model identities, providers, prompt modes, thinking traces, and speed/cost are stripped server-side so you grade purely on coaching quality:
+Open **3. Open Coding Review**. While a blind session is open, model identities, providers, prompt modes, thinking traces, and speed/cost are stripped server-side so you grade purely on coaching quality. The per-run pass and error counts in **2. Experiment Runner** are hidden for the runs under review until you finalize:
 
 - **Sort by `Code-Eval Failed First`** to surface broken traces immediately, and use the header **`Rendered` | `Raw .md`** toggle to read formatted Markdown explanations (with all hover chips intact) or inspect raw Markdown syntax.
 - **Hover any move chip (`13/10`, `24/21`, `19/17`)** to inspect it directly on the sticky SVG board. In the screenshot below, hovering the red chip `19/17` draws a red dashed ghost arrow (`✕`) on the board and raises **`ILLEGAL MOVE (19/17): No checker on the 19-point (hallucinated checker).`** — driven by the exact same server-side classifier as `CODE_NO_ILLEGAL_MOVE` / `CODE_NO_GHOST_CHECKER`.
