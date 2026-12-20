@@ -6,6 +6,24 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-20
+
+External system trace evaluation for the Apple Silicon Backgammon Suite (`NeonDojo` → `NeonJudge`), Markdown rendering with preserved move/point cross-highlighting, centralized TOML configuration & `/api/meta`, hardened blinding & CORS, and backend throughput improvements.
+
+### Added
+- **External Trace Import & Benchmark Input Export (`#29`):** Added `GET /api/benchmarks/{id}/export-inputs` (`schema_version: "1.0"`, canonical 26-slot boards + candidates) and `POST /api/experiments/import-traces` (matching by `benchmark_item_id` or canonicalized `xgid`, `<think>` extraction, all 6 deterministic code checks, blind `choose_move` scoring, `prompt_label` fallback, and `imported` run badge) plus the **External System Traces (`NeonDojo` → `NeonJudge`)** card in `2. Experiment Runner`.
+- **Markdown Trace Rendering with `Rendered | Raw .md` Toggle (`#28`):** Rendered formatted Markdown (headings, lists, bold/italic, inline code, tables) in `3. Open Coding Review` (`MarkdownResponse.tsx` & `markdownParser.ts`, 3 new Vitest tests) while slicing server-validated `move_spans` by exact character offset so hover chips and inline span annotations stay intact.
+- **TOML Configuration, Externalized Judge Rubrics & `GET /api/meta` (`#31`):** Added `backend/neonjudge.toml` via `pydantic-settings` (overridable via `backend/.env` or env vars with `__` nesting), moved default LLM-as-Judge rubric prompts to `backend/app/prompts/judge/{overall,failure_mode}.md`, and added `GET /api/meta` so the frontend consumes version, board reps, `choose_move` guards, and default settings from one source of truth.
+- **Cross-Suite Documentation Alignment (`#30`):** Documented the single-source-of-truth boundary between **NeonDojo** (production prompts & deterministic position facts) and **NeonJudge** (benchmarks, code checks, blinded review, Pass-All analytics, LLM-as-Judge) across `README.md`, `AGENTS.md`, and the Zensical handbook.
+
+### Changed & Improved
+- **Backend Performance & Concurrency (`#31`):** Pooled `httpx.AsyncClient` per event loop (closed on shutdown), shared `post_json` provider helper, concurrent LLM-as-Judge calls reusing runner retries and per-provider semaphores, SQL aggregation & eager-loading helpers (`backend/app/db/queries.py`), off-event-loop DB/PNG/code-check work in the orchestrator, cached PNG base64, in-memory cancel flag, and SQLite `PRAGMA synchronous=NORMAL` + `busy_timeout=5000`.
+
+### Fixed
+- **Contrast-Move Pip Counts in `CODE_PIP_MATH_OK` (`#32`):** Passed optional `contrast_move` to `run_code_checks` so exact post-contrast pip counts and pip differences (e.g., when the target move hits and the contrast move does not) are accepted as canonical instead of false-failing.
+- **Blinding & CORS Hardening (`#31`):** Stripped `prompt_version_ablation` and `prompt_label` in analytics during open blind sessions, and restricted `CORSMiddleware` to configured `cors_origins` with `allow_credentials=False`.
+- **Hover-Span Fraction Guard (`#27`):** Guarded bolded fractions (e.g., `**20/36**`) and empty steps in `classify_move_tokens` / `hover_spans`.
+
 ## [0.2.0] - 2026-12-19
 
 First feature-complete release of the local-first Backgammon LLM Checkerplay Evaluation & Expert Review Studio.
@@ -42,6 +60,7 @@ First feature-complete release of the local-first Backgammon LLM Checkerplay Eva
 - Blinded Open Coding review workflow (`PASS`/`FAIL`, Open Coding journal, inline span annotations, keyboard shortcuts), Axial Coding taxonomy studio, deterministic code checks, Pass-All leaderboard, TPR/TNR validation, and Narrative Markdown / JSON / CSV exports.
 - Zensical GitHub Pages handbook and GitHub Actions CI (`ci.yml`, `docs.yml`).
 
-[Unreleased]: https://github.com/HendrikReh/NeonJudge/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/HendrikReh/NeonJudge/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/HendrikReh/NeonJudge/releases/tag/v0.3.0
 [0.2.0]: https://github.com/HendrikReh/NeonJudge/releases/tag/v0.2.0
 [0.1.0]: https://github.com/HendrikReh/NeonJudge/commits/main

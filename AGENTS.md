@@ -39,7 +39,7 @@ NeonJudge/
 │   │   ├── prompts/            # 5 board representations, versioned templates, judge/*.md rubric prompts
 │   │   ├── runners/            # Pooled http.py, oMLX, Anthropic, Gemini, OpenAI-compat, Mock, Orchestrator
 │   │   └── routers/            # matches, benchmarks, prompts, experiments, taxonomy, reviews, judges, analytics, export
-│   └── tests/                  # conftest.py (temp DB isolation) + 125 pytest unit & API workflow tests
+│   └── tests/                  # conftest.py (temp DB isolation) + 126 pytest unit & API workflow tests
 ├── frontend/
 │   ├── public/                 # favicon.svg & neonjudge-logo.svg
 │   └── src/
