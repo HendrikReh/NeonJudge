@@ -52,6 +52,7 @@ Part of the **Apple Silicon Backgammon Suite** alongside **[NeonDojo](https://he
 **Deep-Dive Reference Docs:**
 [Evaluation Methodology](docs/methodology.md) ·
 [Expert Review & Axial Coding](docs/review-guide.md) ·
+[Case Study: Session #6 (Qwen4 vs. Sonnet)](docs/case-study-session6.md) ·
 [Providers, oMLX & Prompt Matrix](docs/providers.md) ·
 [Match Formats & `gnubg`](docs/formats.md) ·
 [API & SQLite Schema Reference](docs/api-reference.md)

@@ -25,6 +25,7 @@ nav = [
   { "Evaluation Reference" = [
     { "Methodology (Hamel Evals FAQ)" = "methodology.md" },
     { "Expert Review & Axial Coding" = "review-guide.md" },
+    { "Case Study: Session #6 (Qwen4 vs Sonnet)" = "case-study-session6.md" },
     { "Providers, oMLX & Prompts" = "providers.md" },
     { "Match Formats & gnubg" = "formats.md" },
   ] },
