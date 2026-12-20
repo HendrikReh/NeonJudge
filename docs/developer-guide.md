@@ -23,7 +23,7 @@ NeonJudge/
 │   │   ├── prompts/            # 5 board representations, PromptText validation, template builder, judge/*.md rubrics
 │   │   ├── runners/            # Pooled http.py, oMLX, Anthropic/Gemini, Mock, provider registry, background orchestrator
 │   │   └── routers/            # matches, benchmarks, prompts, experiments, taxonomy, reviews, judges, analytics, export
-│   └── tests/                  # conftest.py (temp DB isolation) + 125 pytest unit & API tests
+│   └── tests/                  # conftest.py (temp DB isolation) + 126 pytest unit & API tests
 ├── frontend/
 │   ├── public/                 # Mirrored favicon.svg & neonjudge-logo.svg
 │   └── src/
