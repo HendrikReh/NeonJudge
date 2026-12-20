@@ -129,6 +129,63 @@ def select_train_few_shot_examples(
     return selected
 
 
+def format_cube_stakes(
+    match_length: int,
+    away_player: int,
+    away_opp: int,
+    cube_value: int,
+    cube_owner: int = 0,
+    crawford: bool = False,
+    board: Optional[BoardState] = None,
+) -> str:
+    """Authoritative deterministic cube and match-stakes summary for the LLM judge."""
+    cube = max(1, int(cube_value or 1))
+    owner_txt = "centered" if cube_owner == 0 else ("player" if cube_owner > 0 else "opponent")
+    single = cube
+    gammon = 2 * cube
+    bg = 3 * cube
+
+    gammon_notes: List[str] = []
+    if board is not None:
+        you_off = max(0, 15 - sum(v for v in board.points if v > 0))
+        opp_off = max(0, 15 - sum(-v for v in board.points if v < 0))
+        if opp_off > 0:
+            gammon_notes.append(f"player gammon IMPOSSIBLE (opp already bore off {opp_off})")
+        if you_off > 0:
+            gammon_notes.append(f"opponent gammon IMPOSSIBLE (player already bore off {you_off})")
+
+    if not match_length or away_player <= 0 or away_opp <= 0:
+        base = f"Cube {cube} (owner: {owner_txt}) | Money game: Single={single} pts, Gammon={gammon} pts, Backgammon={bg} pts"
+        if gammon_notes:
+            base += " | " + "; ".join(gammon_notes)
+        return base
+
+    def _side_stakes(away: int, label: str) -> str:
+        if single >= away:
+            extra = "gammons irrelevant" if label == "Player" else "losing a gammon costs zero extra"
+            return f"{label} ({away}-away): single ({single} pts >= {away}-away) WINS match ({extra})"
+        if gammon >= away:
+            return (
+                f"{label} ({away}-away): single ({single} pts < {away}-away) does NOT win match "
+                f"(leaves {away - single}-away); gammon ({gammon} pts >= {away}-away) WINS match"
+            )
+        return (
+            f"{label} ({away}-away): single leaves {away - single}-away; "
+            f"gammon leaves {away - gammon}-away"
+        )
+
+    dead_txt = ", dead cube" if (crawford or (single >= away_player and single >= away_opp)) else ""
+    parts = [
+        f"Cube {cube} (owner: {owner_txt}{dead_txt})",
+        f"Single={single} pts, Gammon={gammon} pts, Backgammon={bg} pts",
+        _side_stakes(away_player, "Player"),
+        _side_stakes(away_opp, "Opponent"),
+    ]
+    if gammon_notes:
+        parts.append("; ".join(gammon_notes))
+    return " | ".join(parts)
+
+
 def build_judge_user_prompt(
     rev: ResponseReview,
     few_shot_examples: List[dict],
@@ -147,6 +204,16 @@ def build_judge_user_prompt(
     checklist = json.loads(item.gold_checklist_json or "[]")
     target = item.resolved_target
     match_ctx = format_match_label(pos.match_length, pos.away_player, pos.away_opp, pos.crawford)
+    board = BoardState(points=board_dict["points"]) if "points" in board_dict else None
+    cube_stakes = format_cube_stakes(
+        match_length=pos.match_length,
+        away_player=pos.away_player,
+        away_opp=pos.away_opp,
+        cube_value=pos.cube_value,
+        cube_owner=pos.cube_owner,
+        crawford=pos.crawford,
+        board=board,
+    )
 
     sections: List[str] = []
     if few_shot_examples:
@@ -163,9 +230,9 @@ def build_judge_user_prompt(
         sections.append("")
 
     sections.append("## Trace to Evaluate")
-    sections.append(f"- Match Context: {match_ctx} | Cube: {pos.cube_value}")
+    sections.append(f"- Match Context: {match_ctx}")
+    sections.append(f"- Cube & Match Stakes (authoritative): {cube_stakes}")
     sections.append(f"- Dice Roll: {pos.dice} | Target Best Move: {target} | Contrast Move: {item.contrast_move or 'N/A'}")
-    board = BoardState(points=board_dict["points"]) if "points" in board_dict else None
     if board is not None:
         sections.append("- Canonical Board State (player-on-roll moves 24 -> 1; opponent moves 1 -> 24):")
         sections.append(format_point_list(board))

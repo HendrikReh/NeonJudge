@@ -8,7 +8,13 @@ from sqlalchemy.orm import sessionmaker
 
 from app.db.database import Base, get_db
 from app.db.models import ReviewSession
-from app.evals.llm_judge import parse_judge_json, select_train_few_shot_examples
+from app.engine.board import BoardState
+from app.evals.llm_judge import (
+    build_judge_user_prompt,
+    format_cube_stakes,
+    parse_judge_json,
+    select_train_few_shot_examples,
+)
 from app.main import app
 from app.runners import registry
 from app.runners.base import LLMCallResult
@@ -296,5 +302,70 @@ def test_few_shot_examples_are_never_judged_or_scored(tmp_path):
         assert jr["total_judged"] == 9 - len(shown)
         train = jr["validation"]["train"]
         assert train["tp"] + train["tn"] + train["fp"] + train["fn"] == 6 - len(shown)
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_format_cube_stakes_12a_8cube_and_edge_cases():
+    """Regression test for NeonJudge-8iu: 12-away/12-away 8-cube single does NOT win match, gammon DOES."""
+    # 12a-12a with 8-cube owned by opponent (Run #38 Pos 9)
+    stakes_8cube = format_cube_stakes(
+        match_length=13, away_player=12, away_opp=12, cube_value=8, cube_owner=-1, crawford=False
+    )
+    assert "Cube 8 (owner: opponent)" in stakes_8cube
+    assert "Single=8 pts, Gammon=16 pts, Backgammon=24 pts" in stakes_8cube
+    assert "Player (12-away): single (8 pts < 12-away) does NOT win match (leaves 4-away)" in stakes_8cube
+    assert "gammon (16 pts >= 12-away) WINS match" in stakes_8cube
+    assert "Opponent (12-away): single (8 pts < 12-away) does NOT win match (leaves 4-away)" in stakes_8cube
+
+    # Crawford 10-away vs 1-away
+    stakes_craw = format_cube_stakes(
+        match_length=13, away_player=10, away_opp=1, cube_value=1, cube_owner=0, crawford=True
+    )
+    assert "dead cube" in stakes_craw
+    assert "Player (10-away): single leaves 9-away; gammon leaves 8-away" in stakes_craw
+    assert "Opponent (1-away): single (1 pts >= 1-away) WINS match (losing a gammon costs zero extra)" in stakes_craw
+
+    # DMP 1-away vs 1-away
+    stakes_dmp = format_cube_stakes(
+        match_length=7, away_player=1, away_opp=1, cube_value=1, cube_owner=0, crawford=False
+    )
+    assert "dead cube" in stakes_dmp
+    assert "Player (1-away): single (1 pts >= 1-away) WINS match (gammons irrelevant)" in stakes_dmp
+
+    # Borne-off checkers make opponent/player gammons IMPOSSIBLE
+    pts = [0] * 26
+    pts[1] = 10  # player has 5 borne off
+    pts[24] = -8  # opponent has 7 borne off
+    stakes_off = format_cube_stakes(
+        match_length=13, away_player=9, away_opp=3, cube_value=2, cube_owner=-1, crawford=False, board=BoardState(points=pts)
+    )
+    assert "player gammon IMPOSSIBLE (opp already bore off 7)" in stakes_off
+    assert "opponent gammon IMPOSSIBLE (player already bore off 5)" in stakes_off
+
+    # Money game
+    stakes_money = format_cube_stakes(match_length=0, away_player=0, away_opp=0, cube_value=2, cube_owner=1)
+    assert "Money game: Single=2 pts, Gammon=4 pts, Backgammon=6 pts" in stakes_money
+    assert "owner: player" in stakes_money
+
+
+def test_judge_user_prompt_includes_authoritative_cube_stakes(tmp_path):
+    client, TestSession = _make_test_client(tmp_path)
+    try:
+        sess_id = client.post("/api/seed-demo").json()["session_id"]
+        with TestSession() as db:
+            orm_sess = db.query(ReviewSession).filter(ReviewSession.id == sess_id).first()
+            rev = orm_sess.reviews[0]
+            pos = rev.response.benchmark_item.position
+            pos.match_length = 13
+            pos.away_player = 12
+            pos.away_opp = 12
+            pos.cube_value = 8
+            pos.cube_owner = -1
+            pos.crawford = False
+            prompt = build_judge_user_prompt(rev, [])
+            assert "- Cube & Match Stakes (authoritative):" in prompt
+            assert "single (8 pts < 12-away) does NOT win match" in prompt
+            assert "gammon (16 pts >= 12-away) WINS match" in prompt
     finally:
         app.dependency_overrides.clear()
