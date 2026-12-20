@@ -58,19 +58,55 @@ export const App: React.FC = () => {
     { id: 'analytics', label: '5. Pass-All & TPR/TNR' },
   ];
 
+  const activeSession = sessions.find(s => s.id === activeSessionId) ?? null;
+
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
       <header className="sticky top-0 z-40 bg-slate-900/95 backdrop-blur border-b border-slate-800 px-4 py-2.5">
-        <div className="max-w-[1560px] mx-auto flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-3">
-            <img src="/neonjudge-logo.svg" alt="NeonJudge" className="w-8 h-8 rounded-lg shrink-0" />
-            <div>
-              <div className="text-sm font-semibold leading-tight">NeonJudge — Backgammon LLM Evaluator</div>
-              <div className="text-xs text-slate-400">Hamel Evals FAQ · Binary Pass/Fail · Open → Axial Coding · oMLX + Hyperscalers</div>
+        <div className="max-w-[1560px] mx-auto space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-3">
+              <img src="/neonjudge-logo.svg" alt="NeonJudge" className="w-8 h-8 rounded-lg shrink-0" />
+              <div>
+                <div className="text-sm font-semibold leading-tight">NeonJudge — Backgammon LLM Evaluator</div>
+                <div className="text-xs text-slate-400">Hamel Evals FAQ · Binary Pass/Fail · Open → Axial Coding · oMLX + Hyperscalers</div>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              {sessions.length > 0 && (
+                <label className="flex items-center gap-1.5">
+                  <span className="text-slate-400 shrink-0">Session</span>
+                  <select
+                    aria-label="Active review session"
+                    value={activeSessionId ?? ''}
+                    onChange={e => setActiveSessionId(Number(e.target.value))}
+                    title={
+                      activeSession
+                        ? `${activeSession.name} (${activeSession.labeled_traces}/${activeSession.total_traces})`
+                        : undefined
+                    }
+                    className="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 min-w-[320px] sm:min-w-[420px] max-w-[600px] w-full sm:w-auto"
+                  >
+                    {sessions.map(s => (
+                      <option key={s.id} value={s.id}>
+                        {s.name} ({s.labeled_traces}/{s.total_traces})
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              <button
+                disabled={seeding}
+                onClick={handleSeedDemo}
+                className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-medium whitespace-nowrap shrink-0"
+              >
+                {seeding ? 'Seeding...' : 'Seed Demo Workspace'}
+              </button>
             </div>
           </div>
 
-          <nav className="flex flex-wrap items-center gap-1 bg-slate-950 border border-slate-800 rounded-lg p-0.5 text-xs">
+          <nav className="inline-flex flex-wrap items-center gap-1 bg-slate-950 border border-slate-800 rounded-lg p-0.5 text-xs">
             {tabs.map(t => (
               <button
                 key={t.id}
@@ -83,29 +119,6 @@ export const App: React.FC = () => {
               </button>
             ))}
           </nav>
-
-          <div className="flex items-center gap-2 text-xs">
-            {sessions.length > 0 && (
-              <select
-                value={activeSessionId ?? ''}
-                onChange={e => setActiveSessionId(Number(e.target.value))}
-                className="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 max-w-[200px]"
-              >
-                {sessions.map(s => (
-                  <option key={s.id} value={s.id}>
-                    {s.name} ({s.labeled_traces}/{s.total_traces})
-                  </option>
-                ))}
-              </select>
-            )}
-            <button
-              disabled={seeding}
-              onClick={handleSeedDemo}
-              className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-medium"
-            >
-              {seeding ? 'Seeding...' : 'Seed Demo Workspace'}
-            </button>
-          </div>
         </div>
       </header>
 
