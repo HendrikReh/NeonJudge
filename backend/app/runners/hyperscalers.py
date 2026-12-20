@@ -158,5 +158,6 @@ async def call_gemini(
         input_tokens=in_tok,
         output_tokens=out_tok,
         thinking_tokens=think_tok,
-        cost_usd=estimate_cost_usd("gemini", model_id, in_tok, out_tok),
+        # Gemini bills thoughtsTokenCount at the output token rate.
+        cost_usd=estimate_cost_usd("gemini", model_id, in_tok, out_tok + think_tok),
     )
