@@ -72,17 +72,18 @@ _CONDITIONAL_GUARD_RE = re.compile(
 # Who makes a move: an opponent subject ("the opponent", "he", "they") after the last
 # "you"/"we" in the clause before the token. Possessives ("his blot") do not count.
 _OPP_ACTOR_RE = re.compile(r"(?i)\b(?:opponent|opp|he|she|they|villain)\b(?!['\u2019]s)")
-# A dice roll named in the sentence ("with a 6-1", "rolls 5-5", "a 6-1 roll"); bare ranges such as "3-6" do not count.
+# A dice roll named in the sentence ("with a 6-1", "rolls 5-5", "a 6-1 roll", "- 5-2 plays 4/off 4/2");
+# bare ranges such as "points 3-6" do not count.
 _ROLL_RE = re.compile(
     r"(?i)(?:\b(?:a|an|with|on|roll(?:s|ed)?|throw(?:s|n)?)\s+([1-6])\s*[-\u2013]\s*([1-6])\b)"
-    r"|(?:\b([1-6])\s*[-\u2013]\s*([1-6])\s+rolls?\b)"
+    r"|(?:\b([1-6])\s*[-\u2013]\s*([1-6])\s+(?:rolls?|plays?|gives?|moves?|hits?|clears?|covers?)\b)"
 )
 _SENTENCE_END_RE = re.compile(r"[.!?\n;]")
 
 
 # A later turn or a hypothetical roll: "next turn you can cover with 6/1", "a 4 gives you 8/4",
-# "- **4:** 7/3 twice", "6/3 and 6/2 become hitting shots", "with 9/4 made". These only ever exempt
-# a step that is legal once the target play is made.
+# "- **4:** 7/3 twice", "absorb 3s, 2s (3/1)", "6/3 and 6/2 become hitting shots", "with 9/4 made".
+# These only ever exempt a step that is legal once the target play is made.
 _FUTURE_RE = re.compile(
     r"(?i)\b(?:next\s+(?:turn|roll|move|time)s?|later(?:\s+on)?|future|following\s+(?:turn|roll)s?|"
     r"subsequent(?:ly)?|afterwards?|eventually|(?:will|would|could|can|might)\s+(?:later|then|soon)|"
@@ -90,7 +91,19 @@ _FUTURE_RE = re.compile(
 )
 _DIE_NUMBER_RE = re.compile(
     r"(?i)(?:\b(?:a|an|any|with\s+a|with\s+an|rolls?\s+(?:of\s+)?a?)\s+(?:[1-6]|ace|deuce|trey|four|five|six)s?\b"
+    r"|\b[1-6]s\b"
     r"|^[\s>*_-]*[1-6]s?[*_]*\s*:)"
+)
+# Adjacent point-pair shorthand in prose ("those 12/11 checkers", "from 22/21 to 21/20").
+_POINT_PAIR_AFTER_RE = re.compile(r"(?i)^\s+(?:checkers?|points?|pts?|stacks?|anchors?|blots?|pair|area|men)\b")
+_POINT_PAIR_BEFORE_RE = re.compile(r"(?i)\b(?:checkers?\s+on|men\s+on|on\s+the|on|from|to)\s+$")
+# Moves explicitly described as blocked ("24/21 is blocked", "24/22 and 24/19 are blocked").
+_BLOCKED_NOTE_AFTER_RE = re.compile(
+    r"(?i)^(?:\s*(?:,|and|or)\s*(?:bar|off|\d{1,2})/(?:bar|off|\d{1,2}))*\s+(?:is|are)\s+blocked\b"
+)
+# Single-checker hit-penalty pip loss ("costs you 24 pips", "losing 22 pips" from a 1..25 point).
+_HIT_PIP_LOSS_BEFORE_RE = re.compile(
+    r"(?i)\b(?:costs?(?:\s+(?:you|them|him|her|the\s+opponent|us))?|los(?:e|es|ing|t))\s+(?:only\s+|just\s+|about\s+)?$"
 )
 
 
@@ -296,6 +309,14 @@ def classify_move_tokens(
                 # Skip full small fractions & doubles shorthand ("6/6 home board", "home_pts=6/6", "4/4")
                 if a == b and 1 <= b <= 6:
                     continue
+                # Skip adjacent point-pair shorthand in prose ("12/11 checkers", "from 22/21 to 21/20")
+                if 1 <= a <= 24 and 1 <= b <= 24 and abs(a - b) == 1:
+                    after_tok = text[m.end():m.end() + 24]
+                    before_tok = text[max(0, m.start() - 24):m.start()]
+                    if _POINT_PAIR_AFTER_RE.match(after_tok):
+                        continue
+                    if 1 not in dice and _POINT_PAIR_BEFORE_RE.search(before_tok):
+                        continue
 
         steps = parse_move_notation(raw_tok)
         if not steps:
@@ -340,6 +361,8 @@ def classify_move_tokens(
                         status, reason, hit = "opponent", f"Opponent's move {label}: not checked as a move of yours.", False
                     elif roll is not None:
                         status, reason = "other_roll", f"Legal with the {roll[0]}-{roll[1]} named in this sentence ({label})."
+                    elif "Blocked:" in res["reason"] and _BLOCKED_NOTE_AFTER_RE.match(text[m.end():m.end() + 60]):
+                        status, reason = "other_roll", f"Accurately notes that {label} is blocked."
                     else:
                         status = "ghost" if "No checker" in res["reason"] else "illegal"
                         reason = res["reason"]
@@ -460,6 +483,9 @@ def run_code_checks(
     for pm in PIP_CLAIM_RE.finditer(text):
         claimed = int(pm.group(1))
         if claimed >= 20 and claimed not in valid_pips:
+            # Allow single-checker bar-hit penalty distances ("costs you 24 pips" from the 1-pt)
+            if claimed <= 25 and _HIT_PIP_LOSS_BEFORE_RE.search(text[max(0, pm.start() - 40):pm.start()]):
+                continue
             bad_pips.append(claimed)
 
     # 5. Pip-race lead/deficit direction (catches PIP_RACE_FLIP: lower pips = ahead)

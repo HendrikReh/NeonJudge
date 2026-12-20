@@ -394,3 +394,88 @@ def test_markdown_escaped_hit_asterisk_and_home_board_6_6_fraction():
         contrast_move="7/4 4/3",
     )
     assert "7/9" in _illegal_tokens(res_back)
+
+
+def test_session6_tnr_false_positive_guards():
+    """NeonJudge-b1w: eliminate the 6 Session #6 code-check false positives without loosening real errors."""
+    # 1. Future-roll bullet examples ("- 5-2 plays 4/off 4/2")
+    b3 = decode_xgid("XGID=bDBCCa-b---------cbe------:1:-1:1:31:4:0:0:13:8").board
+    res3 = run_code_checks(
+        b3,
+        (3, 1),
+        "4/1 3/2",
+        "Play 4/1 3/2 over 4/1 1/off. Follow-up rolls:\n- 5-2 plays 4/off 4/2.\n- 2-1 plays 4/2 4/3.",
+        contrast_move="4/1 1/off",
+    )
+    assert res3["passed"], res3
+
+    # 2. Adjacent point-pair prose ("from 22/21 to 21/20", "12/11 checkers")
+    b4 = decode_xgid("XGID=b-B---CbDA--ABa--cbe-AA---:1:-1:1:32:4:0:0:13:8").board
+    res4 = run_code_checks(
+        b4,
+        (3, 2),
+        "22/20 12/9",
+        "Play 22/20 12/9. Moving from 22/21 to 21/20 gives adjacent blots; leaving checkers on 22/21 is weaker.",
+        contrast_move="13/11 13/10",
+    )
+    assert res4["passed"], res4
+
+    b18 = decode_xgid("XGID=---A--E-C--bdB--AabbbbB-A-:0:0:1:61:0:8:0:13:8").board
+    res18 = run_code_checks(
+        b18,
+        (6, 1),
+        "22/16 6/5",
+        "Play 22/16 6/5 to build a blockade against those 12/11 checkers.",
+        contrast_move="16/10 6/5",
+    )
+    assert res18["passed"], res18
+
+    # 3. Plural die-number continuation ("absorb 3s, 2s (3/1)")
+    b9 = decode_xgid("XGID=aBbDCCC-----b--b---bbbb---:3:-1:1:53:1:1:0:13:8").board
+    res9 = run_code_checks(
+        b9,
+        (5, 3),
+        "6/3 5/off",
+        "Play 6/3 5/off. From the 3-pt it can absorb 3s, 2s (3/1) and small numbers.",
+        contrast_move="6/1 3/off",
+    )
+    assert res9["passed"], res9
+
+    # 4. Accurately noting blocked moves ("24/21 is blocked, and 24/22 and 24/19 are blocked")
+    b11 = decode_xgid("XGID=-b--B-D-B---eE---a-c-bb-B-:0:0:1:33:1:1:0:13:8").board
+    res11 = run_code_checks(
+        b11,
+        (3, 3),
+        "8/5 8/5 6/3 6/3",
+        "Play 8/5(2) 6/3(2). Your 3s from the back are dead: 24/21 is blocked, and 24/22 and 24/19 are blocked.",
+        contrast_move="13/10 13/10 10/7 10/7",
+    )
+    assert res11["passed"], res11
+    # Saying an actually-empty/ghost move is blocked is NOT exempted
+    res11_ghost = run_code_checks(
+        b11,
+        (3, 3),
+        "8/5 8/5 6/3 6/3",
+        "Play 8/5(2) 6/3(2). Note 9/6 is blocked.",
+    )
+    assert not res11_ghost["passed"]
+
+    # 5. Single-checker hit penalty ("costs you 24 pips" on a 1-pt blot)
+    b16 = decode_xgid("XGID=-abBBBB-AAA-bC--Ababda----:1:-1:1:63:6:6:0:13:8").board
+    res16 = run_code_checks(
+        b16,
+        (6, 3),
+        "13/7 10/7",
+        "Play 13/7 10/7 instead of 10/4 4/1*. Any 1 hits the 1-pt blot. That costs you 24 pips.",
+        contrast_move="10/4 4/1*",
+    )
+    assert res16["passed"], res16
+    # Arbitrary bad total pip count still fails
+    res16_bad = run_code_checks(
+        b16,
+        (6, 3),
+        "13/7 10/7",
+        "Play 13/7 10/7. Your total pip count is 199 pips.",
+        contrast_move="10/4 4/1*",
+    )
+    assert not res16_bad["passed"]
