@@ -11,7 +11,8 @@ Statuses:
 - `unlisted`  legal but outside the analysed candidates: loss is at least the worst listed loss
               (`lower_bound` true), so it is scored with that bound
 - `unscored`  legal, but the position has no equities to score against
-- `illegal`   not a legal play for this roll (wrong dice, blocked point, partial play, ...)
+- `illegal`   not a legal play for this roll (wrong dice, blocked point, partial play, a step that
+              cannot be played such as a checker from an empty point, ...)
 - `missing`   no `MOVE:` line with a move was found
 """
 
@@ -22,7 +23,7 @@ from typing import List, Optional, Tuple
 
 from ..engine.analysis import expand_candidates
 from ..engine.board import BoardState
-from ..engine.moves import MOVE_TOKEN_RE, apply_move_notation, generate_legal_moves
+from ..engine.moves import MOVE_TOKEN_RE, apply_move_notation, generate_legal_moves, parse_move_notation
 
 BLUNDER_THRESHOLD = 0.080
 
@@ -48,6 +49,21 @@ def _legal_boards(board: BoardState, dice: Tuple[int, int]) -> List[List[int]]:
     return [after.points for _, after in generate_legal_moves(board, dice)]
 
 
+def _play_every_step(board: BoardState, chosen: str) -> Optional[BoardState]:
+    """
+    The board after playing every step of `chosen`, or None if any step cannot be played.
+    apply_move_notation skips unplayable steps (empty point, empty bar) and parse_move_notation drops
+    tokens that are not points, so without this check "8/5 6/5 4/3" would be scored as "8/5 6/5".
+    """
+    if chosen == "cannot move":
+        return board.clone()
+    tokens = [m.group(0) for m in MOVE_TOKEN_RE.finditer(chosen)]
+    if any(not parse_move_notation(tok) for tok in tokens):
+        return None
+    after, applied = apply_move_notation(board, chosen)
+    return after if len(applied) == len(parse_move_notation(chosen)) else None
+
+
 def score_move_choice(board: BoardState, dice: Tuple[int, int], candidates: List[dict], text: str) -> dict:
     chosen = extract_chosen_move(text)
     result = {
@@ -62,8 +78,8 @@ def score_move_choice(board: BoardState, dice: Tuple[int, int], candidates: List
     if chosen is None:
         return result
 
-    after, _ = apply_move_notation(board, "" if chosen == "cannot move" else chosen)
-    if after.points not in _legal_boards(board, dice):
+    after = _play_every_step(board, chosen)
+    if after is None or after.points not in _legal_boards(board, dice):
         result["status"] = "illegal"
         return result
 

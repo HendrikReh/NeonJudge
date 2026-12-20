@@ -9,6 +9,7 @@ from sqlalchemy.orm import sessionmaker
 
 from app.db.database import Base, get_db
 from app.db.models import BenchmarkItem, LLMResponse
+from app.engine.board import BoardState
 from app.evals.move_choice import extract_chosen_move, score_move_choice
 from app.main import app
 from app.prompts.templates import build_checkerplay_prompt
@@ -97,6 +98,39 @@ def test_choices_are_scored_by_resulting_board(env):
     assert score_move_choice(board, dice, cands, "MOVE: 13/10")["status"] == "illegal"  # half a roll
     assert score_move_choice(board, dice, cands, "No move line at all")["status"] == "missing"
     assert score_move_choice(board, dice, [], "MOVE: 8/5* 7/5")["status"] == "unscored"
+
+
+def _opening_board() -> BoardState:
+    pts = [0] * 26
+    for p, n in {24: 2, 13: 5, 8: 3, 6: 5}.items():
+        pts[p] = n
+    for p, n in {1: -2, 12: -5, 17: -3, 19: -5}.items():
+        pts[p] = n
+    return BoardState(points=pts)
+
+
+OPENING_31_CANDIDATES = [
+    {"move": "8/5 6/5", "rank": 1, "equity": 0.16, "diff": 0.0},
+    {"move": "24/23 13/10", "rank": 2, "equity": 0.0, "diff": -0.16},
+]
+
+
+@pytest.mark.parametrize(
+    "move_line",
+    [
+        "MOVE: 8/5 6/5 4/3",  # the 4-point is empty: ghost checker
+        "MOVE: 8/5 6/5 3/2 2/1",  # four steps on a non-double, all from empty points
+        "MOVE: 8/5 6/5 bar/22",  # nothing on the bar
+        "MOVE: 8/5 6/5 26/20",  # not a point at all
+    ],
+)
+def test_unplayable_extra_steps_make_the_choice_illegal(move_line):
+    """Every step on the MOVE: line must be played; skipping the unplayable ones is not the best play (#40)."""
+    board = _opening_board()
+    assert score_move_choice(board, (3, 1), OPENING_31_CANDIDATES, "MOVE: 8/5 6/5")["status"] == "best"
+    result = score_move_choice(board, (3, 1), OPENING_31_CANDIDATES, move_line)
+    assert result["status"] == "illegal", result
+    assert result["equity_loss"] is None and result["blunder"] is None
 
 
 def test_launch_rejects_configurations_that_leak_the_answer(env):
