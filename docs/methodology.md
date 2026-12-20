@@ -63,6 +63,6 @@ Every curated position in an Eval Set is assigned to a `train`, `dev`, or `test`
 For semantic or coaching failure modes that deterministic code checks cannot detect (such as perspective confusion, fabricated primes, or score blindness), NeonJudge provides a **Binary LLM-as-Judge Lab** (`backend/app/evals/llm_judge.py`):
 
 - **Strictly binary JSON verdicts (`PASS` / `FAIL`)** targeting either a specific emergent `FailureMode` or overall coaching quality — never 1–5 Likert scores.
-- **Anti-leakage calibration:** Few-shot examples are drawn exclusively from human-labeled `train` traces so `dev` and `test` TPR/TNR measurements remain unbiased.
+- **Anti-leakage calibration:** Few-shot examples are drawn exclusively from human-labeled `train` traces so `dev` and `test` TPR/TNR measurements remain unbiased. The example reviews themselves are left out of the judged set, so `train` and `all` exclude them too.
 - **Canonical board grounding:** Every judge prompt includes the point-by-point board state, canonical pips, match score, Gold Key Concepts, and code-check outcomes.
 - **Combined validation & exports:** Tracks both standalone **Judge TPR/TNR** and **Combined (Code + Judge) TPR/TNR**, plus FP/FN disagreements, persisted in SQLite and included in Narrative Markdown, JSON, and CSV exports.

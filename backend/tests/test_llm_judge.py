@@ -121,7 +121,9 @@ def test_train_only_few_shot_anti_leakage_and_mock_judge_api(tmp_path):
         jr = run_resp.json()
         assert jr["status"] == "completed"
         assert jr["few_shot_count"] == 3
-        assert jr["total_judged"] == 6  # 3 train + 3 dev (test held out)
+        # All 3 train reviews were the few-shot examples, so only the 3 dev reviews are judged (test held out).
+        assert jr["total_judged"] == 3
+        assert jr["validation"]["train"]["tp"] + jr["validation"]["train"]["tn"] == 0
         assert jr["validation"]["test"]["tp"] == 0
         assert jr["validation"]["test"]["tn"] == 0
         assert jr["validation"]["test"]["tpr"] is None
@@ -259,5 +261,40 @@ def test_omlx_judge_confusion_matrix_tpr_tnr_and_disagreements(tmp_path, monkeyp
         assert dev_cm["tnr"] == 50.0
         disagreement_types = sorted(d["type"] for d in dev_cm["disagreements"])
         assert disagreement_types == ["FN", "FP"]
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_few_shot_examples_are_never_judged_or_scored(tmp_path):
+    """A review shown to the judge with its human verdict must not count toward TPR/TNR (GitHub #41)."""
+    client, TestSession = _make_test_client(tmp_path)
+    try:
+        sess_id = client.post("/api/seed-demo").json()["session_id"]
+        sess = client.get(f"/api/reviews/sessions/{sess_id}").json()
+        # Two train items (6 reviews) and one dev item; label everything.
+        for blk, split in zip(sess["items"], ["train", "train", "dev"]):
+            client.patch(f"/api/benchmarks/items/{blk['item']['id']}", json={"dataset_split": split})
+            for rev in blk["reviews"]:
+                client.patch(
+                    f"/api/reviews/{rev['review_id']}",
+                    json={"verdict": "pass" if rev["code_eval_passed"] else "fail", "open_coding_note": "note"},
+                )
+
+        with TestSession() as db:
+            orm_sess = db.query(ReviewSession).filter(ReviewSession.id == sess_id).first()
+            shown = {ex["review_id"] for ex in select_train_few_shot_examples(orm_sess, None, max_examples=2)}
+        assert len(shown) == 2
+
+        # Dashboard defaults: all splits, all reviews.
+        jr = client.post(
+            "/api/judges/run",
+            json={"session_id": sess_id, "judge_provider": "mock", "judge_model_id": "m", "few_shot_count": 2},
+        ).json()
+        judged = {row["review_id"] for row in jr["verdicts"]}
+        assert jr["few_shot_count"] == 2
+        assert judged and not (judged & shown)
+        assert jr["total_judged"] == 9 - len(shown)
+        train = jr["validation"]["train"]
+        assert train["tp"] + train["tn"] + train["fp"] + train["fn"] == 6 - len(shown)
     finally:
         app.dependency_overrides.clear()

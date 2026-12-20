@@ -7,7 +7,7 @@ This guide covers NeonJudge's automated test architecture, database isolation gu
 Every pull request must pass all three verification gates on Linux (`ubuntu-latest`) without requiring local `gnubg`, oMLX, or cloud API keys:
 
 ```bash
-# 1. Backend unit & API workflow suite (147 tests, ~5s)
+# 1. Backend unit & API workflow suite (150 tests, ~5s)
 cd backend
 .venv/bin/pytest -v tests
 
@@ -37,7 +37,7 @@ test -s site/index.html
 
 ## 3. Automated Test Suite Coverage Map
 
-### Backend (`backend/tests/` — 147 tests)
+### Backend (`backend/tests/` — 150 tests)
 
 | Test Module | What It Verifies |
 | :--- | :--- |
@@ -54,7 +54,7 @@ test -s site/index.html
 | `test_experiment_jobs.py` | Background job queuing, progress tracking, per-provider concurrency, transient retries, cancel, resume, and startup `mark_interrupted_runs` |
 | `test_import_traces.py` | External trace round-trip (`GET /api/benchmarks/{id}/export-inputs` `schema_version: "1.0"`, `POST /api/experiments/import-traces` matching by `benchmark_item_id` or canonicalized `xgid`, duplicate/unmatched `422` errors, `choose_move` isolation & scoring, all 6 deterministic code checks, `prompt_label` fallback, and `imported` run metadata) |
 | `test_samples_and_ci.py` & `test_metrics.py` | Repeated `n_samples`, Wilson score intervals, Kish design effect (`n / deff`), and shared confusion-matrix TPR/TNR math |
-| `test_llm_judge.py` | Binary JSON verdict parsing, strict `train`-only few-shot anti-leakage, canonical board grounding, standalone + combined TPR/TNR & disagreements, `/api/judges/*` routes, and Narrative/JSON/CSV judge exports |
+| `test_llm_judge.py` | Binary JSON verdict parsing, strict `train`-only few-shot anti-leakage, few-shot reviews never judged or scored, canonical board grounding, standalone + combined TPR/TNR & disagreements, `/api/judges/*` routes, and Narrative/JSON/CSV judge exports |
 | `test_judge_write_lock.py` | Another session can save review verdicts while LLM-as-Judge calls are pending (no SQLite write lock held across judge calls) |
 | `test_blinding.py` & `test_api_hamel_workflow.py` | Server-side identity stripping across reviews, analytics, judges, and exports (`HTTP 403` during open blind sessions and on `strict_blind` per-position reveal); end-to-end Hamel workflow |
 | `test_analysis_helpers.py` & `test_export_target.py` | Compact candidate storage (`resulting_board` reconstruction from `steps`) and consistent target-move fallback in CSV exports |

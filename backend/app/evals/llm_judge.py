@@ -330,8 +330,13 @@ async def execute_llm_judge_run(db: Session, req: LLMJudgeRunRequest) -> LLMJudg
         created_at=started_at,
     )
 
+    # The judge sees each few-shot review together with its human verdict: judging those again would
+    # score answers it was shown and inflate the `all`/`train` TPR/TNR (GitHub #41).
+    shown_review_ids = {ex["review_id"] for ex in few_shot}
     targets = []
     for rev in session.reviews:
+        if rev.id in shown_review_ids:
+            continue
         split = normalize_split(rev.response.benchmark_item.dataset_split)
         if split not in allowed_splits:
             continue

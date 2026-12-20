@@ -86,7 +86,7 @@ For blind **`choose_move`** runs, `backend/app/evals/move_choice.py` additionall
 
 Build targeted binary judges **only** for subjective or semantic failure modes that code checks cannot catch (e.g., `PERSPECTIVE_CONFUSION`, `SCORE_BLIND`, `BOARD_HALLUC`):
 
-1. **Train-only calibration:** `select_train_few_shot_examples` selects balanced `FAIL`/`PASS` human-labeled examples exclusively from `dataset_split == "train"`.
+1. **Train-only calibration:** `select_train_few_shot_examples` selects balanced `FAIL`/`PASS` human-labeled examples exclusively from `dataset_split == "train"`. The reviews used as examples are not judged in that run, so `train` and `all` TPR/TNR never count answers the judge was shown.
 2. **Canonical board grounding:** Every judge user prompt includes `_format_point_list(board)` (exact checker counts on points `1..24`, bars, and borne-off), canonical pips, match score, Gold Key Concepts, and code-check status — preventing false-positive board-hallucination flags.
 3. **Validation metrics (`Positive = Error / Fail`):**
    - $\text{TPR (Failure Recall)} = \frac{\text{TP}}{\text{TP} + \text{FN}}$
