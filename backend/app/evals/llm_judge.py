@@ -16,6 +16,7 @@ from __future__ import annotations
 import asyncio
 import json
 import re
+from datetime import datetime, timezone
 from functools import lru_cache
 from pathlib import Path
 from string import Template
@@ -313,6 +314,9 @@ async def execute_llm_judge_run(db: Session, req: LLMJudgeRunRequest) -> LLMJudg
         else f"Judge: Overall Quality ({req.judge_model_id})"
     )
 
+    # Nothing is written until every judge call has returned: an open write transaction would hold
+    # SQLite's write lock for minutes and make reviewers' saves and experiment runs fail (GitHub #39).
+    started_at = datetime.now(timezone.utc)
     judge_run = LLMJudgeRun(
         session_id=session.id,
         benchmark_id=session.benchmark_id,
@@ -323,10 +327,8 @@ async def execute_llm_judge_run(db: Session, req: LLMJudgeRunRequest) -> LLMJudg
         prompt_template=system_prompt,
         few_shot_count=len(few_shot),
         target_splits_json=json.dumps(sorted(allowed_splits)),
-        status="running",
+        created_at=started_at,
     )
-    db.add(judge_run)
-    db.flush()
 
     targets = []
     for rev in session.reviews:
@@ -351,6 +353,7 @@ async def execute_llm_judge_run(db: Session, req: LLMJudgeRunRequest) -> LLMJudg
     )
 
     had_error = False
+    verdicts: List[LLMJudgeVerdict] = []
     for (rev, _), call_res in zip(targets, results):
         err_msg = call_res.error_message
         verdict: Optional[str] = None
@@ -363,9 +366,8 @@ async def execute_llm_judge_run(db: Session, req: LLMJudgeRunRequest) -> LLMJudg
                 had_error = True
                 err_msg = reasoning
 
-        db.add(
+        verdicts.append(
             LLMJudgeVerdict(
-                judge_run_id=judge_run.id,
                 review_id=rev.id,
                 response_id=rev.response_id,
                 verdict=verdict,
@@ -378,6 +380,8 @@ async def execute_llm_judge_run(db: Session, req: LLMJudgeRunRequest) -> LLMJudg
         )
 
     judge_run.status = "completed_with_errors" if had_error else "completed"
+    judge_run.verdicts = verdicts
+    db.add(judge_run)
     db.commit()
     db.refresh(judge_run)
     return judge_run
