@@ -6,6 +6,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Fixed
+- **oMLX Key Leak & Cross-Site Requests (`#38`):** Other web pages could make the local backend send the stored oMLX API key to any host through `GET /api/experiments/omlx/models?base_url=…` (CORS hides responses but does not stop simple requests). The backend now refuses cross-site browser requests with `HTTP 403` before a route runs, and model discovery sends the stored key only to the configured `omlx_base_url`.
+
 ## [0.3.0] - 2026-12-20
 
 External system trace evaluation for the Apple Silicon Backgammon Suite (`NeonDojo` → `NeonJudge`), Markdown rendering with preserved move/point cross-highlighting, centralized TOML configuration & `/api/meta`, hardened blinding & CORS, and backend throughput improvements.

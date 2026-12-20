@@ -5,8 +5,9 @@ from __future__ import annotations
 from contextlib import asynccontextmanager
 from importlib.metadata import PackageNotFoundError, version
 
-from fastapi import Depends, FastAPI
+from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
 from .config import settings
@@ -44,6 +45,22 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.middleware("http")
+async def refuse_cross_site_requests(request: Request, call_next):
+    """CORS only hides responses: a page can still send GETs and body-less POSTs without a preflight.
+
+    Refuse those before they act, so another site cannot make this server send a stored key out
+    (GitHub #38) or change data. Configured CORS origins are allowed; requests without browser
+    headers (curl, scripts, trace imports) and same-origin requests through the Vite proxy pass.
+    """
+    origin = request.headers.get("origin")
+    if origin not in settings.cors_origins:
+        site = request.headers.get("sec-fetch-site")
+        if site in ("cross-site", "same-site") or (site is None and origin is not None):
+            return JSONResponse({"detail": "Cross-site request refused"}, status_code=403)
+    return await call_next(request)
 
 app.include_router(matches.router)
 app.include_router(benchmarks.router)

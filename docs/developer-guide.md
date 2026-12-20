@@ -94,8 +94,8 @@ cd backend && UPDATE_FIXTURES=1 .venv/bin/pytest tests/test_move_spans.py
 ### Secret Redaction, Restricted CORS & `.env` Hygiene
 
 - Never commit `backend/.env`, API keys, or `backend/data/*.db`. Put non-secret defaults in `backend/neonjudge.toml` (override any nested key via `__`, e.g., `RUNNER__MAX_ATTEMPTS=5`, or in `backend/.env`).
-- `CORSMiddleware` restricts origins to `cors_origins` from `backend/neonjudge.toml` (`http://127.0.0.1:5173`, `http://localhost:5173`) with `allow_credentials=False`. Frontend configuration constants (board reps, `choose_move` guards, default params, poll interval) are served from `GET /api/meta`.
-- Pass provider keys in request headers (e.g., `x-goog-api-key` for Gemini, never query params) and wrap persisted error strings through `redact_secrets()` (`backend/app/runners/base.py`).
+- `CORSMiddleware` restricts origins to `cors_origins` from `backend/neonjudge.toml` (`http://127.0.0.1:5173`, `http://localhost:5173`) with `allow_credentials=False`. CORS only hides responses, so `refuse_cross_site_requests` in `backend/app/main.py` also refuses browser requests from other sites (`Sec-Fetch-Site: cross-site`/`same-site`, or an `Origin` outside `cors_origins`) with `HTTP 403` before a route runs. Requests from configured origins, through the Vite proxy (`same-origin`) and from non-browser clients (no `Origin`, e.g. `curl` or trace imports) pass. Frontend configuration constants (board reps, `choose_move` guards, default params, poll interval) are served from `GET /api/meta`.
+- Pass provider keys in request headers (e.g., `x-goog-api-key` for Gemini, never query params) and wrap persisted error strings through `redact_secrets()` (`backend/app/runners/base.py`). `GET /api/experiments/omlx/models` sends the stored oMLX key only to the configured `omlx_base_url`; any other `base_url` is queried without a key.
 
 ### Database Schema Evolution
 

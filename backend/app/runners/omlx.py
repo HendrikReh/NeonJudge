@@ -10,13 +10,19 @@ from .http import get_client, post_json
 
 
 async def discover_omlx_models(base_url: Optional[str] = None, api_key: Optional[str] = None) -> dict:
-    """Query local oMLX `/v1/models` endpoint to auto-discover loaded Apple Silicon models."""
-    url = (base_url or settings.omlx_base_url).rstrip("/")
-    key = api_key or settings.omlx_api_key
+    """Query local oMLX `/v1/models` endpoint to auto-discover loaded Apple Silicon models.
+
+    The stored key goes only to the configured oMLX server: another `base_url` gets no key
+    unless the caller passes one.
+    """
+    configured = settings.omlx_base_url.rstrip("/")
+    url = (base_url or configured).rstrip("/")
+    key = api_key or (settings.omlx_api_key if url == configured else "")
+    headers = {"Authorization": f"Bearer {key}"} if key else {}
     try:
         resp = await get_client().get(
             f"{url}/models",
-            headers={"Authorization": f"Bearer {key}"},
+            headers=headers,
             timeout=settings.http.discovery_timeout_s,
         )
         resp.raise_for_status()
