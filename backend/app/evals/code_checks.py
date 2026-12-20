@@ -385,6 +385,7 @@ def run_code_checks(
     dice: Tuple[int, int],
     target_move: Optional[str],
     response_text: str,
+    contrast_move: Optional[str] = None,
 ) -> dict:
     """
     Run deterministic backgammon code-based assertions on an LLM response.
@@ -433,7 +434,7 @@ def run_code_checks(
     else:
         target_detail = f"Did not explicitly reference `{target_move}`."
 
-    # 4. Explicit pip count consistency
+    # 4. Explicit pip count consistency (before, after target_move, and after contrast_move when provided)
     valid_pips = {
         board.you_pips,
         board.opp_pips,
@@ -442,6 +443,14 @@ def run_code_checks(
         abs(board.pip_diff),
         abs(after_board.pip_diff),
     }
+    if contrast_move:
+        after_contrast, applied_contrast = apply_move_notation(board, contrast_move)
+        if applied_contrast:
+            valid_pips.update({
+                after_contrast.you_pips,
+                after_contrast.opp_pips,
+                abs(after_contrast.pip_diff),
+            })
     bad_pips: List[int] = []
     for pm in PIP_CLAIM_RE.finditer(text):
         claimed = int(pm.group(1))

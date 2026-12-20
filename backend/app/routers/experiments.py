@@ -322,7 +322,13 @@ def import_external_traces(req: ExternalTraceImportRequest, db: Session = Depend
             checked_target = move_choice["chosen"]
 
         # Every imported response passes the exact same deterministic code checks before saving.
-        code_eval = run_code_checks(board=board, dice=dice, target_move=checked_target, response_text=response_text)
+        code_eval = run_code_checks(
+            board=board,
+            dice=dice,
+            target_move=checked_target,
+            response_text=response_text,
+            contrast_move=item.contrast_move if effective_framing != CHOOSE_MOVE else None,
+        )
         clean_err = redact_secrets(trace.error_message, *secrets)
 
         db.add(
