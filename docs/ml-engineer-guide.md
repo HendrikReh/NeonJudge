@@ -220,3 +220,26 @@ Following the **single source of truth** principle, production prompt templates 
 - **Full Studio integration:** `prompt_label` (e.g., `neondojo-checker-explainer-v1+facts-v1` vs. a v2/v3 prompt) and `effort` (omit or `null` for oMLX so server-side `model_settings.json` governs reasoning) group natively in Experiment Runs, Blinded Open Coding Review (with strict server-side blinding), Pass-All Leaderboards, Prompt Version Ablation, LLM-as-Judge, and Narrative/CSV/JSON exports.
 
 For a complete empirical walkthrough of this NeonDojo ↔ NeonJudge loop—including how a 54-trace blinded review drove `FACTS_SCHEMA v1.1`, `explainer v3`, `100%` code-check TNR, and our local Qwen4 vs. Claude Sonnet 5.5 findings—see [Case Study: Session #6 (Qwen4 vs. Sonnet 5.5)](case-study-session6.md).
+
+---
+
+## Leak-Free MLX LoRA Distillation (`Qwen4-35B-A3B-4bit`)
+
+When prompt and context engineering hit an active-parameter reasoning ceiling on a compact local model, use `backend/scripts/lora_distill.py` (`app.evals.lora_distill`) to build a **strictly leak-free** MLX LoRA training set from real match corpora:
+
+1. **Extract leak-free positions** (automatically excluding every `dev` and `test` XGID and board-layout signature from built-in benchmarks):
+   ```bash
+   python backend/scripts/lora_distill.py extract \
+     --xg-dir sample_data \
+     --min-blunder 0.030 \
+     --out /tmp/lora_distill_inputs.json
+   ```
+2. **Generate teacher traces through NeonDojo's exact production prompt pipeline** (`neonjudge_eval --inputs /tmp/lora_distill_inputs.json --prompt-mode engine_grounded --out /tmp/lora_teacher_traces.json`) so train and serving prompt formats match byte-for-byte.
+3. **Filter through holdout + 100%-TNR code checks + optional calibrated Binary Judge PASS IDs** and emit `train.jsonl`, `valid.jsonl`, and a 64 GB Apple Silicon `mlx_lora_config.yaml`:
+   ```bash
+   python backend/scripts/lora_distill.py format \
+     --manifest /tmp/lora_distill_inputs.json \
+     --traces /tmp/lora_teacher_traces.json \
+     --out-dir backend/data/lora_distill
+   ```
+4. **Fine-tune with `mlx-lm`** (`python -m mlx_lm.lora --config backend/data/lora_distill/mlx_lora_config.yaml`), serve the adapted model in oMLX, and evaluate strictly on Benchmark #5's held-out `test` split.

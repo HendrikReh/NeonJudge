@@ -144,37 +144,37 @@ Early local runs (`Runs #4–#9`) failed before producing a single sentence of c
 | `#31` | Qwen4 · NeonDojo `v3 + facts-v1.1` (`EG`) | **16 / 18 (88.9%)** | 15.0 s | 1,290 / 1,675 | $0.00 | Eliminated Pos 2 fake gammons, Pos 10/14 `SHOTS_OWNER_FLIP`, Pos 18 unhittable blots, Pos 3 board miscounts. |
 | `#25` | **Claude Sonnet 5.5** · `structured_points` (`effort=high`) | **18 / 18 (100%*)** | 53.5 s | ~6,278 total out | $1.16 | **18 / 18 blinded human PASS** (*12/18 pre-PR #37 → 18/18 post-PR #37*). |
 
-### Tier 3 — The Spatial/Causal Reasoning Ceiling Exposed by Runs #31–#36 (Judges #4–#6)
+### Tier 3 — Effort Sweep (`Runs #32–#36`) & `facts v1.2 + Verify/Self-Repair` (`Run #37`)
 
 Even though Run #31 (`v3 + facts v1.1`) eliminated the targeted data-lookup failures and hit **16/18 (88.9%)** on code checks, running the calibrated Sonnet 5.5 Binary Judge (**Judge #4**) on Run #31 still returned **0 / 18 PASS** at the Grandmaster factual-reasoning bar.
 
-To separate a **compute/thinking-budget bottleneck** from a **model-capacity bottleneck**, we followed up with a full **effort & thinking-budget sweep** on Benchmark #5 (`Runs #32–#36`), scored by the exact same 4-shot `train`-calibrated `claude-sonnet-5-5` Binary Judge (`max_tokens=4096`, `0` errors):
+To separate a **compute/thinking-budget bottleneck** from a **model-capacity bottleneck**—and then measure the gain from pre-computed tactical deltas (`FACTS_SCHEMA v1.2`: `after_prime_blocks_opp_points`, `opp_bar_entry_after`, match-winning `Cube stakes`, `opp_home_points_list`, `opp_longest_prime`) plus a local `<2 ms` deterministic verify → self-repair loop (`--max-repairs 1`)—we ran `Runs #32–#37` on Benchmark #5, scored by the same `claude-sonnet-5-5` Binary Judge rubric calibrated in Judge `#3` (`max_tokens=4096`, `0` errors; Judge `#3` ran 4-shot from `train` on `dev+test`, while Judges `#4–#7` ran 0-shot across all 18 items):
 
-| Run | Model & Effort | Prompt / Facts | Avg Think / Out | Avg Latency | Code-Check Pass | Judge PASS (all 18) | Judge PASS (`dev+test`) | Cost (18) |
+| Run | Model & Effort | Prompt / Facts / Repair | Avg Think / Out | Avg Latency | Code-Check Pass | Judge PASS (all 18) | Judge PASS (`dev+test`) | Cost (18) |
 | :-: | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| `#25` | **`claude-sonnet-5-5 · high`** | `structured_points` | ~5.8k total out | 53.5 s | **18 / 18 (100%)** | — *(18/18 human)* | **9 / 12 (75.0%)** | $1.16 |
+| `#25` | **`claude-sonnet-5-5 · high`** | `structured_points` | ~6,278 total out | 53.5 s | **18 / 18 (100%)** | — *(18/18 human)* | **9 / 12 (75.0%)** | $1.16 |
+| **`#37`** | **`Qwen4-35B-A3B-4bit · low`** *(budget `1536`)* | **NeonDojo `v4 + facts v1.2 + repair1`** | **1,662 / 2,162** | **18.0 s** (`138.6 tok/s`) | **17 / 18 (94.4%)** | **3 / 18 (16.7%)** | **1 / 12 (8.3%)** | **$0.00** |
 | `#35` | `claude-sonnet-5-5 · medium` | `structured_points` | ~1.36k total out | 13.1 s | 15 / 18 (83.3%) | **3 / 18 (16.7%)** | 2 / 12 (16.7%) | $0.27 |
-| `#36` | **`Qwen4-35B-A3B-4bit · high`** *(budget `6144`)* | NeonDojo `v3 + facts-v1.1` | **5,259 / 5,648** | **36.8 s** (`160.5 tok/s`) | 14 / 18 (77.8%) | **1 / 18 (5.6%)** | **1 / 12 (8.3%)** | **$0.00** |
+| `#36` | `Qwen4-35B-A3B-4bit · high` *(budget `6144`)* | NeonDojo `v3 + facts-v1.1` | 5,259 / 5,648 | 36.8 s (`160.5 tok/s`) | 14 / 18 (77.8%) | 1 / 18 (5.6%) | 1 / 12 (8.3%) | **$0.00** |
 | `#32` | `claude-haiku-5-5 · low` | `structured_points` | — | 20.6 s | 10 / 18 (55.6%) | 1 / 18 (5.6%) | 1 / 12 (8.3%) | $0.04 |
 | `#31` | `Qwen4-35B-A3B-4bit · low` *(budget `1536`)* | NeonDojo `v3 + facts-v1.1` | 1,290 / 1,675 | 15.0 s (`124.8 tok/s`) | 16 / 18 (88.9%) | 0 / 18 (0.0%) | 0 / 12 (0.0%) | **$0.00** |
 | `#34` | `claude-sonnet-5-5 · low` | `structured_points` | ~1.2k total out | 11.9 s | 17 / 18 (94.4%) | 0 / 18 (0.0%) | 0 / 12 (0.0%) | $0.24 |
 | `#33` | `claude-haiku-5-5 · high` | `structured_points` | 4,096 (cap) | 21.1 s | 0 / 18 *(18× empty)* | — | — | $0.04 |
 
-This sweep cleanly separates the two failure mechanisms:
+This sweep cleanly separates the failure mechanisms and quantifies the exact impact of `facts v1.2 + repair1`:
 
-- **Sharp `effort: high` phase transition on frontier models:** Even `claude-sonnet-5-5` drops from **75% judge / 100% human PASS** (`effort=high`, ~5.8k tokens) to **16.7%** (`medium`) and **0.0%** (`low`), despite **83–94%** code-check pass rates. Counterfactual multi-roll verification genuinely requires deep reasoning tokens.
-- **Model-capacity ceiling on 3B-active 4-bit MoE (`Run #36`, Judge #6):** Raising local `Qwen4-35B-A3B-4bit` per-request via oMLX (`reasoning_effort: "high"`, `thinking_budget: 6144`, `max_tokens: 8192`) delivered **4× more thinking tokens** (`1,290 → 5,259`, matching Sonnet `high`) at `160.5 tok/s`—yet Judge PASS moved only from **0/18 → 1/18 (5.6%)** while latency rose 2.5× (`15.0 s → 36.8 s`). Even with 5.3k reasoning tokens and `[CANONICAL_FACTS v1.1]`, Qwen4 continued to commit perspective flips (bar entry on `19–23`, 6-point as "opponent anchor"), terminology slips ("2-point anchor" for a blot, 16-point among "six home points"), arithmetic copy slips ("3-3 moves 8 pips"), and leaked mid-response self-corrections.
+- **Sharp `effort: high` phase transition on frontier models:** Even `claude-sonnet-5-5` drops from **75% judge / 100% human PASS** (`effort=high`, ~6,278 tokens) to **16.7%** (`medium`) and **0.0%** (`low`), despite **83–94%** code-check pass rates. Counterfactual multi-roll verification genuinely requires deep reasoning tokens.
+- **Model-capacity ceiling vs. thinking budget (`Run #36`, Judge #6):** Raising local `Qwen4-35B-A3B-4bit` per-request via oMLX (`reasoning_effort: "high"`, `thinking_budget: 6144`, `max_tokens: 8192`) delivered **4× more thinking tokens** (`1,290 → 5,259`) at `160.5 tok/s`—yet Judge PASS moved only from **0/18 → 1/18 (5.6%)** while latency rose 2.5× (`15.0 s → 36.8 s`).
+- **Tactical Deltas (`facts v1.2`) + Local Verify/Self-Repair (`Run #37`, Judge #7) tripled Qwen4's Judge PASS (`0/18 → 1/18 → 3/18`, matching `claude-sonnet-5-5 · medium` at `$0.00`):** At `low` effort (`18.0 s` avg, `138.6 tok/s`), the local deterministic verifier flagged `5/18` initial drafts and repaired **4/5 cleanly** on a single retry, pushing code-check pass rate to a record **17 / 18 (94.4%)** and Judge PASS to **3 / 18 (16.7%)** (passing Pos 2, Pos 6, and Pos 12—explicitly citing exact `opp_bar_entry` odds `20/36`, `27/36` / `9/36` dance, and `11/36` vs `20/36` on Pos 15). Closing the remaining gap from **16.7% → 75–100%** still requires either a **higher-active-parameter local model** or **MLX LoRA distillation** (`backend/scripts/lora_distill.py`).
 
 ---
 
 ## 6. Roadmap for Closing the Local-Model Gap
 
-The evidence from Sessions `#4–#9` points to four concrete, testable next levers—each measurable immediately on Benchmark #5 with NeonJudge's `100%`-TNR code checks and `100%`-TPR calibrated judge:
+The evidence from Sessions `#4–#10` confirms two levers are now shipped (`facts v1.2` + local verify/self-repair in `Run #37`) and two remain open—each measurable immediately on Benchmark #5 with NeonJudge's `100%`-TNR code checks and `100%`-TPR calibrated judge:
 
-1. **Higher-Active-Parameter Local Models & Sonnet `medium + facts v1.1` (High Leverage):** Because `Run #36` ruled out thinking budget alone on 3B-active `Qwen4-35B-A3B-4bit` (keep oMLX `model_settings.json` on fast `low / 1536`), test higher-active-parameter local models on the 64 GB Mac mini M4 Pro—and test whether `NeonDojo v3 + facts v1.1` lifts `claude-sonnet-5-5 · medium` ($0.27 / 13 s) close to `high` ($1.16 / 53 s).
-2. **Pre-Computed Tactical Deltas (`facts v1.2`, Medium Leverage):** Move the next reasoning hop into Rust: `prime_blocks_opp_points`, `opp_bar_entry_rolls_after` (`11/36` vs `20/36`), and `cube_gammon_wins_match`.
-3. **Generate → Deterministic Verify / Self-Repair Loop (Medium–High Leverage):** Run fast in-process fact-consistency checks (`<2 ms`) after local generation to catch self-contradictions (`119→114 = 7 pips`, `CODE_PIP_DIRECTION_OK`, `CODE_NO_ILLEGAL_MOVE`) locally at `$0` cost.
-4. **MLX LoRA Distillation on Verified Sonnet Traces (Highest Leverage at 15s / 125 tok/s):** Fine-tune `Qwen4-35B-A3B` on 1,000–3,000 engine-grounded, code-check-verified and judge-verified Grandmaster explanations (`[CANONICAL_FACTS] + [ENGINE_EVALUATION]` → concise 180-word coaching), evaluating strictly on Benchmark #5's held-out `test` split.
+1. **Higher-Active-Parameter Local Models & Sonnet `medium + facts v1.2` (Open, High Leverage):** Because `Run #36` ruled out thinking budget alone on 3B-active `Qwen4-35B-A3B-4bit`, download and benchmark higher-active-parameter local models in oMLX on the 64 GB Mac mini M4 Pro—and test whether `NeonDojo v4 + facts v1.2` lifts `claude-sonnet-5-5 · medium` ($0.27 / 13 s) close to `high` ($1.16 / 53 s).
+2. **MLX LoRA Distillation on Verified Sonnet Traces (Scaffolded in `backend/scripts/lora_distill.py`, Highest Leverage at ~15–18s local speed):** Leak-free extraction (`217` non-holdout blunders from `sample_data/`, excluding all 12 Benchmark #5 `dev`/`test` XGIDs and board signatures), 100%-TNR code-check + judge filtering, and a 64 GB Apple Silicon `mlx_lora_config.yaml` generator are ready; next step is installing `mlx-lm`, generating verified teacher traces, training the LoRA adapter, and scoring strictly on Benchmark #5's held-out `test` split.
 
 !!! tip "Keep engine-grounding non-negotiable"
     Run #30 (`choose_move`: **50% illegal moves, 11.1% best**) confirmed that NeonDojo's separation of responsibilities—**NeonGammon / PureTD** for move equities, **Rust** for `[CANONICAL_FACTS]`, and the **LLM** strictly for coaching explanation—remains the right architecture. See the [ML Engineer Guide](ml-engineer-guide.md) for the exact export/import workflow and [Providers, oMLX & Prompts](providers.md) for oMLX configuration details.
