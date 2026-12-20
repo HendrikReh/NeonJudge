@@ -479,3 +479,35 @@ def test_session6_tnr_false_positive_guards():
         contrast_move="10/4 4/1*",
     )
     assert not res16_bad["passed"]
+
+
+def test_plural_die_numbers_do_not_exempt_wrong_roll_moves():
+    """NeonJudge-6tb (#44): a plural die number only exempts the step it labels, at that die's distance."""
+    b = decode_xgid("XGID=-b----E-C---eE---c-e----B-:0:0:1:32:0:0:0:7:10").board
+
+    def illegal(text: str) -> list:
+        return _illegal_tokens(run_code_checks(b, (3, 2), "13/10 13/11", "Play 13/10 13/11. " + text))
+
+    # Plural die numbers that describe shots, not the move: 13/7 and 13/4 are not plays of a 3-2.
+    assert "13/7" in illegal("Playing 13/7 leaves only 6s to hit.")
+    assert "13/4" in illegal("13/4 is also fine and avoids 5s and 6s.")
+    assert "13/7" in illegal("Only 6s hit, so 13/7 fails.")
+    # A die label must match the step's distance (13/9 is a 4, not a 6).
+    assert "13/9" in illegal("It absorbs 6s (13/9).")
+    # A die label right before the step it describes is a later-turn continuation.
+    assert illegal("It absorbs 6s (13/7) and 4s (13/9).") == []
+    assert illegal("6s: 13/7.") == []
+    assert illegal("They play 6s safely (13/7).") == []
+    assert illegal("From 13:\n- **6s run to the bar point** with 13/7.") == []
+    assert "13/7" in illegal("6s run on, and 13/7 follows.")
+
+    # Pos 9A: "absorb 3s, 2s (3/1)" stays exempt.
+    b9 = decode_xgid("XGID=aBbDCCC-----b--b---bbbb---:3:-1:1:53:1:1:0:13:8").board
+    res9 = run_code_checks(
+        b9,
+        (5, 3),
+        "6/3 5/off",
+        "Play 6/3 5/off. From the 3-pt it can absorb 3s, 2s (3/1) and small numbers.",
+        contrast_move="6/1 3/off",
+    )
+    assert res9["passed"], res9

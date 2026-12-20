@@ -91,9 +91,13 @@ _FUTURE_RE = re.compile(
 )
 _DIE_NUMBER_RE = re.compile(
     r"(?i)(?:\b(?:a|an|any|with\s+a|with\s+an|rolls?\s+(?:of\s+)?a?)\s+(?:[1-6]|ace|deuce|trey|four|five|six)s?\b"
-    r"|\b[1-6]s\b"
     r"|^[\s>*_-]*[1-6]s?[*_]*\s*:)"
 )
+# A plural die number labelling the step that follows it in the same clause: "absorb 3s, 2s (3/1)",
+# "6s: 13/7", "they play 2s safely (3/1)", "6s hit the blot on 14 with 20/14". A comma, semicolon,
+# bracket or other move in between ends the label, and a die after the step ("13/7 leaves only 6s
+# to hit") describes shots, not the move.
+_PLURAL_DIE_LABEL_RE = re.compile(r"(?i)\b([1-6])s\b[*_]*(?:\s*:)?[^,;:()/\n]{0,40}?\(?\s*$")
 # Adjacent point-pair shorthand in prose ("those 12/11 checkers", "from 22/21 to 21/20").
 _POINT_PAIR_AFTER_RE = re.compile(r"(?i)^\s+(?:checkers?|points?|pts?|stacks?|anchors?|blots?|pair|area|men)\b")
 _POINT_PAIR_BEFORE_RE = re.compile(r"(?i)\b(?:checkers?\s+on|men\s+on|on\s+the|on|from|to)\s+$")
@@ -114,17 +118,38 @@ def _reachable_distances(dice: Tuple[int, int]) -> set:
     return {d1, d1 * 2, d1 * 3, d1 * 4} if d1 == d2 else {d1, d2, d1 + d2}
 
 
+def _labelled_by_plural_die(clause_before: str, from_pt: int, to_pt: int) -> bool:
+    """The step directly follows a plural die number ("2s (3/1)") and moves exactly that die."""
+    m = _PLURAL_DIE_LABEL_RE.search(clause_before)
+    if not m:
+        return False
+    die = int(m.group(1))
+    return from_pt - to_pt == die if to_pt > 0 else from_pt <= die
+
+
 def _is_continuation(
-    board: BoardState, after_board: BoardState, dice: Tuple[int, int], from_pt: int, to_pt: int, sentence: str
+    board: BoardState,
+    after_board: BoardState,
+    dice: Tuple[int, int],
+    from_pt: int,
+    to_pt: int,
+    sentence: str,
+    clause_before: str,
 ) -> bool:
     """
     A step that is legal only once the target play is made counts as its continuation when the sentence
-    talks about a later turn, or when it moves on from a point the target play landed on by a distance
-    this roll can make. Other after-board-only steps (e.g. 13/7 on a 3-2) are wrong for the current roll.
+    talks about a later turn, when a plural die number labels it ("2s (3/1)"), or when it moves on from a
+    point the target play landed on by a distance this roll can make. Other after-board-only steps
+    (e.g. 13/7 on a 3-2, even in "13/7 leaves only 6s to hit") are wrong for the current roll.
     """
     if not validate_move_step(after_board, from_pt, to_pt, dice=None)["valid"]:
         return False
-    if _FUTURE_RE.search(sentence) or _DIE_NUMBER_RE.search(sentence) or _other_rolls(sentence, dice):
+    if (
+        _FUTURE_RE.search(sentence)
+        or _DIE_NUMBER_RE.search(sentence)
+        or _other_rolls(sentence, dice)
+        or _labelled_by_plural_die(clause_before, from_pt, to_pt)
+    ):
         return True
     landed = 1 <= from_pt <= 24 and after_board.points[from_pt] > max(0, board.points[from_pt])
     distance = from_pt - to_pt if to_pt > 0 else None
@@ -346,13 +371,13 @@ def classify_move_tokens(
                 status, reason = "legal", f"Legal move {label}{'* (hits blot)' if hit else ''}."
             else:
                 res = validate_move_step(board, from_pt, to_pt, dice=dice)
+                clause_before, sentence = _sentence_around(text, m.start(), m.end())
                 if res["valid"]:
                     status, reason = "legal", f"Legal move {label}{'* (hits blot)' if hit else ''}."
                 # Legal only after the target play: a later-turn plan or a chained continuation of it
-                elif _is_continuation(board, after_board, dice, from_pt, to_pt, _sentence_around(text, m.start(), m.end())[1]):
+                elif _is_continuation(board, after_board, dice, from_pt, to_pt, sentence, clause_before):
                     status, reason = "continuation", f"Legal as a continuation after the target play ({label})."
                 else:
-                    clause_before, sentence = _sentence_around(text, m.start(), m.end())
                     roll = next(
                         (r for r in _other_rolls(sentence, dice) if validate_move_step(board, from_pt, to_pt, dice=r)["valid"]),
                         None,

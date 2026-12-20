@@ -98,7 +98,7 @@ Re-scoring Session #6's 54 traces against `HEAD` after **PR #32**, **PR #34**, a
 | :--- | :--- | :--- | :--- |
 | **Pos 3C** (`#196`) | `- 5-2 plays 4/off 4/2` | `CODE_NO_ILLEGAL_MOVE` | Extended `_ROLL_RE` to recognize `<d1>-<d2> plays/gives/moves/hits/clears/covers` as named hypothetical rolls. |
 | **Pos 4C** (`#199`) | `from 22/21 to 21/20` | `CODE_NO_ILLEGAL_MOVE` | Added `_POINT_PAIR_BEFORE_RE` guard for adjacent point-pair prose (`abs(a-b) == 1`) when `1` is not in the roll. |
-| **Pos 9A** (`#212`) | `absorb 3s, 2s (3/1)` | `CODE_NO_ILLEGAL_MOVE` | Extended `_DIE_NUMBER_RE` with `\b[1-6]s\b` so plural future die references exempt legal post-target continuations. |
+| **Pos 9A** (`#212`) | `absorb 3s, 2s (3/1)` | `CODE_NO_ILLEGAL_MOVE` | Extended `_DIE_NUMBER_RE` with `\b[1-6]s\b` so plural future die references exempt legal post-target continuations. Narrowed in `#44`: the die must label the step in the same clause and match its distance, so "13/7 leaves only 6s to hit" on a 3-2 is flagged again. |
 | **Pos 11C** (`#220`) | `24/21 is blocked, and 24/22 and 24/19 are blocked` | `CODE_NO_ILLEGAL_MOVE` | Added `_BLOCKED_NOTE_AFTER_RE`: exempts moves explicitly noted as blocked **only** when `reason` starts with `"Blocked:"` (ghost checkers still fail). |
 | **Pos 16A** (`#233`) | `costs you 24 pips` (1-pt blot hit) | `CODE_PIP_MATH_OK` | Added `_HIT_PIP_LOSS_BEFORE_RE`: allows single-checker bar-hit penalty distances `<= 25` while still catching bogus total pip counts. |
 | **Pos 18C** (`#241`) | `those 12/11 checkers` | `CODE_NO_GHOST_CHECKER` | Added `_POINT_PAIR_AFTER_RE` for adjacent point-pair nouns (`checkers/points/stacks/anchors/blots/men`). |

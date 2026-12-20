@@ -7,7 +7,7 @@ This guide covers NeonJudge's automated test architecture, database isolation gu
 Every pull request must pass all three verification gates on Linux (`ubuntu-latest`) without requiring local `gnubg`, oMLX, or cloud API keys:
 
 ```bash
-# 1. Backend unit & API workflow suite (152 tests, ~5s)
+# 1. Backend unit & API workflow suite (153 tests, ~5s)
 cd backend
 .venv/bin/pytest -v tests
 
@@ -37,7 +37,7 @@ test -s site/index.html
 
 ## 3. Automated Test Suite Coverage Map
 
-### Backend (`backend/tests/` — 152 tests)
+### Backend (`backend/tests/` — 153 tests)
 
 | Test Module | What It Verifies |
 | :--- | :--- |
