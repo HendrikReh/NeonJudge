@@ -357,3 +357,40 @@ def test_code_pip_math_accepts_contrast_move_after_pips():
     pip_with = next(c for c in with_contrast["checks"] if c["id"] == "CODE_PIP_MATH_OK")
     assert pip_with["passed"]
     assert with_contrast["passed"]
+
+
+def test_markdown_escaped_hit_asterisk_and_home_board_6_6_fraction():
+    """NeonJudge-2th: **6/2\\* 2/1** satisfies CODE_TARGET_MENTIONED and '6/6 home board' is not an illegal move."""
+    # Item #63 board: 6/2* 2/1 on roll 4-1
+    b_hit = decode_xgid("XGID=-Aa--BDBB---dBB--a-cbb-b--:0:0:1:41:4:11:0:13:8").board
+    res_hit = run_code_checks(
+        b_hit,
+        (4, 1),
+        "6/2* 2/1",
+        "**6/2\\* 2/1** is the best play because it hits and makes the 1-point, leaving **14/13 14/10** behind.",
+        contrast_move="14/13 14/10",
+    )
+    by_id = {c["id"]: c for c in res_hit["checks"]}
+    assert by_id["CODE_TARGET_MENTIONED"]["passed"]
+    assert res_hit["passed"]
+
+    # Item #67 board: 19/16 7/6 on roll 3-1 with a 6/6 home board mention
+    b_hb = decode_xgid("XGID=-BBBBBBA----b------Bcabdc-:1:1:1:31:1:5:0:13:8").board
+    res_hb = run_code_checks(
+        b_hb,
+        (3, 1),
+        "19/16 7/6",
+        "`19/16 7/6` beats `7/4 4/3`: your own 6/6 home board answers incoming shots.",
+        contrast_move="7/4 4/3",
+    )
+    assert res_hb["passed"]
+
+    # Genuine backwards moves like 7/9 remain illegal
+    res_back = run_code_checks(
+        b_hb,
+        (3, 1),
+        "19/16 7/6",
+        "`19/16 7/6` beats the 7/9 line.",
+        contrast_move="7/4 4/3",
+    )
+    assert "7/9" in _illegal_tokens(res_back)

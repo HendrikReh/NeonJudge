@@ -130,12 +130,15 @@ def format_steps_notation(steps: List[MoveStep]) -> str:
     )
 
 
-# Move tokens such as bar/22*, 13/7(2), 24/20*/18, 6/off. Group 1 = chain, group 2 = repeat count.
-MOVE_TOKEN_RE = re.compile(r"(?i)\b((?:bar|off|\d{1,2})\*?(?:/(?:bar|off|\d{1,2})\*?)+)(?:\((\d)\))?")
+# Move tokens such as bar/22*, 6/2\*, 13/7(2), 24/20*/18, 6/off. Group 1 = chain, group 2 = repeat count.
+# Match an optional hit marker (`*` or markdown-escaped `\*`) without consuming closing markdown bold (`**`).
+MOVE_TOKEN_RE = re.compile(
+    r"(?i)\b((?:bar|off|\d{1,2})(?:\\\*|\*(?!\*(?!\*)))?(?:/(?:bar|off|\d{1,2})(?:\\\*|\*(?!\*(?!\*)))?)+)(?:\((\d)\))?"
+)
 
 
 def _parse_point_token(tok: str) -> Optional[int]:
-    t = tok.strip().lower().rstrip("*")
+    t = tok.strip().lower().replace("\\*", "").rstrip("*")
     if t in ("bar", "b", "25"):
         return 25
     if t in ("off", "o", "0"):
