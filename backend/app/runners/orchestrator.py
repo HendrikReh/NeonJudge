@@ -320,7 +320,11 @@ def _store_response(
         checked_target = move_choice["chosen"]  # the explanation is checked against the model's own play
     # Every generated response passes the deterministic code checks before it is saved.
     code_eval = run_code_checks(
-        board=prep.board, dice=prep.dice, target_move=checked_target, response_text=result.response_text
+        board=prep.board,
+        dice=prep.dice,
+        target_move=checked_target,
+        response_text=result.response_text,
+        contrast_move=prep.contrast_move if prep.framing != CHOOSE_MOVE else None,
     )
     with session_factory() as db:
         db.add(

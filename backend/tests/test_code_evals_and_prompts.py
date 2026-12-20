@@ -7,7 +7,7 @@ import httpx
 import pytest
 
 from app.engine.board import BoardState
-from app.engine.xgid import encode_xgid
+from app.engine.xgid import decode_xgid, encode_xgid
 from app.evals.code_checks import run_code_checks
 from app.prompts.templates import build_checkerplay_prompt
 from app.runners.omlx import call_openai_compatible
@@ -336,3 +336,24 @@ def test_moves_legal_only_after_the_target_need_a_later_turn_or_this_roll():
     assert _illegal_tokens(run_code_checks(b, (3, 2), "8/5* 7/5", "Play 8/5* 7/5, then 5/3.")) == []
     # ... but not by a distance it cannot make.
     assert "5/1" in _illegal_tokens(run_code_checks(b, (3, 2), "8/5* 7/5", "Play 8/5* 7/5, then 5/1."))
+
+
+def test_code_pip_math_accepts_contrast_move_after_pips():
+    """NeonJudge-jvg: exact post-contrast pip counts/diffs must not false-fail CODE_PIP_MATH_OK."""
+    b = decode_xgid("XGID=-BBaCBD-----------a----bdA:1:-1:1:32:4:10:0:13:8").board
+    # Before: you=77, opp=37 (diff 40).
+    # Target bar/22 5/3* hits on 3 -> you=72, opp=40 (diff 32).
+    # Contrast bar/22 6/4 does not hit -> you=72, opp=37 (diff 35).
+    text = (
+        "Play bar/22 5/3* rather than bar/22 6/4. "
+        "Quietly playing bar/22 6/4 leaves you 35 pips behind with no counterplay."
+    )
+    without_contrast = run_code_checks(b, (3, 2), "bar/22 5/3*", text)
+    pip_without = next(c for c in without_contrast["checks"] if c["id"] == "CODE_PIP_MATH_OK")
+    assert not pip_without["passed"]
+    assert 35 in pip_without["offending_tokens"]
+
+    with_contrast = run_code_checks(b, (3, 2), "bar/22 5/3*", text, contrast_move="bar/22 6/4")
+    pip_with = next(c for c in with_contrast["checks"] if c["id"] == "CODE_PIP_MATH_OK")
+    assert pip_with["passed"]
+    assert with_contrast["passed"]
