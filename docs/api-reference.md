@@ -6,7 +6,7 @@ The FastAPI backend exposes interactive OpenAPI docs at `http://127.0.0.1:8001/d
 
 | Group | Endpoints |
 | :--- | :--- |
-| **Health & Demo** | `GET /api/health`, `POST /api/seed-demo` |
+| **Health, Meta & Demo** | `GET /api/health`, `GET /api/meta` (app version, board reps, `choose_move` guards, default generation/judge/UI config from `backend/neonjudge.toml`), `POST /api/seed-demo` |
 | **Matches** | `POST /api/matches/import`, `GET /api/matches`, `GET /api/matches/{id}/positions`, `POST /api/matches/positions/{id}/analyze-gnubg`, `POST /api/matches/positions/{id}/validate-move`, `GET /api/matches/gnubg-status` |
 | **Benchmarks** | `GET /api/benchmarks`, `POST /api/benchmarks`, `POST /api/benchmarks/seed-stratified`, `POST /api/benchmarks/seed-xg-v2`, `GET /api/benchmarks/{id}`, `GET /api/benchmarks/{id}/export-inputs` (canonical JSON manifest for external apps like `NeonDojo`), `DELETE /api/benchmarks/{id}`, `POST /api/benchmarks/{id}/items`, `PATCH /api/benchmarks/items/{id}`, `DELETE /api/benchmarks/items/{id}` |
 | **Prompt Library** | `GET /api/prompts`, `GET /api/prompts/built-in`, `POST /api/prompts`, `POST /api/prompts/{id}/versions`, `DELETE /api/prompts/{id}?all_versions=false` |
@@ -17,11 +17,11 @@ The FastAPI backend exposes interactive OpenAPI docs at `http://127.0.0.1:8001/d
 | **Analytics & Exports** | `GET /api/analytics/session/{id}`, `GET /api/export/session/{id}/json`, `GET /api/export/session/{id}/csv`, `GET /api/export/session/{id}/narrative.md`, `POST /api/export/import-bundle` |
 
 !!! note "Server-side blinding across endpoints"
-    While any blind `ReviewSession` is open (not finalized), `GET /api/analytics/session/{id}` and `GET /api/judges/session/{id}` strip model/provider/prompt identities, and `GET /api/export/session/{id}/*` returns `HTTP 403`. Finalize the session via `POST /api/reviews/sessions/{id}/finalize` to unlock full leaderboards and exports.
+    While any blind `ReviewSession` is open (not finalized), `GET /api/analytics/session/{id}` and `GET /api/judges/session/{id}` strip model/provider/prompt identities (including `prompt_version_ablation` and `prompt_label`), and `GET /api/export/session/{id}/*` returns `HTTP 403`. Finalize the session via `POST /api/reviews/sessions/{id}/finalize` to unlock full leaderboards and exports.
 
 ## SQLite Tables (WAL Mode)
 
-Stored at `backend/data/neonjudge.db` (or `DB_PATH` in `backend/.env`) with `PRAGMA journal_mode=WAL` and `PRAGMA foreign_keys=ON`:
+Stored at `backend/data/neonjudge.db` (or `DB_PATH` in `backend/.env`, with non-secret defaults in `backend/neonjudge.toml`) with `PRAGMA journal_mode=WAL`, `PRAGMA synchronous=NORMAL`, `PRAGMA busy_timeout=5000`, and `PRAGMA foreign_keys=ON`:
 
 1. `matches` — Imported match headers and metadata.
 2. `positions` — Canonical 26-slot boards, XGID, dice, match score, cube, recorded/best moves, legal move count, and compact `candidates_json` (`steps` stored; `resulting_board` reconstructed on read).
