@@ -1,0 +1,180 @@
+# Case Study: Session #6 Blinded Review — Local Qwen4 vs. Claude Sonnet 5.5
+
+This case study documents a complete, real-world **Open Coding → Axial Coding → Engineering Fix → Verification** cycle across **NeonJudge** and **[NeonDojo](https://hendrikreh.github.io/neondojo/)** on **Benchmark #5 (`Real XG Blunders v2` — 18 authentic 13-point eXtremeGammon tournament blunders)**.
+
+It illustrates three high-leverage lessons for anyone building or evaluating local LLM pipelines with NeonJudge:
+
+1. **Why blinded human review is non-negotiable:** Before unblinding, naive code-check pass rates made local `Qwen4-35B-A3B-4bit` (`83.3%`) look *better* than `Claude Sonnet 5.5` (`66.7%`)—inverting the true **0% vs. 100%** Grandmaster verdict.
+2. **How emergent axial failure modes translate 1-to-1 into deterministic code:** All 7 recurring model failure modes became Rust deterministic facts (`FACTS_SCHEMA v1.1` + `explainer v3`) in NeonDojo, while all 6 evaluator false positives became surgical regex/classifier fixes in NeonJudge (raising code-check **TNR from 66.7% → 100.0%**).
+3. **What it really takes to bring local Qwen4 closer to frontier models:** Separating serving/thinking-budget bugs (solved), deterministic fact-lookup bugs (largely solved: code-check pass rate `33.3% → 88.9%`), and the residual 3B-active-parameter spatial/causal reasoning ceiling (still open, with concrete paths forward).
+
+---
+
+## 1. The "Metric Illusion" Exposed by Blinded Review
+
+**Session #6** evaluated 3 runs × 18 positions = **54 strictly server-side blinded traces** (`GET /api/reviews/sessions/6` with `model_id = null` and shuffled `Response A / B / C` aliases):
+
+| Metric (Benchmark #5 · 18 Real XG Blunders) | Claude Sonnet 5.5 (`Run #25`, `structured_points`, `effort=high`) | Qwen4-35B-A3B-4bit (`Run #28`, NeonDojo `v2+facts-v1`, `engine_grounded`) | Qwen4-35B-A3B-4bit (`Run #29`, NeonDojo `v2+facts-v1`, `position_only`) |
+| :--- | :---: | :---: | :---: |
+| **Pre-Session-#6 Code-Check Pass Rate** | **12 / 18 (66.7%)** *(looked worst)* | **15 / 18 (83.3%)** *(looked best)* | **15 / 18 (83.3%)** *(looked best)* |
+| **Blinded Human Expert Pass Rate** | **18 / 18 (100.0%)** | **0 / 18 (0.0%)** | **0 / 18 (0.0%)** |
+| **Blinded Ranking (`#1` / `#2` / `#3`)** | **18 × `#1`** · 0 × `#2` · 0 × `#3` | 0 × `#1` · 9 × `#2` · 9 × `#3` | 0 × `#1` · 9 × `#2` · 9 × `#3` |
+| **Code-Check False Positives (`non_model_issue`)** | **6 / 6** *(all 6 were evaluator bugs)* | 0 | 0 |
+| **Post-PR-#37 Code-Check Pass Rate** | **18 / 18 (100.0%)** | 17 / 18 (94.4%) | 15 / 18 (83.3%) |
+| **Avg Latency / Total Cost (18 items)** | 53.5 s / **$1.16** | 14.9 s / **$0.00** | 15.0 s / **$0.00** |
+
+!!! important "Core Evals FAQ takeaway validated in practice"
+    Optimizing purely against uncalibrated automated checks would have shipped a **0% human-pass** local prompt over a **100% human-pass** baseline. Session #6 exposed two simultaneous evaluator failure modes:
+
+    - **Low Specificity (`TNR = 66.7%`)** penalized Sonnet 5.5 for writing rich Grandmaster explanations (follow-up roll bullets, blocked-move proofs, single-checker 24-pip hit math, adjacent point-pair shorthand).
+    - **Low Sensitivity (`TPR = 16.7% → 11.1%`)** confirmed that lexical code checks alone cannot catch deeper spatial, directional, or strategic hallucinations—which is why NeonJudge pairs zero-cost code checks with a train-calibrated **Binary LLM-as-Judge** (see [Methodology](methodology.md)).
+
+```mermaid
+flowchart LR
+    S6["Session #6 Blinded Review\n54 Traces · 18 Real XG Blunders\nSonnet 18/18 vs Qwen4 0/18"]
+    AC["Axial Coding\n7 Emergent Model Failure Modes\n+ 6 Code-Check False Positives"]
+    NJ["NeonJudge Fixes\nPR #32, #34, #35, #36, #37\nCode TNR 66.7% -> 100%\nCalibrated Sonnet Judge (TPR 100%)"]
+    ND["NeonDojo Fixes\nFACTS_SCHEMA v1.1 + Explainer v3\n(bgtutor-4eh / 428ea5da)"]
+    R31["Run #31 Verification\nQwen4 v3+facts-v1.1\nCode Pass 16/18 (88.9%)\nCalibrated Judge: 0/18 PASS"]
+
+    S6 --> AC
+    AC --> NJ
+    AC --> ND
+    NJ --> R31
+    ND --> R31
+```
+
+![NeonJudge Per-Position Ranking & Unblinding modal on Session #6 (Pos 10/18): Claude Sonnet 5.5 ranked #1 (PASS) vs. both local Qwen4 runs ranked #2 and #3 (FAIL)](assets/screenshots/09-session6-rank-reveal.png)
+
+---
+
+## 2. The 7 Emergent Failure Modes (Axial Coding)
+
+Open-coding all 36 blinded Qwen4 traces (Run #28 `engine_grounded` + Run #29 `position_only`) surfaced **7 distinct, recurring failure modes**. Five new modes (`DIRECTION_FLIP`, `SHOTS_OWNER_FLIP`, `DICE_COUNT_SLIP`, `ANCHOR_MISUSE`, `POST_HOC_SPIN`) were added to Benchmark #5's Axial Coding taxonomy alongside `BOARD_HALLUC`, `ILLEGAL_MOVE`, `PIP_RACE_FLIP`, and `SCORE_BLIND`:
+
+| # | Axial Failure Mode | Severity | Run #28 (EG) | Run #29 (PO) | Total / 36 | Representative Session #6 Failures |
+| :-: | :--- | :---: | :---: | :---: | :---: | :--- |
+| 1 | **`BOARD_HALLUC`** | Blocker | 15 / 18 | 12 / 18 | **27 / 36** | Calling a lone `7`-point blot a "made 7-point" (Pos 5); claiming `6/2* 2/1` "makes the 2-point" instead of `1` (Pos 6); inventing `18:4` & `20:2` after `24/20 20/18` (Pos 7); claiming "no opponent checkers in your home board" despite 3 on `1` + 1 on bar (Pos 15); calling a `3–7` 5-prime a "`6-7-8-9-10` prime" (Pos 16). |
+| 2 | **`ANCHOR_MISUSE`** | Tolerable | 6 / 18 | 9 / 18 | **15 / 36** | Calling own home-board points (`2`, `3`, `5`, `6`), bar-point (`7`), midpoint (`12`/`13`), opponent's own home board, or a lone blot (`20`) an "anchor". |
+| 3 | **`DIRECTION_FLIP`** | Blocker | 5 / 18 | 8 / 18 | **13 / 36** | Claiming a `3–6` prime blocks opponent checkers on `12` and `17` (Pos 11) or `6–9` blocks `12`/`17`/`18` (Pos 17) when the opponent moves `1 → 24` and has already passed; claiming opponent's `12`/`17` checkers hit a `9`-blot (Pos 12); citing own `2`- or `7`-point for bar re-entry (Pos 3, 10). |
+| 4 | **`DICE_COUNT_SLIP`** | Blocker | 6 / 18 | 7 / 18 | **13 / 36** | Basic dice/checker miscounts despite seeing the roll: `6-4` moves "four checkers" (Pos 1); `3-2` advances "11 pips" or "2 pips" (Pos 4); `3-3` advances "8 pips" instead of 12 (Pos 11); `2-1` advances "5 pips" (Pos 13); `4-1` advances "4 pips" (Pos 15); calling `6-3` "the 4 and 3" (Pos 16). |
+| 5 | **`POST_HOC_SPIN`** | Blocker | 4 / 18 | 3 / 18 | **7 / 36** | Spinning structural drawbacks as strengths (praising a 4-checker stack on `6` as "strengthening", Pos 1); inverting bear-off priority ("2-point is the point you empty first", Pos 3; "3-point is closer to bearing off than 1-point", Pos 9). |
+| 6 | **`SCORE_BLIND`** *(Gammon/Score Misread)* | Blocker / Tol. | 4 / 18 | 1 / 18 | **5 / 36** | Citing raw Kazaross-XG2 gammon values (`0.627` vs `0.308`) when both sides had already borne off (Pos 2); citing "gammon-avoidance" at Crawford `13a–1a` where losing a gammon costs zero extra (Pos 13); ignoring an 8-cube at `12a–12a` (Pos 9). |
+| 7 | **`SHOTS_OWNER_FLIP`** | Blocker | 2 / 18 | 0 / 18 | **2 / 36** | Misreading `hitting_rolls_after=19/36` as "*your* return-hitting options" (Pos 10) and `33/36` as "*hitting rolls back against the opponent*" (Pos 14) instead of opponent shots *against your blots*. |
+
+Notably, **Run #28 (`engine_grounded`) and Run #29 (`position_only`) failed at the exact same rate** (`0/18` each, tied `9–9` in `#2` vs. `#3` rankings). Supplying engine equities alone did not repair board-reading or directional geometry errors.
+
+![NeonJudge 3. Open Coding Review on Session #6 (Pos 10/18): SVG backgammon board with move trajectory arrows, rendered response with move chips, Open Coding Journal, and tagged Blocker failure mode](assets/screenshots/08-session6-open-coding.png)
+
+---
+
+## 3. Translation into NeonDojo (`FACTS_SCHEMA v1.1` + `Explainer v3`)
+
+Following the suite boundary (NeonDojo owns production prompts and deterministic position facts; NeonJudge owns benchmarks and evaluation), every one of the 7 axial failure modes was translated 1-to-1 into deterministic Rust facts in NeonDojo's `backend/src/position_facts.rs` (`FACTS_SCHEMA_VERSION = "1.1"`, commit `428ea5da`) and prompt grounding in `base_system_prompt.txt` + `position_explainer_prompt.txt` (`neondojo-checker-explainer-v3+facts-v1.1`):
+
+| Session #6 Failure Mode | Root Cause in `v2 + facts v1.0` | Concrete Fix in NeonDojo `v3 + facts v1.1` |
+| :--- | :--- | :--- |
+| **`BOARD_HALLUC`** | Move deltas listed `made=[...]` / `broken=[...]`, forcing the LLM to mentally reconstruct the after-board, prime span, and home points. | Added exact `after_player_points` (`24 → 1` occupancy after the move), `after_prime_range` (e.g. `4 (6-9)`), `after_home_points_list`, `borne_off_count`, and `after_stacks_4plus` to every `MoveDeltaFacts`. |
+| **`DIRECTION_FLIP`** | `blots_after=[5, 22]` omitted which opponent checkers sit behind each blot; models forgot opponent moves `1 → 24`. | Added `BlotExposure` (`after_blot_exposures`): computes exact `opponent_shooters_behind` (`q < blot_point` + bar `0`) and renders `blot 11: opp behind [4]` or `blot 5: UNHITTABLE (all opp checkers past)`. Added inline `(opponent moves 1->24)` and explicit directional rules in `BASE_SYSTEM_PROMPT`. |
+| **`SHOTS_OWNER_FLIP`** | `hitting_rolls_after=19/36` was owner-ambiguous and read backwards. | Renamed to **`opp_shots_against_you`** in `Structure:` and `Move Deltas`, with an explicit header note (`opp_shots_against_you = opponent's hitting rolls against YOUR blots`). |
+| **`DICE_COUNT_SLIP`** | Bare `Dice to play: 3-3` left roll totals and checker counts to mental math. | Enriched to `Dice to play: 3-3 (double, 4 dice, 12 pips total, moves 1-4 checkers)` (or `non-double, 2 dice, N pips total, moves 1-2 checkers`) plus exact `checkers_moved` per move delta. |
+| **`ANCHOR_MISUSE`** | `anchors=[...]` lacked side qualification and omitted opponent anchors in your home board. | Renamed to `player_anchors_in_opp_home` and added `opp_anchors_in_your_home`; codified strict anchor and bar-reentry (`24–19`) definitions in `explainer v3`. |
+| **`SCORE_BLIND` / Gammon Misread** | Raw Kazaross-XG2 gammon values (`0.627`) were printed even after a side bore off or reached 1-away / Crawford. | Deterministic suppression: renders `IMPOSSIBLE (opponent/player already bore off)` when `borne_off > 0` and `0.000 (opponent 1-away; losing a gammon costs zero extra)` at 1-away/Crawford. |
+| **`POST_HOC_SPIN`** | Heavy stacks were unmarked, inviting rationalization. | Added `after_stacks_4plus=[6:4]` plus explicit anti-spin instruction (*never spin a drawback as a strength*). |
+
+Earlier in the same Benchmark #5 eval cycle (commit `d2bee9f0`, `explainer v2`), NeonJudge trace inspection had also caught a Rust bug in `move_delta_from_local`: hit-and-run plays (`6/2* 2/1`) leave point `2` empty (`local_after[2] == 0`), so checking `local_before[p] == -1 && local_after[p] > 0` missed the hit until changed to `>= 0`.
+
+---
+
+## 4. Translation into NeonJudge (Evaluator & Studio Upgrades)
+
+Session #6 audited NeonJudge's own evaluation harness and produced five concrete PRs:
+
+### 4.1 Eliminating All 6 Code-Check False Positives (`TNR: 66.7% → 100.0%`)
+
+Re-scoring Session #6's 54 traces against `HEAD` after **PR #32**, **PR #34**, and **PR #37** lifted deterministic code-check specificity on human-passing traces from **12/18 (66.7%)** to **18/18 (100.0%)** with **zero** false positives on Claude Sonnet 5.5 (`Run #25`), locked down with regression tests in `backend/tests/test_code_evals_and_prompts.py`:
+
+| Session #6 FP Trace | False-Flagged Phrase | Code Check | Surgical Fix (`backend/app/evals/code_checks.py` & `moves.py`) |
+| :--- | :--- | :--- | :--- |
+| **Pos 3C** (`#196`) | `- 5-2 plays 4/off 4/2` | `CODE_NO_ILLEGAL_MOVE` | Extended `_ROLL_RE` to recognize `<d1>-<d2> plays/gives/moves/hits/clears/covers` as named hypothetical rolls. |
+| **Pos 4C** (`#199`) | `from 22/21 to 21/20` | `CODE_NO_ILLEGAL_MOVE` | Added `_POINT_PAIR_BEFORE_RE` guard for adjacent point-pair prose (`abs(a-b) == 1`) when `1` is not in the roll. |
+| **Pos 9A** (`#212`) | `absorb 3s, 2s (3/1)` | `CODE_NO_ILLEGAL_MOVE` | Extended `_DIE_NUMBER_RE` with `\b[1-6]s\b` so plural future die references exempt legal post-target continuations. |
+| **Pos 11C** (`#220`) | `24/21 is blocked, and 24/22 and 24/19 are blocked` | `CODE_NO_ILLEGAL_MOVE` | Added `_BLOCKED_NOTE_AFTER_RE`: exempts moves explicitly noted as blocked **only** when `reason` starts with `"Blocked:"` (ghost checkers still fail). |
+| **Pos 16A** (`#233`) | `costs you 24 pips` (1-pt blot hit) | `CODE_PIP_MATH_OK` | Added `_HIT_PIP_LOSS_BEFORE_RE`: allows single-checker bar-hit penalty distances `<= 25` while still catching bogus total pip counts. |
+| **Pos 18C** (`#241`) | `those 12/11 checkers` | `CODE_NO_GHOST_CHECKER` | Added `_POINT_PAIR_AFTER_RE` for adjacent point-pair nouns (`checkers/points/stacks/anchors/blots/men`). |
+| **Pre-S6 / Pos 2, 6, 10** | Contrast-move `35 pips`; `**6/2\* 2/1**`; `6/6 home board` | `PIP_MATH` / `TARGET` / `ILLEGAL` | **PR #32**: accept post-contrast pips; **PR #34**: strip Markdown-escaped `\*` in `MOVE_TOKEN_RE` and skip `a == b` (`1..6`) fractions. |
+
+### 4.2 Calibrated Binary LLM-as-Judge (`TPR = 100.0%`) & Token Budget
+
+Because zero-cost lexical code checks intentionally stay narrow (`TPR = 11.1%` after PR #37 on semantic errors), calibrating a **Binary LLM-as-Judge** closed the recall gap:
+
+- **Judge `max_tokens` raised (`PR #37`, `backend/neonjudge.toml`):** Increased `[defaults.judge] max_tokens` from `1024` to **`4096`** so thinking/reasoning judge models never truncate their JSON verdict.
+- **Judge #3 Calibration (`claude-sonnet-5-5`, 4-shot from `train` → evaluated on held-out `dev` + `test` = 36 traces, `$0.63` total):**
+  - **TPR (Error Recall): `100.0%` (24 / 24)** — caught every Qwen4 failure on unseen splits.
+  - **TNR (Pass Specificity): `75.0%` (9 / 12)** — all 3 disagreements on Sonnet traces were ultra-strict valid nitpicks (e.g., calling 3 back checkers "a fourth checker back" on Pos 17, or calling 2 checkers on the 8-point "two spares" on Pos 14).
+- **Why Qwen4 could not judge itself (Judges #1 & #2 on Session #4):** Using local `Qwen4-35B-A3B-4bit` as a binary judge produced **TPR = 100%, TNR = 0%** (12/12 `FAIL`) because Qwen4 hallucinated board errors inside its own judge reasoning.
+
+### 4.3 Review Session Ergonomics (`PR #35` & `PR #36`)
+
+- **Run-Scoped Review Sessions (`PR #35`):** Added optional `run_ids: List[int]` to `POST /api/reviews/sessions` so head-to-head reviews (Session #6: Runs `#25, #28, #29`) and single-run verifications (Session #7: Run `#31`) no longer pull in unrelated historical runs.
+- **Session Selector Dropdown (`PR #36`):** Widened the header dropdown so long descriptive session names stay legible.
+
+---
+
+## 5. Local Qwen4 vs. Claude Sonnet 5.5: Challenges Overcome & Remaining Ceiling
+
+Bringing **Qwen4-35B-A3B-4bit** running locally on Apple Silicon (**oMLX + Splash + DFlash2**) from unusable (`0%` visible output) to a fast, reliable local pipeline—and measuring it honestly against **Claude Sonnet 5.5**—progressed through three distinct tiers.
+
+### Tier 1 — Serving, Speculative Decoding & Thinking-Budget Collapse (Solved)
+
+Early local runs (`Runs #4–#9`) failed before producing a single sentence of coaching:
+
+1. **Direct DFlash2 Drafter Calls (`409 Conflict`, Runs `#6, #7, #9`):** Calling `Qwen4-35B-A3B-Dflash2` directly returns HTTP `409 Conflict`. Always target `Qwen4-35B-A3B-4bit` and let Splash invoke DFlash2 transparently (**~115–127 tok/s**).
+2. **Raw XGID Decoding Death-Spiral (`0` Visible Chars, Runs `#4, #5, #8`):** Given `structured_xgid`, Qwen4 burned **100% of its token budget inside `<think>`**—first `1,024 / 1,024` tokens, then even **`4,096 / 4,096` tokens** (`7,219` thinking chars, `0` visible chars)—trying to decode base-26 XGID characters in its head.
+3. **The Fix:** Never send raw XGID or raw `absolute_board` to the LLM (use player-on-roll `structured_points` / `[CANONICAL_FACTS]`); cap server-side thinking in oMLX `model_settings.json` (`thinking_budget_enabled: true`, `thinking_budget_tokens: 1536`, `reasoning_effort: "low"`); keep `max_tokens: 4096` (`6144` for full match assessments) with **no per-request thinking override**; and keep immutable `BASE_SYSTEM_PROMPT` at byte 0 for **Splash KV-cache prefix reuse**. Result: **0% empty responses** from Run `#16` onward and latency cut from **26.8 s → 15.0 s**.
+
+### Tier 2 — Deterministic Fact Grounding (Solved: Code-Check Pass `33.3% → 88.9%`)
+
+| Run | Benchmark #5 Setup (18 Real XG Blunders) | Code-Check Pass | Avg Latency | Avg Think / Out Tokens | Cost | Key Takeaway |
+| :-: | :--- | :---: | :---: | :---: | :---: | :--- |
+| `#21` | Qwen4 · NeonJudge `structured_points` | **6 / 18 (33.3%)** | 26.8 s | 1,536 / 3,297 | $0.00 | Verbose (~5.4k chars), 7 illegal moves, 5 pip-direction flips, 3 ghost checkers. |
+| `#27` | Qwen4 · NeonDojo `v1 + facts-v1` | **14 / 18 (77.8%)** | 15.4 s | 1,421 / 1,807 | $0.00 | Rust facts + concise prompt cut latency 43%, eliminated pip-direction flips (`5 → 0`). |
+| `#28` | Qwen4 · NeonDojo `v2 + facts-v1` (`EG`) | **15 / 18 (83.3%)** | 14.9 s | 1,379 / 1,747 | $0.00 | Hit-and-run delta fix + strict slash-notation & anchor rules. |
+| `#30` | Qwen4 · `v2 + facts-v1` (`choose_move` blind) | **4 / 18 (22.2%)** | 15.9 s | 1,536 / 1,903 | $0.00 | **9/18 (50%) illegal plays**, only **2/18 (11.1%) best**, avg equity loss `0.135`. Proved local LLM must stay engine-grounded. |
+| `#31` | Qwen4 · NeonDojo `v3 + facts-v1.1` (`EG`) | **16 / 18 (88.9%)** | 15.0 s | 1,290 / 1,675 | $0.00 | Eliminated Pos 2 fake gammons, Pos 10/14 `SHOTS_OWNER_FLIP`, Pos 18 unhittable blots, Pos 3 board miscounts. |
+| `#25` | **Claude Sonnet 5.5** · `structured_points` (`effort=high`) | **18 / 18 (100%*)** | 53.5 s | ~6,278 total out | $1.16 | **18 / 18 blinded human PASS** (*12/18 pre-PR #37 → 18/18 post-PR #37*). |
+
+### Tier 3 — The Spatial/Causal Reasoning Ceiling Exposed by Runs #31–#36 (Judges #4–#6)
+
+Even though Run #31 (`v3 + facts v1.1`) eliminated the targeted data-lookup failures and hit **16/18 (88.9%)** on code checks, running the calibrated Sonnet 5.5 Binary Judge (**Judge #4**) on Run #31 still returned **0 / 18 PASS** at the Grandmaster factual-reasoning bar.
+
+To separate a **compute/thinking-budget bottleneck** from a **model-capacity bottleneck**, we followed up with a full **effort & thinking-budget sweep** on Benchmark #5 (`Runs #32–#36`), scored by the exact same 4-shot `train`-calibrated `claude-sonnet-5-5` Binary Judge (`max_tokens=4096`, `0` errors):
+
+| Run | Model & Effort | Prompt / Facts | Avg Think / Out | Avg Latency | Code-Check Pass | Judge PASS (all 18) | Judge PASS (`dev+test`) | Cost (18) |
+| :-: | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| `#25` | **`claude-sonnet-5-5 · high`** | `structured_points` | ~5.8k total out | 53.5 s | **18 / 18 (100%)** | — *(18/18 human)* | **9 / 12 (75.0%)** | $1.16 |
+| `#35` | `claude-sonnet-5-5 · medium` | `structured_points` | ~1.36k total out | 13.1 s | 15 / 18 (83.3%) | **3 / 18 (16.7%)** | 2 / 12 (16.7%) | $0.27 |
+| `#36` | **`Qwen4-35B-A3B-4bit · high`** *(budget `6144`)* | NeonDojo `v3 + facts-v1.1` | **5,259 / 5,648** | **36.8 s** (`160.5 tok/s`) | 14 / 18 (77.8%) | **1 / 18 (5.6%)** | **1 / 12 (8.3%)** | **$0.00** |
+| `#32` | `claude-haiku-5-5 · low` | `structured_points` | — | 20.6 s | 10 / 18 (55.6%) | 1 / 18 (5.6%) | 1 / 12 (8.3%) | $0.04 |
+| `#31` | `Qwen4-35B-A3B-4bit · low` *(budget `1536`)* | NeonDojo `v3 + facts-v1.1` | 1,290 / 1,675 | 15.0 s (`124.8 tok/s`) | 16 / 18 (88.9%) | 0 / 18 (0.0%) | 0 / 12 (0.0%) | **$0.00** |
+| `#34` | `claude-sonnet-5-5 · low` | `structured_points` | ~1.2k total out | 11.9 s | 17 / 18 (94.4%) | 0 / 18 (0.0%) | 0 / 12 (0.0%) | $0.24 |
+| `#33` | `claude-haiku-5-5 · high` | `structured_points` | 4,096 (cap) | 21.1 s | 0 / 18 *(18× empty)* | — | — | $0.04 |
+
+This sweep cleanly separates the two failure mechanisms:
+
+- **Sharp `effort: high` phase transition on frontier models:** Even `claude-sonnet-5-5` drops from **75% judge / 100% human PASS** (`effort=high`, ~5.8k tokens) to **16.7%** (`medium`) and **0.0%** (`low`), despite **83–94%** code-check pass rates. Counterfactual multi-roll verification genuinely requires deep reasoning tokens.
+- **Model-capacity ceiling on 3B-active 4-bit MoE (`Run #36`, Judge #6):** Raising local `Qwen4-35B-A3B-4bit` per-request via oMLX (`reasoning_effort: "high"`, `thinking_budget: 6144`, `max_tokens: 8192`) delivered **4× more thinking tokens** (`1,290 → 5,259`, matching Sonnet `high`) at `160.5 tok/s`—yet Judge PASS moved only from **0/18 → 1/18 (5.6%)** while latency rose 2.5× (`15.0 s → 36.8 s`). Even with 5.3k reasoning tokens and `[CANONICAL_FACTS v1.1]`, Qwen4 continued to commit perspective flips (bar entry on `19–23`, 6-point as "opponent anchor"), terminology slips ("2-point anchor" for a blot, 16-point among "six home points"), arithmetic copy slips ("3-3 moves 8 pips"), and leaked mid-response self-corrections.
+
+---
+
+## 6. Roadmap for Closing the Local-Model Gap
+
+The evidence from Sessions `#4–#9` points to four concrete, testable next levers—each measurable immediately on Benchmark #5 with NeonJudge's `100%`-TNR code checks and `100%`-TPR calibrated judge:
+
+1. **Higher-Active-Parameter Local Models & Sonnet `medium + facts v1.1` (High Leverage):** Because `Run #36` ruled out thinking budget alone on 3B-active `Qwen4-35B-A3B-4bit` (keep oMLX `model_settings.json` on fast `low / 1536`), test higher-active-parameter local models on the 64 GB Mac mini M4 Pro—and test whether `NeonDojo v3 + facts v1.1` lifts `claude-sonnet-5-5 · medium` ($0.27 / 13 s) close to `high` ($1.16 / 53 s).
+2. **Pre-Computed Tactical Deltas (`facts v1.2`, Medium Leverage):** Move the next reasoning hop into Rust: `prime_blocks_opp_points`, `opp_bar_entry_rolls_after` (`11/36` vs `20/36`), and `cube_gammon_wins_match`.
+3. **Generate → Deterministic Verify / Self-Repair Loop (Medium–High Leverage):** Run fast in-process fact-consistency checks (`<2 ms`) after local generation to catch self-contradictions (`119→114 = 7 pips`, `CODE_PIP_DIRECTION_OK`, `CODE_NO_ILLEGAL_MOVE`) locally at `$0` cost.
+4. **MLX LoRA Distillation on Verified Sonnet Traces (Highest Leverage at 15s / 125 tok/s):** Fine-tune `Qwen4-35B-A3B` on 1,000–3,000 engine-grounded, code-check-verified and judge-verified Grandmaster explanations (`[CANONICAL_FACTS] + [ENGINE_EVALUATION]` → concise 180-word coaching), evaluating strictly on Benchmark #5's held-out `test` split.
+
+!!! tip "Keep engine-grounding non-negotiable"
+    Run #30 (`choose_move`: **50% illegal moves, 11.1% best**) confirmed that NeonDojo's separation of responsibilities—**NeonGammon / PureTD** for move equities, **Rust** for `[CANONICAL_FACTS]`, and the **LLM** strictly for coaching explanation—remains the right architecture. See the [ML Engineer Guide](ml-engineer-guide.md) for the exact export/import workflow and [Providers, oMLX & Prompts](providers.md) for oMLX configuration details.
