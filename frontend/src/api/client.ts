@@ -155,7 +155,14 @@ export const api = {
         human_pass_count: number;
       }>
     >(`/api/reviews/sessions${benchmarkId ? `?benchmark_id=${benchmarkId}` : ''}`),
-  createSession: (payload: { benchmark_id: number; name: string; blind_mode: boolean; reveal_policy: string }) =>
+  /** run_ids limits the session to those runs' responses; omit it to review every run of the benchmark. */
+  createSession: (payload: {
+    benchmark_id: number;
+    name: string;
+    blind_mode: boolean;
+    reveal_policy: string;
+    run_ids?: number[];
+  }) =>
     request<{ id: number; total_traces: number }>('/api/reviews/sessions', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

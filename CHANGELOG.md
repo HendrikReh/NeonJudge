@@ -6,6 +6,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+- **Choose Runs for a Review Session (`#43`):** `POST /api/reviews/sessions` accepts `run_ids` (added in `#35`) to review only those runs' responses; it is now documented (API reference and review guide, including both `HTTP 422` cases), and **Start Blinded Open Coding Session** has a **Runs to review** list with completed runs ticked by default. Failed session creation now shows its error instead of doing nothing.
+
 ### Fixed
 - **Blind-Session Side Channel in the Run List (`#42`):** `GET /api/experiments/runs` showed per-run `error_count`, `first_error` and `code_eval_pass_count` while a blind session was open, which paired with an unrevealed review's provider-error notice or code-check badge and revealed its model. These fields are now `null` (`aggregates_hidden: true`) for runs under open blind review, and the Experiment Runs table shows `hidden`.
 - **Judge Scoring Its Own Few-Shot Examples (`#41`):** An LLM-as-Judge run also judged the `train` reviews it had been shown as few-shot examples with their human verdicts, inflating the default `all` (and `train`) TPR/TNR. Those reviews are now left out of the judged set.

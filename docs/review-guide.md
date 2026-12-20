@@ -13,6 +13,10 @@ The sticky left column displays the canonical position oriented to the player on
 
 ![Open Coding Review with live SVG cross-highlighting on illegal move chip 19/17](assets/screenshots/04-open-coding-review.png)
 
+## Choosing Which Runs to Review
+
+The **Start Blinded Open Coding Session** card in **2. Experiment Runner** lists the runs of the active Eval Set. Completed runs are ticked by default; failed, cancelled, interrupted and still-running runs are not, so their errors and partial results stay out of your review. Tick or untick runs as needed before you click **Launch Blinded Trace Review →**. With every run ticked, the session includes all runs, as before. Through the API, pass the run IDs as `run_ids` to `POST /api/reviews/sessions` (see the [API reference](api-reference.md#creating-a-review-session-post-apireviewssessions)).
+
 ## Blindness Protocol
 
 - Model identities (`Response A`, `Response B`, …) are shuffled independently **per position** using a deterministic session seed so identities cannot leak across positions.

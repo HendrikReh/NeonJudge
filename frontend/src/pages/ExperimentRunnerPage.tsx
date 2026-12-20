@@ -61,7 +61,11 @@ export const ExperimentRunnerPage: React.FC<Props> = ({
   const traceFileInputRef = useRef<HTMLInputElement | null>(null);
   const [sessionName, setSessionName] = useState('Open Coding Session');
   const [revealPolicy, setRevealPolicy] = useState<'per_position' | 'strict_blind'>('per_position');
+  // Runs to include in a new review session: completed runs by default, the user's ticks override.
+  const [runChoice, setRunChoice] = useState<Record<number, boolean>>({});
   const [msg, setMsg] = useState('');
+  const runIncluded = (r: ExperimentRunSummary) => runChoice[r.id] ?? r.status === 'completed';
+  const includedRunIds = runs.filter(runIncluded).map(r => r.id);
 
   const loadRuns = async () => {
     if (!activeBenchmarkId) return;
@@ -169,14 +173,20 @@ export const ExperimentRunnerPage: React.FC<Props> = ({
   };
 
   const handleCreateReviewSession = async () => {
-    if (!activeBenchmarkId) return;
-    const s = await api.createSession({
-      benchmark_id: activeBenchmarkId,
-      name: sessionName.trim() || 'Open Coding Session',
-      blind_mode: true,
-      reveal_policy: revealPolicy,
-    });
-    onSessionCreated(s.id);
+    if (!activeBenchmarkId || includedRunIds.length === 0) return;
+    try {
+      const s = await api.createSession({
+        benchmark_id: activeBenchmarkId,
+        name: sessionName.trim() || 'Open Coding Session',
+        blind_mode: true,
+        reveal_policy: revealPolicy,
+        // Every run ticked: send no filter, so responses of runs added later are not left out by accident.
+        ...(includedRunIds.length < runs.length ? { run_ids: includedRunIds } : {}),
+      });
+      onSessionCreated(s.id);
+    } catch (err) {
+      setMsg(`Review session error: ${err instanceof Error ? err.message : String(err)}`);
+    }
   };
 
   const handleExportBenchmarkInputs = async () => {
@@ -347,8 +357,38 @@ export const ExperimentRunnerPage: React.FC<Props> = ({
               <option value="per_position">Reveal Per Position (default)</option>
               <option value="strict_blind">Strict Blind (lock identities until finalized)</option>
             </select>
-            <button onClick={handleCreateReviewSession} className="w-full py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold">
-              Launch Blinded Trace Review →
+            {runs.length > 0 && (
+              <fieldset className="min-w-0 space-y-1">
+                <legend className="text-slate-400">
+                  Runs to review ({includedRunIds.length}/{runs.length}) · completed runs are ticked by default
+                </legend>
+                <div className="max-h-40 overflow-y-auto rounded-lg border border-slate-800 divide-y divide-slate-800">
+                  {runs.map(r => (
+                    <label key={r.id} className="flex items-center gap-2 px-2 py-1 font-mono text-[11px] cursor-pointer hover:bg-slate-900">
+                      <input
+                        type="checkbox"
+                        checked={runIncluded(r)}
+                        onChange={e => setRunChoice(prev => ({ ...prev, [r.id]: e.target.checked }))}
+                      />
+                      <span className="flex-1 min-w-0 truncate" title={`${r.model_provider}: ${r.model_label} · ${r.prompt_mode} · ${r.board_rep}`}>
+                        {r.model_label} · {r.prompt_mode} · {r.board_rep}
+                      </span>
+                      <span className={cx('shrink-0', r.status === 'completed' ? 'text-emerald-400' : 'text-amber-400')}>{r.status}</span>
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+            )}
+            <button
+              onClick={handleCreateReviewSession}
+              disabled={includedRunIds.length === 0}
+              className="w-full py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 disabled:cursor-not-allowed text-white font-semibold"
+            >
+              {runs.length === 0
+                ? 'No runs to review yet'
+                : includedRunIds.length === 0
+                  ? 'Tick at least one run to review'
+                  : 'Launch Blinded Trace Review →'}
             </button>
           </div>
         </div>

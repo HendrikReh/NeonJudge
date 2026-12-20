@@ -11,13 +11,30 @@ The FastAPI backend exposes interactive OpenAPI docs at `http://127.0.0.1:8001/d
 | **Benchmarks** | `GET /api/benchmarks`, `POST /api/benchmarks`, `POST /api/benchmarks/seed-stratified`, `POST /api/benchmarks/seed-xg-v2`, `GET /api/benchmarks/{id}`, `GET /api/benchmarks/{id}/export-inputs` (canonical JSON manifest for external apps like `NeonDojo`), `DELETE /api/benchmarks/{id}`, `POST /api/benchmarks/{id}/items`, `PATCH /api/benchmarks/items/{id}`, `DELETE /api/benchmarks/items/{id}` |
 | **Prompt Library** | `GET /api/prompts`, `GET /api/prompts/built-in`, `POST /api/prompts`, `POST /api/prompts/{id}/versions`, `DELETE /api/prompts/{id}?all_versions=false` |
 | **Experiments** | `GET /api/experiments/providers`, `POST /api/experiments/providers`, `GET /api/experiments/omlx/models`, `POST /api/experiments/run` (queues background matrix, returns immediately), `POST /api/experiments/import-traces` (import finished external traces e.g. from `NeonDojo` and score with deterministic code checks), `GET /api/experiments/runs` (status + progress + `model_label` + `prompt_label` + `source_app` + `imported`), `POST /api/experiments/runs/{id}/cancel`, `POST /api/experiments/runs/{id}/resume`, `GET /api/experiments/renders/{filename}` |
-| **Blinded Reviews** | `GET /api/reviews/sessions`, `POST /api/reviews/sessions`, `GET /api/reviews/sessions/{id}`, `PATCH /api/reviews/{review_id}`, `POST /api/reviews/{review_id}/annotations`, `DELETE /api/reviews/annotations/{id}`, `POST /api/reviews/sessions/{id}/items/{item_id}/rank`, `POST /api/reviews/sessions/{id}/items/{item_id}/reveal`, `POST /api/reviews/sessions/{id}/finalize` |
+| **Blinded Reviews** | `GET /api/reviews/sessions`, `POST /api/reviews/sessions` (optional `run_ids`, see below), `GET /api/reviews/sessions/{id}`, `PATCH /api/reviews/{review_id}`, `POST /api/reviews/{review_id}/annotations`, `DELETE /api/reviews/annotations/{id}`, `POST /api/reviews/sessions/{id}/items/{item_id}/rank`, `POST /api/reviews/sessions/{id}/items/{item_id}/reveal`, `POST /api/reviews/sessions/{id}/finalize` |
 | **Axial Coding Taxonomy** | `GET /api/taxonomy/{benchmark_id}`, `POST /api/taxonomy/{benchmark_id}`, `PATCH /api/taxonomy/mode/{id}`, `DELETE /api/taxonomy/mode/{id}`, `POST /api/taxonomy/{benchmark_id}/assign`, `POST /api/taxonomy/{benchmark_id}/suggest-clusters` |
 | **Binary LLM-as-Judge** | `GET /api/judges/default-prompt?failure_mode_id=`, `GET /api/judges/session/{session_id}`, `POST /api/judges/run`, `DELETE /api/judges/{judge_run_id}` |
 | **Analytics & Exports** | `GET /api/analytics/session/{id}`, `GET /api/export/session/{id}/json`, `GET /api/export/session/{id}/csv`, `GET /api/export/session/{id}/narrative.md`, `POST /api/export/import-bundle` |
 
 !!! note "Server-side blinding across endpoints"
     While any blind `ReviewSession` is open (not finalized), `GET /api/analytics/session/{id}` and `GET /api/judges/session/{id}` strip model/provider/prompt identities (including `prompt_version_ablation` and `prompt_label`), and `GET /api/export/session/{id}/*` returns `HTTP 403`. The run list (`GET /api/experiments/runs` and the run objects returned by launch, import, cancel and resume) sets `aggregates_hidden: true` and returns `error_count`, `first_error` and `code_eval_pass_count` as `null` for every run with a response in such a session, because they pair with the review payload's provider-error notice and code-check badge. Finalize the session via `POST /api/reviews/sessions/{id}/finalize` to unlock full leaderboards and exports.
+
+### Creating a review session (`POST /api/reviews/sessions`)
+
+```json
+{
+  "benchmark_id": 1,
+  "name": "Open Coding Session",
+  "blind_mode": true,
+  "reveal_policy": "per_position",
+  "seed": 42,
+  "run_ids": [3, 4, 7]
+}
+```
+
+- `reveal_policy` is `per_position` (default) or `strict_blind`; `seed` is optional and fixes the per-position alias shuffle.
+- `run_ids` (optional) limits the session to responses from those experiment runs, so errored, cancelled or obsolete runs stay out of review. Omit it (or send `null`) to review every run of the benchmark.
+- `HTTP 422` when `run_ids` is an empty list, or when none of the listed runs has a response for this benchmark (for example IDs from another benchmark). Nothing is created in either case.
 
 ## SQLite Tables (WAL Mode)
 

@@ -207,9 +207,11 @@ def test_review_session_can_filter_specific_run_ids(tmp_path):
     assert len(runs) >= 2
     chosen_id = runs[0]["id"]
 
-    # Empty run_ids or unmatched run_ids reject cleanly with 422
+    # Empty run_ids or unmatched run_ids reject cleanly with 422, leaving no session behind
+    sessions_before = len(client.get(f"/api/reviews/sessions?benchmark_id={bm_id}").json())
     assert client.post("/api/reviews/sessions", json={"benchmark_id": bm_id, "run_ids": []}).status_code == 422
     assert client.post("/api/reviews/sessions", json={"benchmark_id": bm_id, "run_ids": [999999]}).status_code == 422
+    assert len(client.get(f"/api/reviews/sessions?benchmark_id={bm_id}").json()) == sessions_before
 
     created = client.post(
         "/api/reviews/sessions",
