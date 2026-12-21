@@ -234,7 +234,10 @@ def build_judge_user_prompt(
     sections.append(f"- Cube & Match Stakes (authoritative): {cube_stakes}")
     sections.append(f"- Dice Roll: {pos.dice} | Target Best Move: {target} | Contrast Move: {item.contrast_move or 'N/A'}")
     if board is not None:
-        sections.append("- Canonical Board State (player-on-roll moves 24 -> 1; opponent moves 1 -> 24):")
+        sections.append(
+            "- Canonical Board State (player-on-roll moves 24 -> 1, home board 1-6, bar 25; "
+            "opponent moves 1 -> 24, opponent home board 19-24, bar 0):"
+        )
         sections.append(format_point_list(board))
     else:
         sections.append(
@@ -350,6 +353,7 @@ async def _invoke_judge_model(
         temperature=req.temperature,
         max_tokens=req.max_tokens,
         enable_thinking=req.enable_thinking,
+        effort=req.effort,
     )
 
 

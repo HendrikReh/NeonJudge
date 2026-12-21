@@ -2,11 +2,23 @@
 
 from __future__ import annotations
 
+import re
 from typing import List, Optional
 
 from ..config import settings
 from .base import LLMCallResult, encode_image_base64, estimate_cost_usd, extract_think_tags, redact_secrets
 from .http import get_client, post_json
+
+_OPENAI_REASONING_MODEL_RE = re.compile(r"^(?:gpt-[5-9]|o[1-9])(?:\b|[-.])")
+
+
+def openai_uses_reasoning_chat_shape(model_id: str) -> bool:
+    """
+    True for OpenAI GPT-5/GPT-6 and o-series reasoning models (`gpt-6.2-sol`, `gpt-5.4-mini`,
+    `o3`, `o4-mini`): these reject `max_tokens` (requiring `max_completion_tokens`) and reject
+    non-default `temperature` while accepting `reasoning_effort`.
+    """
+    return bool(_OPENAI_REASONING_MODEL_RE.match(model_id.strip().lower()))
 
 
 async def discover_omlx_models(base_url: Optional[str] = None, api_key: Optional[str] = None) -> dict:
@@ -44,6 +56,7 @@ async def call_openai_compatible(
     temperature: Optional[float] = None,
     max_tokens: Optional[int] = None,
     enable_thinking: Optional[bool] = None,
+    effort: Optional[str] = None,
 ) -> LLMCallResult:
     """Unified async client for oMLX, OpenAI, and OpenRouter OpenAI-compatible endpoints."""
     url = base_url.rstrip("/") + "/chat/completions"
@@ -60,15 +73,21 @@ async def call_openai_compatible(
     else:
         user_content = user_prompt
 
+    token_budget = max_tokens or settings.defaults.model.max_tokens
     body: dict = {
         "model": model_id,
         "messages": [
             {"role": "system", "content": system_prompt},
             {"role": "user", "content": user_content},
         ],
-        "temperature": settings.defaults.model.temperature if temperature is None else temperature,
-        "max_tokens": max_tokens or settings.defaults.model.max_tokens,
     }
+    if provider == "openai" and openai_uses_reasoning_chat_shape(model_id):
+        body["max_completion_tokens"] = token_budget
+        if effort:
+            body["reasoning_effort"] = effort
+    else:
+        body["temperature"] = settings.defaults.model.temperature if temperature is None else temperature
+        body["max_tokens"] = token_budget
     if provider == "omlx" and enable_thinking is not None:
         body["chat_template_kwargs"] = {"enable_thinking": enable_thinking}
 

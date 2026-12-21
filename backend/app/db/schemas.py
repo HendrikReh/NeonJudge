@@ -197,3 +197,4 @@ class LLMJudgeRunRequest(BaseModel):
     temperature: float = Field(default_factory=lambda: settings.defaults.judge.temperature)
     max_tokens: int = Field(default_factory=lambda: settings.defaults.judge.max_tokens)
     enable_thinking: Optional[bool] = False
+    effort: Optional[Literal["low", "medium", "high", "xhigh", "max"]] = None

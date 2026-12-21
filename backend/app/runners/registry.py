@@ -38,7 +38,7 @@ async def call_provider(
     """
     Call a real LLM provider by name (case-insensitive). `mock` is not handled here:
     the orchestrator and the judge each have their own deterministic mock.
-    `enable_thinking` only affects oMLX (sent as chat_template_kwargs); `effort` only Anthropic.
+    `enable_thinking` only affects oMLX (sent as chat_template_kwargs); `effort` applies to Anthropic and OpenAI reasoning models.
     """
     prov = provider.lower()
     if prov in _OPENAI_COMPATIBLE:
@@ -54,6 +54,7 @@ async def call_provider(
             temperature=temperature,
             max_tokens=max_tokens,
             enable_thinking=enable_thinking,
+            effort=effort if prov == "openai" else None,
         )
     if prov in _NATIVE:
         call, api_key = _NATIVE[prov]
