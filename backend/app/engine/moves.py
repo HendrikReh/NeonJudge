@@ -69,8 +69,15 @@ def generate_legal_moves(board: BoardState, dice: Tuple[int, int]) -> List[Tuple
 
     die_sequences = [[d1, d1, d1, d1]] if d1 == d2 else [[d1, d2], [d2, d1]]
     results: List[Tuple[List[MoveStep], BoardState, List[int]]] = []
+    # Playing the same checkers in another order reaches the same board with the same dice left, and
+    # everything after it is identical: only the first path is followed (and kept by the dedupe below).
+    visited: set[Tuple[Tuple[int, ...], Tuple[int, ...]]] = set()
 
     def dfs(curr: BoardState, remaining: List[int], steps: List[MoveStep], used_dice: List[int]) -> None:
+        state = (tuple(curr.points), tuple(remaining))
+        if state in visited:
+            return
+        visited.add(state)
         if not remaining:
             results.append((steps, curr, used_dice))
             return

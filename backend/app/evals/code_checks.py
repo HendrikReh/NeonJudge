@@ -6,7 +6,8 @@ code assertions for objective domain failures before building LLM judges).
 from __future__ import annotations
 
 import re
-from typing import List, Optional, Tuple
+from functools import lru_cache
+from typing import FrozenSet, List, Optional, Tuple
 
 from ..engine.board import BoardState
 from ..engine.moves import (
@@ -295,6 +296,16 @@ def _parse_landing(part: str) -> Optional[int]:
     return 0 if p_ == "off" else (int(p_) if p_.isdigit() else None)
 
 
+@lru_cache(maxsize=1024)
+def _legal_step_pairs(points: Tuple[int, ...], dice: Tuple[int, int]) -> FrozenSet[Tuple[int, int]]:
+    """(from, to) of every step in a legal play. Cached: a review session asks once per response, not per position."""
+    return frozenset(
+        (s.from_pt, s.to_pt)
+        for move_steps, _ in generate_legal_moves(BoardState(list(points)), dice)
+        for s in move_steps
+    )
+
+
 def classify_move_tokens(
     board: BoardState,
     dice: Tuple[int, int],
@@ -310,11 +321,7 @@ def classify_move_tokens(
     legal | continuation | opponent | other_roll | ghost | illegal.
     """
     spans: List[dict] = []
-    legal_step_pairs = {
-        (s.from_pt, s.to_pt)
-        for move_steps, _ in generate_legal_moves(board, dice)
-        for s in move_steps
-    }
+    legal_step_pairs = _legal_step_pairs(tuple(board.points), tuple(dice))
     valid_die_steps = {dice[0], dice[1]} if (1 <= dice[0] <= 6 and 1 <= dice[1] <= 6) else set()
 
     for m in MOVE_TOKEN_RE.finditer(text):
@@ -396,12 +403,9 @@ def classify_move_tokens(
     return spans
 
 
-def _utf16_offsets(text: str) -> List[int]:
-    """Map Python string index -> UTF-16 code-unit offset (what JavaScript string indices use)."""
-    out = [0] * (len(text) + 1)
-    for i, ch in enumerate(text):
-        out[i + 1] = out[i] + (2 if ord(ch) > 0xFFFF else 1)
-    return out
+def _utf16_offset(text: str, index: int) -> int:
+    """UTF-16 code-unit offset of a Python string index (what JavaScript string indices use)."""
+    return len(text[:index].encode("utf-16-le", "surrogatepass")) // 2
 
 
 def hover_spans(board: BoardState, dice: Tuple[int, int], target_move: str, text: str) -> List[dict]:
@@ -412,7 +416,6 @@ def hover_spans(board: BoardState, dice: Tuple[int, int], target_move: str, text
     if not text or not text.strip():
         return []
     after_board, _ = apply_move_notation(board, target_move)
-    js = _utf16_offsets(text)
     out = []
     for span in classify_move_tokens(board, dice, text, after_board):
         steps = span["steps"]
@@ -421,8 +424,8 @@ def hover_spans(board: BoardState, dice: Tuple[int, int], target_move: str, text
         bad = next((st for st in steps if st["status"] in ("ghost", "illegal")), None)
         shown = bad or steps[0]
         out.append({
-            "start": js[span["start"]],
-            "end": js[span["end"]],
+            "start": _utf16_offset(text, span["start"]),
+            "end": _utf16_offset(text, span["end"]),
             "type": "illegal" if bad else "move",
             "from": steps[0]["from"],
             "to": steps[-1]["to"],

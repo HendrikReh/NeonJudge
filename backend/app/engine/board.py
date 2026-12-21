@@ -58,7 +58,10 @@ class BoardState:
         return cls(pts)
 
     def clone(self) -> "BoardState":
-        return BoardState(list(self.points))
+        # Skips __post_init__: these points are already validated, and move generation clones constantly.
+        copy = object.__new__(BoardState)
+        copy.points = self.points[:]
+        return copy
 
     def swap_sides(self) -> "BoardState":
         """Flip perspective so the opponent becomes the player on roll."""
