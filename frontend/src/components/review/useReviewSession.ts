@@ -2,9 +2,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { api } from '../../api/client';
 import { useLatest } from '../../hooks/useLatest';
 import type { ResponseReviewData, ReviewSessionDetail } from '../../types';
+import { errorText } from '../../utils/errors';
 import { withReviews } from './reviewState';
-
-export const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
 /** Loads a review session, applies review updates locally, and owns the page toast. */
 export function useReviewSession(sessionId: number | null, onLabeledChange?: (sessionId: number, labeledTraces: number) => void) {

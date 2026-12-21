@@ -1,6 +1,5 @@
 import React, { useMemo } from 'react';
 import type { HoverInspect, MoveSpan } from '../../types';
-import { tokenizeBackgammonProse } from '../board/moveTokenParser';
 import {
   parseMarkdownBlocks,
   parseMarkdownInline,
@@ -8,6 +7,7 @@ import {
   type InlineNode,
   type TextSlice,
 } from './markdownParser';
+import { ProseTokens } from './ProseTokens';
 
 interface Props {
   text: string;
@@ -19,25 +19,9 @@ function renderTokenizedLeaf(
   text: string,
   offset: number,
   moveSpans: MoveSpan[],
-  onHover: (inspect: HoverInspect | null) => void,
-  keyPrefix: string
+  onHover: (inspect: HoverInspect | null) => void
 ): React.ReactNode {
-  const localSpans = sliceMoveSpans(moveSpans, offset, text.length);
-  const segments = tokenizeBackgammonProse(text, localSpans);
-  return segments.map((seg, idx) =>
-    seg.kind === 'token' && seg.inspect ? (
-      <span
-        key={`${keyPrefix}-${idx}`}
-        onMouseEnter={() => onHover(seg.inspect!)}
-        onMouseLeave={() => onHover(null)}
-        className={`bg-token-chip ${seg.inspect.type === 'illegal' ? 'illegal' : ''}`}
-      >
-        {seg.text}
-      </span>
-    ) : (
-      <React.Fragment key={`${keyPrefix}-${idx}`}>{seg.text}</React.Fragment>
-    )
-  );
+  return <ProseTokens text={text} moveSpans={sliceMoveSpans(moveSpans, offset, text.length)} onHover={onHover} />;
 }
 
 function renderInlineNodes(
@@ -51,7 +35,7 @@ function renderInlineNodes(
     if (node.kind === 'text') {
       return (
         <React.Fragment key={k}>
-          {renderTokenizedLeaf(node.text, node.offset, moveSpans, onHover, k)}
+          {renderTokenizedLeaf(node.text, node.offset, moveSpans, onHover)}
         </React.Fragment>
       );
     }
@@ -61,7 +45,7 @@ function renderInlineNodes(
           key={k}
           className="px-1.5 py-0.5 rounded bg-slate-900 border border-slate-800 font-mono text-[0.85em] text-sky-200"
         >
-          {renderTokenizedLeaf(node.text, node.offset, moveSpans, onHover, k)}
+          {renderTokenizedLeaf(node.text, node.offset, moveSpans, onHover)}
         </code>
       );
     }
@@ -126,7 +110,7 @@ export const MarkdownResponse: React.FC<Props> = ({ text, moveSpans, onHover }) 
                 key={bk}
                 className="p-2.5 rounded-lg bg-slate-900 border border-slate-800 font-mono text-xs text-slate-200 overflow-x-auto whitespace-pre"
               >
-                <code>{renderTokenizedLeaf(block.content.text, block.content.offset, moveSpans, onHover, bk)}</code>
+                <code>{renderTokenizedLeaf(block.content.text, block.content.offset, moveSpans, onHover)}</code>
               </pre>
             );
           case 'blockquote':

@@ -36,6 +36,10 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
   return resp.json() as Promise<T>;
 }
 
+function sendJson<T = unknown>(method: 'POST' | 'PATCH', url: string, body: unknown): Promise<T> {
+  return request<T>(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+}
+
 export const api = {
   seedDemo: () => request<{ match_id: number; benchmark_id: number; session_id: number; total_traces: number }>('/api/seed-demo', { method: 'POST' }),
 
@@ -62,11 +66,7 @@ export const api = {
   // Benchmarks
   listBenchmarks: () => request<BenchmarkSummary[]>('/api/benchmarks'),
   createBenchmark: (name: string, description: string) =>
-    request<{ id: number; name: string; description: string }>('/api/benchmarks', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name, description }),
-    }),
+    sendJson<{ id: number; name: string; description: string }>('POST', '/api/benchmarks', { name, description }),
   seedStratifiedBenchmark: () =>
     request<{ match_id: number; benchmark_id: number; name: string; item_count: number; splits: Record<string, number> }>(
       '/api/benchmarks/seed-stratified',
@@ -77,49 +77,25 @@ export const api = {
       '/api/benchmarks/seed-xg-v2',
       { method: 'POST' }
     ),
-  getBenchmark: (id: number) =>
-    request<{ id: number; name: string; description: string; items: BenchmarkItemData[] }>(`/api/benchmarks/${id}`),
   exportBenchmarkInputs: (id: number) =>
     request<Record<string, unknown>>(`/api/benchmarks/${id}/export-inputs`),
   addBenchmarkItem: (benchmarkId: number, payload: Record<string, unknown>) =>
-    request<BenchmarkItemData>(`/api/benchmarks/${benchmarkId}/items`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    }),
-  updateBenchmarkItem: (itemId: number, payload: Record<string, unknown>) =>
-    request<BenchmarkItemData>(`/api/benchmarks/items/${itemId}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    }),
+    sendJson<BenchmarkItemData>('POST', `/api/benchmarks/${benchmarkId}/items`, payload),
 
   // Experiments & Providers
   getMeta: () => request<AppMeta>('/api/meta'),
   getProviderSettings: () => request<ProviderSettings>('/api/experiments/providers'),
   updateProviderSettings: (payload: Record<string, string>) =>
-    request<ProviderSettings>('/api/experiments/providers', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    }),
+    sendJson<ProviderSettings>('POST', '/api/experiments/providers', payload),
   discoverOmlxModels: (baseUrl?: string) =>
     request<{ reachable: boolean; base_url: string; models: string[]; error: string | null }>(
       `/api/experiments/omlx/models${baseUrl ? `?base_url=${encodeURIComponent(baseUrl)}` : ''}`
     ),
   /** Queues the matrix and returns at once; poll listRuns for progress. */
   runExperiments: (payload: Record<string, unknown>) =>
-    request<{ runs_created: number; runs: ExperimentRunSummary[] }>('/api/experiments/run', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    }),
+    sendJson<{ runs_created: number; runs: ExperimentRunSummary[] }>('POST', '/api/experiments/run', payload),
   importExternalTraces: (payload: Record<string, unknown>) =>
-    request<{ imported_traces: number; run: ExperimentRunSummary }>('/api/experiments/import-traces', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    }),
+    sendJson<{ imported_traces: number; run: ExperimentRunSummary }>('POST', '/api/experiments/import-traces', payload),
   listRuns: (benchmarkId?: number) =>
     request<ExperimentRunSummary[]>(`/api/experiments/runs${benchmarkId ? `?benchmark_id=${benchmarkId}` : ''}`),
   cancelRun: (runId: number) =>
@@ -131,17 +107,9 @@ export const api = {
   listPrompts: () => request<PromptTemplateData[]>('/api/prompts'),
   getBuiltInPrompt: () => request<PromptTextFields>('/api/prompts/built-in'),
   createPrompt: (payload: PromptTextFields & { name: string; notes?: string }) =>
-    request<PromptTemplateData>('/api/prompts', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    }),
+    sendJson<PromptTemplateData>('POST', '/api/prompts', payload),
   createPromptVersion: (promptId: number, payload: PromptTextFields & { notes?: string }) =>
-    request<PromptTemplateData>(`/api/prompts/${promptId}/versions`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    }),
+    sendJson<PromptTemplateData>('POST', `/api/prompts/${promptId}/versions`, payload),
   deletePrompt: (promptId: number, allVersions = false) =>
     request<{ deleted: number }>(`/api/prompts/${promptId}${allVersions ? '?all_versions=true' : ''}`, {
       method: 'DELETE',
@@ -158,33 +126,17 @@ export const api = {
     reveal_policy: RevealPolicy;
     run_ids?: number[];
   }) =>
-    request<{ id: number; total_traces: number }>('/api/reviews/sessions', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    }),
+    sendJson<{ id: number; total_traces: number }>('POST', '/api/reviews/sessions', payload),
   getSession: (sessionId: number) => request<ReviewSessionDetail>(`/api/reviews/sessions/${sessionId}`),
   updateReview: (reviewId: number, payload: Record<string, unknown>) =>
-    request<ResponseReviewData>(`/api/reviews/${reviewId}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    }),
+    sendJson<ResponseReviewData>('PATCH', `/api/reviews/${reviewId}`, payload),
   /** Annotation and ranking calls return the updated review(s), so the page need not reload the session. */
   addAnnotation: (reviewId: number, payload: { selected_text: string; category: string; comment: string }) =>
-    request<ResponseReviewData>(`/api/reviews/${reviewId}/annotations`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    }),
+    sendJson<ResponseReviewData>('POST', `/api/reviews/${reviewId}/annotations`, payload),
   deleteAnnotation: (annotationId: number) =>
     request<ResponseReviewData>(`/api/reviews/annotations/${annotationId}`, { method: 'DELETE' }),
   saveRankings: (sessionId: number, itemId: number, rankings: Array<{ review_id: number; rank_order: number }>) =>
-    request<{ reviews: ResponseReviewData[] }>(`/api/reviews/sessions/${sessionId}/items/${itemId}/rank`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ rankings }),
-    }),
+    sendJson<{ reviews: ResponseReviewData[] }>('POST', `/api/reviews/sessions/${sessionId}/items/${itemId}/rank`, { rankings }),
   revealItem: (sessionId: number, itemId: number) =>
     request(`/api/reviews/sessions/${sessionId}/items/${itemId}/reveal`, { method: 'POST' }),
   finalizeSession: (sessionId: number) =>
@@ -194,18 +146,10 @@ export const api = {
   getTaxonomy: (benchmarkId: number) =>
     request<TaxonomyWorkspace>(`/api/taxonomy/${benchmarkId}`),
   createFailureMode: (benchmarkId: number, payload: { code: string; name: string; definition: string; severity: Severity }) =>
-    request<FailureModeData>(`/api/taxonomy/${benchmarkId}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    }),
+    sendJson<FailureModeData>('POST', `/api/taxonomy/${benchmarkId}`, payload),
   deleteFailureMode: (modeId: number) => request(`/api/taxonomy/mode/${modeId}`, { method: 'DELETE' }),
   assignFailureMode: (benchmarkId: number, failureModeId: number, reviewIds: number[]) =>
-    request(`/api/taxonomy/${benchmarkId}/assign`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ failure_mode_id: failureModeId, review_ids: reviewIds }),
-    }),
+    sendJson('POST', `/api/taxonomy/${benchmarkId}/assign`, { failure_mode_id: failureModeId, review_ids: reviewIds }),
   suggestClusters: (benchmarkId: number) =>
     request<{ suggestions: ClusterSuggestion[] }>(`/api/taxonomy/${benchmarkId}/suggest-clusters`, { method: 'POST' }),
 
@@ -217,10 +161,5 @@ export const api = {
     ),
   listJudgeRuns: (sessionId: number) => request<JudgeRun[]>(`/api/judges/session/${sessionId}`),
   runLLMJudge: (payload: Record<string, unknown>) =>
-    request<JudgeRun>('/api/judges/run', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    }),
-  deleteJudgeRun: (judgeRunId: number) => request(`/api/judges/${judgeRunId}`, { method: 'DELETE' }),
+    sendJson<JudgeRun>('POST', '/api/judges/run', payload),
 };

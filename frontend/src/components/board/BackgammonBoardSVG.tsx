@@ -1,6 +1,6 @@
 import React from 'react';
 import type { BoardDict, HoverInspect, MoveStep } from '../../types';
-import { hoverHighlights, pointSlot } from './boardGeometry';
+import { BAR_WIDTH, BOARD_FRAME, POINT_WIDTH, hoverHighlights, pointSlot } from './boardGeometry';
 
 interface Props {
   board: BoardDict;
@@ -25,12 +25,11 @@ export const BackgammonBoardSVG: React.FC<Props> = ({
 }) => {
   const W = 640;
   const H = 430;
-  const frame = 20;
   const innerTop = 30;
   const innerBottom = 400;
   const triH = 152;
-  const barX = 20 + 6 * 45;
-  const barW = 44;
+  const halfW = 6 * POINT_WIDTH;
+  const barX = BOARD_FRAME + halfW;
 
   const getSlot = (pt: number) => pointSlot(pt, homeRight);
   const { highlightPts, illegalPt } = hoverHighlights(hoverInspect);
@@ -60,7 +59,7 @@ export const BackgammonBoardSVG: React.FC<Props> = ({
     opts: { hit?: boolean; highlight?: boolean; illegal?: boolean },
     key: string
   ) => {
-    const x1 = fromPt === 25 ? barX + barW / 2 : getSlot(fromPt).cx;
+    const x1 = fromPt === 25 ? barX + BAR_WIDTH / 2 : getSlot(fromPt).cx;
     const t1 = fromPt === 25 ? false : fromPt >= 13;
     const y1 = fromPt === 25 ? 280 : t1 ? innerTop + 62 : innerBottom - 62;
 
@@ -123,10 +122,10 @@ export const BackgammonBoardSVG: React.FC<Props> = ({
       </defs>
 
       <rect x={0} y={0} width={W} height={H} rx={10} fill="#161c27" stroke="#334155" strokeWidth={2} />
-      <rect x={frame} y={innerTop} width={270} height={innerBottom - innerTop} fill="#24332b" />
-      <rect x={barX + barW} y={innerTop} width={270} height={innerBottom - innerTop} fill="#24332b" />
-      <rect x={barX} y={innerTop} width={barW} height={innerBottom - innerTop} fill="#111620" stroke="#334155" />
-      <text x={barX + barW / 2} y={219} textAnchor="middle" fill="#94a3b8" fontSize={12} fontWeight={600}>
+      <rect x={BOARD_FRAME} y={innerTop} width={halfW} height={innerBottom - innerTop} fill="#24332b" />
+      <rect x={barX + BAR_WIDTH} y={innerTop} width={halfW} height={innerBottom - innerTop} fill="#24332b" />
+      <rect x={barX} y={innerTop} width={BAR_WIDTH} height={innerBottom - innerTop} fill="#111620" stroke="#334155" />
+      <text x={barX + BAR_WIDTH / 2} y={219} textAnchor="middle" fill="#94a3b8" fontSize={12} fontWeight={600}>
         BAR
       </text>
 
@@ -145,8 +144,8 @@ export const BackgammonBoardSVG: React.FC<Props> = ({
           sw = 2.5;
         }
         const poly = s.isTop
-          ? `${s.x},${innerTop} ${s.x + 45},${innerTop} ${s.cx},${innerTop + triH}`
-          : `${s.x},${innerBottom} ${s.x + 45},${innerBottom} ${s.cx},${innerBottom - triH}`;
+          ? `${s.x},${innerTop} ${s.x + POINT_WIDTH},${innerTop} ${s.cx},${innerTop + triH}`
+          : `${s.x},${innerBottom} ${s.x + POINT_WIDTH},${innerBottom} ${s.cx},${innerBottom - triH}`;
         return (
           <g key={`pt-${pt}`}>
             <polygon points={poly} fill={fill} stroke={stroke} strokeWidth={sw} className={illegalPt === pt ? 'svg-pulse' : undefined} />
@@ -214,16 +213,16 @@ export const BackgammonBoardSVG: React.FC<Props> = ({
       {/* Bar checkers */}
       {board.opp_bar > 0 && (
         <g>
-          <circle cx={barX + barW / 2} cy={150} r={16} fill="#f5efe0" stroke="#ef4444" strokeWidth={2.5} />
-          <text x={barX + barW / 2} y={154} textAnchor="middle" fill="#0f172a" fontSize={12} fontWeight={700}>
+          <circle cx={barX + BAR_WIDTH / 2} cy={150} r={16} fill="#f5efe0" stroke="#ef4444" strokeWidth={2.5} />
+          <text x={barX + BAR_WIDTH / 2} y={154} textAnchor="middle" fill="#0f172a" fontSize={12} fontWeight={700}>
             {board.opp_bar}
           </text>
         </g>
       )}
       {board.you_bar > 0 && (
         <g>
-          <circle cx={barX + barW / 2} cy={280} r={16} fill="#1d4ed8" stroke="#93c5fd" strokeWidth={2.5} />
-          <text x={barX + barW / 2} y={284} textAnchor="middle" fill="#ffffff" fontSize={12} fontWeight={700}>
+          <circle cx={barX + BAR_WIDTH / 2} cy={280} r={16} fill="#1d4ed8" stroke="#93c5fd" strokeWidth={2.5} />
+          <text x={barX + BAR_WIDTH / 2} y={284} textAnchor="middle" fill="#ffffff" fontSize={12} fontWeight={700}>
             {board.you_bar}
           </text>
         </g>
