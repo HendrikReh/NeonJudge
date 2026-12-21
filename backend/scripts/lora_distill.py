@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
-"""CLI for leak-free MLX LoRA dataset extraction & trace formatting.
+"""CLI for MLX LoRA candidate auditing, extraction and trace formatting.
 
 Usage:
-  1) Extract leak-free teacher inputs from real .xg matches:
+  1) Audit match provenance before extracting from an independently split corpus:
+     python backend/scripts/lora_distill.py audit \
+       --xg-dir sample_data --out backend/data/lora_pilot/manifest.json
      python backend/scripts/lora_distill.py extract \
-       --xg-dir sample_data \
+       --xg-dir /path/to/independent/train \
        --out /tmp/lora_distill_inputs.json
 
   2) Generate teacher traces via NeonDojo's exact production prompt pipeline:
@@ -16,6 +18,7 @@ Usage:
   3) Filter through holdout + 100%-TNR code checks (+ optional judge pass IDs)
      and emit `train.jsonl`, `valid.jsonl`, and `mlx_lora_config.yaml`:
      python backend/scripts/lora_distill.py format \
+       --model "/path/to/gemma-4-31B-it-MLX-4bit" \
        --manifest /tmp/lora_distill_inputs.json \
        --traces /tmp/lora_teacher_traces.json \
        --out-dir backend/data/lora_distill
@@ -32,16 +35,34 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "backend"))
 
 from app.evals.lora_distill import (  # noqa: E402
+    DEFAULT_MAX_SEQ_LENGTH,
+    ChatProcessor,
     extract_distill_manifest,
     filter_and_format_mlx_lora,
     load_holdout_signatures,
     render_mlx_lora_config,
+    validate_mlx_sequences,
 )
+from app.evals.lora_pilot import prepare_pilot  # noqa: E402
 
 DEFAULT_BENCHMARKS = [
     ROOT / "sample_data" / "stratified_xg_blunders_v2.json",
     ROOT / "sample_data" / "stratified_checkerplay_benchmark.json",
 ]
+
+
+def cmd_audit(args: argparse.Namespace) -> int:
+    result = prepare_pilot(
+        sorted(Path(args.xg_dir).rglob("*.xg")),
+        DEFAULT_BENCHMARKS,
+        min_blunder=args.min_blunder,
+    )
+    path = Path(args.out)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
+    print(json.dumps(result["audit"], indent=2))
+    print(f"Review only: {result['item_count']} candidates. No training split exported.")
+    return 0
 
 
 def cmd_extract(args: argparse.Namespace) -> int:
@@ -66,6 +87,35 @@ def cmd_extract(args: argparse.Namespace) -> int:
     return 0
 
 
+def check_chat_prefix(process: ChatProcessor, tokenizer) -> ChatProcessor:
+    """A generation-only prefix can silently mask the first answer tokens."""
+    def checked(record):
+        tokens, offset = process(record)
+        prefix = tokenizer.apply_chat_template(
+            record["messages"][:-1], tools=record.get("tools"), add_generation_prompt=True,
+            return_dict=False,
+        )
+        if tokens[:offset] != prefix:
+            raise ValueError("MLX prompt mask does not match the chat prefix. Check the tokenizer template.")
+        return tokens, offset
+
+    return checked
+
+
+def load_mlx_chat_processor(model: Path) -> ChatProcessor:
+    """Use the trainer's chat template and mask logic without loading model weights."""
+    if not model.is_dir():
+        raise ValueError(f"--model must point to a local MLX model directory: {model}")
+    try:
+        from mlx_lm.tuner.datasets import ChatDataset
+        from mlx_lm.utils import load_tokenizer
+    except ImportError as exc:
+        raise ValueError(f"Run format in the MLX-LM training environment: {exc}") from exc
+
+    tokenizer = load_tokenizer(model, tokenizer_config_extra={"local_files_only": True})
+    return check_chat_prefix(ChatDataset([], tokenizer, mask_prompt=True).process, tokenizer)
+
+
 def cmd_format(args: argparse.Namespace) -> int:
     bench_paths = [Path(p) for p in (args.holdout_benchmark or DEFAULT_BENCHMARKS) if Path(p).exists()]
     holdout_xgids, holdout_boards = load_holdout_signatures(bench_paths)
@@ -86,6 +136,12 @@ def cmd_format(args: argparse.Namespace) -> int:
         max_words=args.max_words,
         valid_ratio=args.valid_ratio,
     )
+    if not result["train"]:
+        raise ValueError("No training examples remain after filtering")
+    model = args.model.expanduser().resolve()
+    result["stats"]["tokens"] = validate_mlx_sequences(
+        result, load_mlx_chat_processor(model), args.max_seq_length
+    )
     out_dir = Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     for split_name in ("train", "valid"):
@@ -94,7 +150,12 @@ def cmd_format(args: argparse.Namespace) -> int:
         path.write_text("\n".join(lines) + ("\n" if lines else ""), encoding="utf-8")
     cfg_path = out_dir / "mlx_lora_config.yaml"
     cfg_path.write_text(
-        render_mlx_lora_config(model_path=args.model, data_dir=str(out_dir)),
+        render_mlx_lora_config(
+            model_path=str(model),
+            data_dir=str(out_dir),
+            adapter_path=str(out_dir / "adapters"),
+            max_seq_length=args.max_seq_length,
+        ),
         encoding="utf-8",
     )
     print(f"Stats: {json.dumps(result['stats'])}")
@@ -103,10 +164,16 @@ def cmd_format(args: argparse.Namespace) -> int:
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="Leak-free MLX LoRA distillation pipeline for NeonJudge.")
+    ap = argparse.ArgumentParser(description="MLX LoRA distillation pipeline for NeonJudge.")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
-    p_ext = sub.add_parser("extract", help="Extract leak-free export-inputs manifest from match files.")
+    audit = sub.add_parser("audit", help="Audit match and successor overlap offline before teacher generation.")
+    audit.add_argument("--xg-dir", required=True, help="Include the original XG files for all holdout matches.")
+    audit.add_argument("--out", required=True)
+    audit.add_argument("--min-blunder", type=float, default=0.030)
+    audit.set_defaults(func=cmd_audit)
+
+    p_ext = sub.add_parser("extract", help="Export positions from matches already separated by source.")
     p_ext.add_argument("--xg-dir", required=True, help="Directory containing .xg/.sgf/.mat/.bgf match files.")
     p_ext.add_argument("--out", required=True, help="Output manifest JSON path.")
     p_ext.add_argument("--min-blunder", type=float, default=0.030)
@@ -119,7 +186,11 @@ def main() -> int:
     p_fmt.add_argument("--traces", required=True)
     p_fmt.add_argument("--out-dir", required=True)
     p_fmt.add_argument("--judge-pass-ids", default=None, help="Optional JSON array of judge-passing benchmark_item_ids.")
-    p_fmt.add_argument("--model", default="Qwen4-35B-A3B-4bit")
+    p_fmt.add_argument("--model", required=True, type=Path, help="Local MLX model directory including tokenizer.")
+    p_fmt.add_argument(
+        "--max-seq-length", type=int, default=DEFAULT_MAX_SEQ_LENGTH,
+        help="Full templated token limit for preflight and MLX training (default: %(default)s).",
+    )
     p_fmt.add_argument("--min-words", type=int, default=80)
     p_fmt.add_argument("--max-words", type=int, default=380)
     p_fmt.add_argument("--valid-ratio", type=float, default=0.1)
@@ -127,7 +198,10 @@ def main() -> int:
     p_fmt.set_defaults(func=cmd_format)
 
     args = ap.parse_args()
-    return args.func(args)
+    try:
+        return args.func(args)
+    except (ValueError, OSError) as exc:
+        ap.error(str(exc))
 
 
 if __name__ == "__main__":
