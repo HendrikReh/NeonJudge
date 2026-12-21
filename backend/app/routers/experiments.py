@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 from collections import Counter
 from pathlib import Path
-from typing import Optional
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from fastapi.responses import FileResponse
@@ -61,7 +60,7 @@ def update_provider_settings(req: ProviderSettingsUpdate):
 
 
 @router.get("/omlx/models")
-async def get_omlx_models(base_url: Optional[str] = Query(default=None)):
+async def get_omlx_models(base_url: str | None = Query(default=None)):
     return await discover_omlx_models(base_url=base_url)
 
 
@@ -229,7 +228,7 @@ def import_external_traces(req: ExternalTraceImportRequest, db: Session = Depend
     errors: list[str] = []
 
     for idx, trace in enumerate(req.traces):
-        item: Optional[BenchmarkItem] = None
+        item: BenchmarkItem | None = None
         if trace.benchmark_item_id is not None:
             item = by_id.get(trace.benchmark_item_id)
             if item is None:
@@ -331,7 +330,7 @@ def import_external_traces(req: ExternalTraceImportRequest, db: Session = Depend
 
 
 @router.get("/runs")
-def list_runs(benchmark_id: Optional[int] = Query(default=None), db: Session = Depends(get_db)):
+def list_runs(benchmark_id: int | None = Query(default=None), db: Session = Depends(get_db)):
     q = db.query(ExperimentRun).order_by(ExperimentRun.created_at.desc())
     if benchmark_id is not None:
         q = q.filter(ExperimentRun.benchmark_id == benchmark_id)

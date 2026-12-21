@@ -6,7 +6,7 @@ import math
 import struct
 import zlib
 from collections import Counter
-from typing import Dict, List, Optional, Sequence, Tuple
+from collections.abc import Sequence
 
 from ..engine.analysis import (
     CandidateMoveData,
@@ -33,7 +33,7 @@ XG_RECORD_SIZE = 2560
 _UNREADABLE = (struct.error, ValueError)
 
 
-def _decode_xg_move_array(raw_moves: Sequence[int], board: BoardState) -> Tuple[str, BoardState, List[MoveStep]]:
+def _decode_xg_move_array(raw_moves: Sequence[int], board: BoardState) -> tuple[str, BoardState, list[MoveStep]]:
     """
     Decode XG's 8-int/8-byte 0-based move array (4 pairs of from/to):
     - from == -1 (or < 0 / > 24): terminates the move list
@@ -43,7 +43,7 @@ def _decode_xg_move_array(raw_moves: Sequence[int], board: BoardState) -> Tuple[
     - 0 <= to <= 23: canonical point (to + 1)
     """
     curr = board.clone()
-    steps: List[MoveStep] = []
+    steps: list[MoveStep] = []
     for i in range(0, 8, 2):
         raw_from = raw_moves[i]
         raw_to = raw_moves[i + 1]
@@ -58,9 +58,9 @@ def _decode_xg_move_array(raw_moves: Sequence[int], board: BoardState) -> Tuple[
 def _resolve_xg_move(
     board: BoardState,
     target_points: Sequence[int],
-    legal_by_points: Dict[Tuple[int, ...], Tuple[List[MoveStep], BoardState]],
+    legal_by_points: dict[tuple[int, ...], tuple[list[MoveStep], BoardState]],
     raw_moves: Sequence[int],
-) -> Tuple[str, BoardState, List[MoveStep]]:
+) -> tuple[str, BoardState, list[MoveStep]]:
     """
     Prefer exact legal-move resolution via resulting board parity (preserves intermediate hits
     such as `bar/19*/16` when XG merges multi-die steps), falling back to raw 0-based decoding.
@@ -86,7 +86,7 @@ def _parse_xg_save_records(stream: bytes, filename: str) -> ImportedMatch:
     crawford = False
     cube_value = 1
     cube_owner_global = 0
-    positions: List[ImportedPosition] = []
+    positions: list[ImportedPosition] = []
     skipped: Counter[str] = Counter()
 
     offset = 0
@@ -178,7 +178,7 @@ def _parse_xg_save_records(stream: bytes, filename: str) -> ImportedMatch:
                     )
 
                     # Extract embedded XG DataMoves (EngineStructBestMoveRecord) candidates
-                    candidates: List[CandidateMoveData] = []
+                    candidates: list[CandidateMoveData] = []
                     num_cands = struct.unpack_from("<i", rec, 188)[0] if len(rec) >= 1436 else 0
                     if 1 <= num_cands <= 32 and 1408 + num_cands * 28 <= len(rec):
                         for ci in range(num_cands):
@@ -277,9 +277,9 @@ def parse_xg_bytes(data: bytes, filename: str = "match.xg") -> ImportedMatch:
         else:
             body = data[body_start:]
         # Scan candidate zlib headers (skipping false-positive magic bytes inside thumbnails)
-        decompressed: Optional[bytes] = None
-        fallback_decompressed: Optional[bytes] = None
-        candidates_pos: List[int] = []
+        decompressed: bytes | None = None
+        fallback_decompressed: bytes | None = None
+        candidates_pos: list[int] = []
         for magic in (b"\x78\x9c", b"\x78\xda", b"\x78\x01"):
             idx = 0
             while True:

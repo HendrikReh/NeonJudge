@@ -26,7 +26,7 @@ import re
 import shutil
 import sqlite3
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -438,7 +438,7 @@ def export_databricks_capstone(
     if copy_sample_xg is None:
         copy_sample_xg = not anonymize_players
 
-    exported_at = datetime.now(timezone.utc).isoformat()
+    exported_at = datetime.now(UTC).isoformat()
     anonymizer = PlayerAnonymizer(enabled=anonymize_players)
 
     conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)

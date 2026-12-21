@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable
 from dataclasses import asdict, dataclass, fields
 from pathlib import Path
-from typing import Iterable, List, Optional, Tuple
 
 from ..engine.board import BoardState
 from .representations import render_board_representation
@@ -79,11 +79,11 @@ class PromptText:
     task_choose: str = _TASK_CHOOSE
 
     @classmethod
-    def field_names(cls) -> List[str]:
+    def field_names(cls) -> list[str]:
         return [f.name for f in fields(cls)]
 
     @classmethod
-    def from_dict(cls, data: dict) -> "PromptText":
+    def from_dict(cls, data: dict) -> PromptText:
         return cls(**{k: data[k] for k in cls.field_names() if data.get(k) is not None})
 
     def to_dict(self) -> dict:
@@ -105,7 +105,7 @@ _ALLOWED = {
 _REQUIRED = {"task_single": {"target_move"}, "task_contrast": {"target_move", "contrast_move"}}
 
 
-def validate_prompt_text(prompt: PromptText) -> List[str]:
+def validate_prompt_text(prompt: PromptText) -> list[str]:
     """Problems that would make the prompt unusable or leak the answer; empty when valid."""
     errors = []
     for name in PromptText.field_names():
@@ -141,13 +141,13 @@ class RenderedPrompt:
     system_prompt: str
     user_prompt: str
     full_text: str
-    image_path: Optional[str] = None
+    image_path: str | None = None
 
 
 def build_checkerplay_prompt(
     board: BoardState,
     xgid: str,
-    dice: Tuple[int, int],
+    dice: tuple[int, int],
     match_length: int,
     away_player: int,
     away_opp: int,
@@ -155,13 +155,13 @@ def build_checkerplay_prompt(
     cube_value: int,
     cube_owner: int,
     target_move: str,
-    contrast_move: Optional[str],
-    candidates: List[dict],
+    contrast_move: str | None,
+    candidates: list[dict],
     prompt_mode: str = "position_only",
     board_rep: str = "structured_xgid",
     framing_mode: str = "contrast",
-    renders_dir: Optional[Path] = None,
-    prompt: Optional[PromptText] = None,
+    renders_dir: Path | None = None,
+    prompt: PromptText | None = None,
 ) -> RenderedPrompt:
     prompt = prompt or DEFAULT_PROMPT
     match_label = format_match_label(match_length, away_player, away_opp, crawford)

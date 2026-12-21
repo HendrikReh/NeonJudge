@@ -3,8 +3,7 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime, timezone
-from typing import Optional, Tuple
+from datetime import UTC, datetime
 
 from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -13,7 +12,7 @@ from .database import Base
 
 
 def _utcnow() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 class Match(Base):
@@ -28,7 +27,7 @@ class Match(Base):
     imported_at: Mapped[datetime] = mapped_column(DateTime, default=_utcnow)
     raw_metadata_json: Mapped[str] = mapped_column(Text, default="{}")
 
-    positions: Mapped[list["Position"]] = relationship(back_populates="match", cascade="all, delete-orphan")
+    positions: Mapped[list[Position]] = relationship(back_populates="match", cascade="all, delete-orphan")
 
 
 class Position(Base):
@@ -55,8 +54,8 @@ class Position(Base):
     candidates_json: Mapped[str] = mapped_column(Text, default="[]")
     analysis_source: Mapped[str] = mapped_column(String(32), default="none")
 
-    match: Mapped["Match"] = relationship(back_populates="positions")
-    benchmark_items: Mapped[list["BenchmarkItem"]] = relationship(back_populates="position", cascade="all, delete-orphan")
+    match: Mapped[Match] = relationship(back_populates="positions")
+    benchmark_items: Mapped[list[BenchmarkItem]] = relationship(back_populates="position", cascade="all, delete-orphan")
 
     @property
     def board_state(self):
@@ -66,7 +65,7 @@ class Position(Base):
         return BoardState.from_dict(json.loads(self.board_json))
 
     @property
-    def dice_pair(self) -> Optional[Tuple[int, int]]:
+    def dice_pair(self) -> tuple[int, int] | None:
         """Dice as (d1, d2), or None when the position has no roll (e.g. a cube decision)."""
         parts = [int(x) for x in self.dice.split("-") if x.isdigit()]
         return (parts[0], parts[1]) if len(parts) == 2 else None
@@ -80,10 +79,10 @@ class Benchmark(Base):
     description: Mapped[str] = mapped_column(Text, default="")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=_utcnow)
 
-    items: Mapped[list["BenchmarkItem"]] = relationship(back_populates="benchmark", cascade="all, delete-orphan")
-    runs: Mapped[list["ExperimentRun"]] = relationship(back_populates="benchmark", cascade="all, delete-orphan")
-    sessions: Mapped[list["ReviewSession"]] = relationship(back_populates="benchmark", cascade="all, delete-orphan")
-    failure_modes: Mapped[list["FailureMode"]] = relationship(back_populates="benchmark", cascade="all, delete-orphan")
+    items: Mapped[list[BenchmarkItem]] = relationship(back_populates="benchmark", cascade="all, delete-orphan")
+    runs: Mapped[list[ExperimentRun]] = relationship(back_populates="benchmark", cascade="all, delete-orphan")
+    sessions: Mapped[list[ReviewSession]] = relationship(back_populates="benchmark", cascade="all, delete-orphan")
+    failure_modes: Mapped[list[FailureMode]] = relationship(back_populates="benchmark", cascade="all, delete-orphan")
 
 
 class BenchmarkItem(Base):
@@ -100,9 +99,9 @@ class BenchmarkItem(Base):
     gold_checklist_json: Mapped[str] = mapped_column(Text, default="[]")
     expert_reference_note: Mapped[str] = mapped_column(Text, default="")
 
-    benchmark: Mapped["Benchmark"] = relationship(back_populates="items")
-    position: Mapped["Position"] = relationship(back_populates="benchmark_items")
-    responses: Mapped[list["LLMResponse"]] = relationship(back_populates="benchmark_item", cascade="all, delete-orphan")
+    benchmark: Mapped[Benchmark] = relationship(back_populates="items")
+    position: Mapped[Position] = relationship(back_populates="benchmark_items")
+    responses: Mapped[list[LLMResponse]] = relationship(back_populates="benchmark_item", cascade="all, delete-orphan")
 
     @property
     def resolved_target(self) -> str:
@@ -110,7 +109,7 @@ class BenchmarkItem(Base):
         return self.target_move or self.position.best_move or self.position.recorded_move
 
     @property
-    def resolved_contrast(self) -> Optional[str]:
+    def resolved_contrast(self) -> str | None:
         """The move the target is compared with: curated contrast, else the first other engine candidate."""
         if self.contrast_move:
             return self.contrast_move
@@ -133,7 +132,7 @@ class FailureMode(Base):
     severity: Mapped[str] = mapped_column(String(16), default="blocker")  # 'blocker' | 'tolerable'
     created_at: Mapped[datetime] = mapped_column(DateTime, default=_utcnow)
 
-    benchmark: Mapped["Benchmark"] = relationship(back_populates="failure_modes")
+    benchmark: Mapped[Benchmark] = relationship(back_populates="failure_modes")
 
 
 class ExperimentRun(Base):
@@ -152,8 +151,8 @@ class ExperimentRun(Base):
     run_error: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=_utcnow)
 
-    benchmark: Mapped["Benchmark"] = relationship(back_populates="runs")
-    responses: Mapped[list["LLMResponse"]] = relationship(back_populates="run", cascade="all, delete-orphan")
+    benchmark: Mapped[Benchmark] = relationship(back_populates="runs")
+    responses: Mapped[list[LLMResponse]] = relationship(back_populates="run", cascade="all, delete-orphan")
 
     @property
     def params(self) -> dict:
@@ -165,7 +164,7 @@ class ExperimentRun(Base):
         return cached[1]
 
     @property
-    def effort(self) -> Optional[str]:
+    def effort(self) -> str | None:
         return self.params.get("effort")
 
     @property
@@ -174,7 +173,7 @@ class ExperimentRun(Base):
         return f"{self.model_id} · effort {self.effort}" if self.effort else self.model_id
 
     @property
-    def prompt_snapshot(self) -> Optional[dict]:
+    def prompt_snapshot(self) -> dict | None:
         """The prompt version this run was launched with, copied in so deleting the template changes nothing."""
         return self.params.get("prompt")
 
@@ -234,9 +233,9 @@ class LLMResponse(Base):
     move_choice_json: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=_utcnow)
 
-    run: Mapped["ExperimentRun"] = relationship(back_populates="responses")
-    benchmark_item: Mapped["BenchmarkItem"] = relationship(back_populates="responses")
-    reviews: Mapped[list["ResponseReview"]] = relationship(back_populates="response", cascade="all, delete-orphan")
+    run: Mapped[ExperimentRun] = relationship(back_populates="responses")
+    benchmark_item: Mapped[BenchmarkItem] = relationship(back_populates="responses")
+    reviews: Mapped[list[ResponseReview]] = relationship(back_populates="response", cascade="all, delete-orphan")
 
 
 class ReviewSession(Base):
@@ -253,8 +252,8 @@ class ReviewSession(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=_utcnow)
     finalized_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
-    benchmark: Mapped["Benchmark"] = relationship(back_populates="sessions")
-    reviews: Mapped[list["ResponseReview"]] = relationship(back_populates="session", cascade="all, delete-orphan")
+    benchmark: Mapped[Benchmark] = relationship(back_populates="sessions")
+    reviews: Mapped[list[ResponseReview]] = relationship(back_populates="session", cascade="all, delete-orphan")
 
 
 class ResponseReview(Base):
@@ -274,9 +273,9 @@ class ResponseReview(Base):
     rank_order: Mapped[int | None] = mapped_column(Integer, nullable=True)
     reviewed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
-    session: Mapped["ReviewSession"] = relationship(back_populates="reviews")
-    response: Mapped["LLMResponse"] = relationship(back_populates="reviews")
-    annotations: Mapped[list["InlineAnnotation"]] = relationship(back_populates="review", cascade="all, delete-orphan")
+    session: Mapped[ReviewSession] = relationship(back_populates="reviews")
+    response: Mapped[LLMResponse] = relationship(back_populates="reviews")
+    annotations: Mapped[list[InlineAnnotation]] = relationship(back_populates="review", cascade="all, delete-orphan")
 
 
 class InlineAnnotation(Base):
@@ -290,7 +289,7 @@ class InlineAnnotation(Base):
     category: Mapped[str] = mapped_column(String(64), nullable=False)
     comment: Mapped[str] = mapped_column(Text, default="")
 
-    review: Mapped["ResponseReview"] = relationship(back_populates="annotations")
+    review: Mapped[ResponseReview] = relationship(back_populates="annotations")
 
 
 class LLMJudgeRun(Base):
@@ -313,7 +312,7 @@ class LLMJudgeRun(Base):
     status: Mapped[str] = mapped_column(String(32), default="completed")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=_utcnow)
 
-    verdicts: Mapped[list["LLMJudgeVerdict"]] = relationship(
+    verdicts: Mapped[list[LLMJudgeVerdict]] = relationship(
         back_populates="judge_run", cascade="all, delete-orphan"
     )
 
@@ -335,6 +334,6 @@ class LLMJudgeVerdict(Base):
     error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=_utcnow)
 
-    judge_run: Mapped["LLMJudgeRun"] = relationship(back_populates="verdicts")
-    review: Mapped["ResponseReview"] = relationship()
-    response: Mapped["LLMResponse"] = relationship()
+    judge_run: Mapped[LLMJudgeRun] = relationship(back_populates="verdicts")
+    review: Mapped[ResponseReview] = relationship()
+    response: Mapped[LLMResponse] = relationship()

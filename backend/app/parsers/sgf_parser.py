@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import re
-from typing import Dict, List, Optional, Tuple
 
 from ..engine.analysis import (
     CandidateMoveData,
@@ -38,7 +37,7 @@ def _sgf_char_to_point(ch: str, is_white: bool) -> int:
     return idx if is_white else (25 - idx)
 
 
-def _decode_sgf_move(code: str, is_white: bool, board: BoardState) -> Tuple[Tuple[int, int], str, BoardState, List[MoveStep]]:
+def _decode_sgf_move(code: str, is_white: bool, board: BoardState) -> tuple[tuple[int, int], str, BoardState, list[MoveStep]]:
     """Decode GNUBG SGF move value like `32hege` into dice, canonical notation, after-board, and steps."""
     code = code.strip()
     if len(code) < 2 or not code[:2].isdigit():
@@ -46,7 +45,7 @@ def _decode_sgf_move(code: str, is_white: bool, board: BoardState) -> Tuple[Tupl
     dice = (int(code[0]), int(code[1]))
     mv_chars = code[2:]
     curr = board.clone()
-    steps: List[MoveStep] = []
+    steps: list[MoveStep] = []
     for i in range(0, len(mv_chars) - 1, 2):
         step = apply_pair(
             curr, _sgf_char_to_point(mv_chars[i], is_white), _sgf_char_to_point(mv_chars[i + 1], is_white)
@@ -57,9 +56,9 @@ def _decode_sgf_move(code: str, is_white: bool, board: BoardState) -> Tuple[Tupl
     return dice, notation, curr, steps
 
 
-def _parse_sgf_nodes(sgf_text: str) -> List[List[Dict[str, List[str]]]]:
+def _parse_sgf_nodes(sgf_text: str) -> list[list[dict[str, list[str]]]]:
     """Bracket- and escape-aware SGF parser splitting games `(;...)` into lists of property dicts."""
-    games: List[List[Dict[str, List[str]]]] = []
+    games: list[list[dict[str, list[str]]]] = []
     n = len(sgf_text)
     i = 0
 
@@ -71,8 +70,8 @@ def _parse_sgf_nodes(sgf_text: str) -> List[List[Dict[str, List[str]]]]:
             break
         i += 1  # skip '('
         depth = 1
-        nodes: List[Dict[str, List[str]]] = []
-        current_node: Optional[Dict[str, List[str]]] = None
+        nodes: list[dict[str, list[str]]] = []
+        current_node: dict[str, list[str]] | None = None
 
         while i < n and depth > 0:
             ch = sgf_text[i]
@@ -92,14 +91,14 @@ def _parse_sgf_nodes(sgf_text: str) -> List[List[Dict[str, List[str]]]]:
                 while i < n and sgf_text[i].isupper():
                     i += 1
                 key = sgf_text[key_start:i]
-                vals: List[str] = []
+                vals: list[str] = []
                 while i < n:
                     while i < n and sgf_text[i].isspace():
                         i += 1
                     if i >= n or sgf_text[i] != "[":
                         break
                     i += 1  # skip '['
-                    buf: List[str] = []
+                    buf: list[str] = []
                     while i < n:
                         c = sgf_text[i]
                         if c == "\\" and i + 1 < n:
@@ -125,7 +124,7 @@ def _parse_sgf_nodes(sgf_text: str) -> List[List[Dict[str, List[str]]]]:
     return games
 
 
-def _pcts(nums: List[float], start: int) -> Tuple[Optional[float], ...]:
+def _pcts(nums: list[float], start: int) -> tuple[float | None, ...]:
     """Win / gammon / backgammon probabilities at nums[start:start + 3] as percentages (None if absent)."""
     return tuple(
         normalize_zero(round(nums[i] * 100, 1)) if i < len(nums) else None for i in range(start, start + 3)
@@ -133,10 +132,10 @@ def _pcts(nums: List[float], start: int) -> Tuple[Optional[float], ...]:
 
 
 def _parse_sgf_analysis_candidates(
-    a_vals: List[str],
+    a_vals: list[str],
     is_white: bool,
     board: BoardState,
-) -> List[CandidateMoveData]:
+) -> list[CandidateMoveData]:
     """
     Parse GNUBG SGF `A[...]` analysis property values.
     Supports:
@@ -144,7 +143,7 @@ def _parse_sgf_analysis_candidates(
     - Older GNUBG compact format: `A[qvsv E <w> <wg> <wbg> <lg> <lbg> <eq> ...]` or `A[mv E <eq> <w> <g> <bg>]`
     - Readable pipe notation: `A[8/5* 7/5 | +0.512 | 62.4 24.1 1.4]`
     """
-    candidates: List[CandidateMoveData] = []
+    candidates: list[CandidateMoveData] = []
     for raw in a_vals:
         raw_s = raw.strip()
         if not raw_s:
@@ -218,7 +217,7 @@ def parse_sgf_bytes(data: bytes, filename: str = "match.sgf") -> ImportedMatch:
     player_a = "Black"
     player_b = "White"
     match_length = 0
-    positions: List[ImportedPosition] = []
+    positions: list[ImportedPosition] = []
 
     for g_idx, nodes in enumerate(games, start=1):
         root = nodes[0]

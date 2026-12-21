@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import re
-from typing import Optional
 
 from ..config import settings
 from .base import LLMCallResult, encode_image_base64, estimate_cost_usd, extract_think_tags
@@ -32,10 +31,10 @@ async def call_anthropic(
     model_id: str,
     system_prompt: str,
     user_prompt: str,
-    image_path: Optional[str] = None,
-    temperature: Optional[float] = None,
-    max_tokens: Optional[int] = None,
-    effort: Optional[str] = None,
+    image_path: str | None = None,
+    temperature: float | None = None,
+    max_tokens: int | None = None,
+    effort: str | None = None,
 ) -> LLMCallResult:
     if not api_key:
         return LLMCallResult(response_text="", error_message="Anthropic API key is not configured.")
@@ -108,9 +107,9 @@ async def call_gemini(
     model_id: str,
     system_prompt: str,
     user_prompt: str,
-    image_path: Optional[str] = None,
-    temperature: Optional[float] = None,
-    max_tokens: Optional[int] = None,
+    image_path: str | None = None,
+    temperature: float | None = None,
+    max_tokens: int | None = None,
 ) -> LLMCallResult:
     if not api_key:
         return LLMCallResult(response_text="", error_message="Google Gemini API key is not configured.")

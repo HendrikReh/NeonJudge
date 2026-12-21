@@ -6,7 +6,6 @@ import hashlib
 import os
 import tempfile
 from pathlib import Path
-from typing import List, Optional, Tuple
 
 from PIL import Image, ImageDraw, ImageFont
 
@@ -18,9 +17,9 @@ def render_board_png(
     board: BoardState,
     output_dir: Path,
     cube_label: str,
-    dice: Tuple[int, int] = (0, 0),
+    dice: tuple[int, int] = (0, 0),
     match_label: str = "",
-    arrows: Optional[List[MoveStep]] = None,
+    arrows: list[MoveStep] | None = None,
     home_right: bool = True,
 ) -> Path:
     """Render a crisp 720x500 PNG backgammon board with optional trajectory arrows."""
@@ -61,7 +60,7 @@ def render_board_png(
     draw.rectangle([bar_x, inner_top, bar_x + bar_w, inner_bot], fill="#141a24", outline="#475569", width=2)
     draw.text((bar_x + 12, (inner_top + inner_bot) // 2 - 6), "BAR", fill="#94a3b8", font=font)
 
-    def slot_coords(pt: int) -> Tuple[float, float, bool]:
+    def slot_coords(pt: int) -> tuple[float, float, bool]:
         is_top = pt >= 13
         if home_right:
             col = (pt - 13) if is_top else (12 - pt)

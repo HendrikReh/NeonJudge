@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-from typing import Optional
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from sqlalchemy.orm import Session
@@ -87,8 +86,8 @@ def list_matches(db: Session = Depends(get_db)):
 def list_match_positions(
     match_id: int,
     hide_forced: bool = Query(default=True),
-    min_equity_loss: Optional[float] = Query(default=None),
-    max_equity_gap: Optional[float] = Query(default=None),
+    min_equity_loss: float | None = Query(default=None),
+    max_equity_gap: float | None = Query(default=None),
     contact_only: bool = Query(default=False),
     db: Session = Depends(get_db),
 ):
@@ -113,7 +112,7 @@ def list_match_positions(
 
 @router.post("/positions/{position_id}/analyze-gnubg")
 def analyze_position_gnubg(
-    position_id: int, ply: Optional[int] = Query(default=None, ge=0, le=3), db: Session = Depends(get_db)
+    position_id: int, ply: int | None = Query(default=None, ge=0, le=3), db: Session = Depends(get_db)
 ):
     pos = get_or_404(db, Position, position_id, "Position")
     ply = settings.gnubg.ply if ply is None else ply

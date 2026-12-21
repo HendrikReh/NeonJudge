@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from typing import Optional
-
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
@@ -24,7 +22,7 @@ router = APIRouter(prefix="/api/judges", tags=["judges"])
 
 @router.get("/default-prompt")
 def get_default_judge_prompt(
-    failure_mode_id: Optional[int] = Query(default=None),
+    failure_mode_id: int | None = Query(default=None),
     db: Session = Depends(get_db),
 ):
     fm = None

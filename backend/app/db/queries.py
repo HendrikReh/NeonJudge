@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Optional, TypeVar
+from typing import TypeVar
 
 from fastapi import HTTPException
 from sqlalchemy.orm import Query, Session, selectinload
@@ -29,7 +29,7 @@ def get_or_404(db: Session, model: type[T], obj_id: int, label: str) -> T:
     return obj
 
 
-def session_with_traces(db: Session, session_id: int) -> Optional[ReviewSession]:
+def session_with_traces(db: Session, session_id: int) -> ReviewSession | None:
     return db.query(ReviewSession).options(*SESSION_TRACE_OPTIONS).filter(ReviewSession.id == session_id).first()
 
 

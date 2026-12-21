@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import json
+
 from sqlalchemy.orm import Session
 
 from .db.models import Benchmark, Match
 from .db.rows import benchmark_item_row, position_row, starter_failure_modes
 from .db.schemas import ExperimentLaunchRequest, ModelSpec, ReviewSessionCreate
-from .engine.board import BoardState
 from .engine.analysis import candidate_from_notation
+from .engine.board import BoardState
 from .engine.moves import generate_legal_moves
 from .engine.xgid import encode_xgid
 from .routers.reviews import create_review_session

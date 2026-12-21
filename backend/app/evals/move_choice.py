@@ -19,7 +19,6 @@ Statuses:
 from __future__ import annotations
 
 import re
-from typing import List, Optional, Tuple
 
 from ..engine.analysis import expand_candidates
 from ..engine.board import BoardState
@@ -31,7 +30,7 @@ _MOVE_LINE_RE = re.compile(r"^[\s>*_#-]*(?:best\s+|chosen\s+|my\s+)?move\s*[*_]*
 _NO_MOVE_RE = re.compile(r"\b(?:cannot move|can't move|no (?:legal )?move|dance[sd]?|pass)\b", re.IGNORECASE)
 
 
-def extract_chosen_move(text: str) -> Optional[str]:
+def extract_chosen_move(text: str) -> str | None:
     """The move on the first `MOVE: ...` line, normalised to its move tokens (None if absent)."""
     m = _MOVE_LINE_RE.search(text or "")
     if not m:
@@ -45,11 +44,11 @@ def extract_chosen_move(text: str) -> Optional[str]:
     return None
 
 
-def _legal_boards(board: BoardState, dice: Tuple[int, int]) -> List[List[int]]:
+def _legal_boards(board: BoardState, dice: tuple[int, int]) -> list[list[int]]:
     return [after.points for _, after in generate_legal_moves(board, dice)]
 
 
-def _play_every_step(board: BoardState, chosen: str) -> Optional[BoardState]:
+def _play_every_step(board: BoardState, chosen: str) -> BoardState | None:
     """
     The board after playing every step of `chosen`, or None if any step cannot be played.
     apply_move_notation skips unplayable steps (empty point, empty bar) and parse_move_notation drops
@@ -64,7 +63,7 @@ def _play_every_step(board: BoardState, chosen: str) -> Optional[BoardState]:
     return after if len(applied) == len(parse_move_notation(chosen)) else None
 
 
-def score_move_choice(board: BoardState, dice: Tuple[int, int], candidates: List[dict], text: str) -> dict:
+def score_move_choice(board: BoardState, dice: tuple[int, int], candidates: list[dict], text: str) -> dict:
     chosen = extract_chosen_move(text)
     result = {
         "chosen": chosen,
@@ -87,7 +86,7 @@ def score_move_choice(board: BoardState, dice: Tuple[int, int], candidates: List
     scored = [c for c in expanded if c.get("equity") is not None or c.get("diff") is not None]
     match = next((c for c in expanded if c["resulting_board"]["points"] == after.points), None)
 
-    def loss_of(c: dict) -> Optional[float]:
+    def loss_of(c: dict) -> float | None:
         if c.get("diff") is not None:
             return abs(float(c["diff"]))
         best_eq = max(float(x["equity"]) for x in scored if x.get("equity") is not None)

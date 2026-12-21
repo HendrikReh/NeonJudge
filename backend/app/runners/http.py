@@ -5,14 +5,13 @@ from __future__ import annotations
 import asyncio
 import time
 import weakref
-from typing import Optional
 
 import httpx
 
 from ..config import settings
 from .base import LLMCallResult, redact_secrets
 
-_clients: "weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, httpx.AsyncClient]" = weakref.WeakKeyDictionary()
+_clients: weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, httpx.AsyncClient] = weakref.WeakKeyDictionary()
 
 
 def get_client() -> httpx.AsyncClient:
@@ -61,8 +60,8 @@ def describe_error(exc: Exception) -> str:
 
 
 async def post_json(
-    url: str, headers: dict, body: dict, secret: Optional[str]
-) -> tuple[Optional[dict], float, Optional[LLMCallResult]]:
+    url: str, headers: dict, body: dict, secret: str | None
+) -> tuple[dict | None, float, LLMCallResult | None]:
     """
     POST a JSON body. Returns (data, elapsed_s, None) on success, or (None, elapsed_s, error_result)
     with any secret redacted from the error message.
@@ -81,7 +80,7 @@ async def post_json(
     return data, max(0.001, time.perf_counter() - t0), None
 
 
-def _error_result(message: str, t0: float, secret: Optional[str]) -> LLMCallResult:
+def _error_result(message: str, t0: float, secret: str | None) -> LLMCallResult:
     return LLMCallResult(
         response_text="",
         latency_ms=int((time.perf_counter() - t0) * 1000),

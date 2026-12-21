@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-from typing import List
 
 from ..engine.analysis import (
     CandidateMoveData,
@@ -27,7 +26,7 @@ def parse_json_export(payload: dict, filename: str) -> ImportedMatch:
     player_a = payload.get("player_a", "Player 1")
     player_b = payload.get("player_b", "Player 2")
     match_length = int(payload.get("match_length", 0))
-    positions: List[ImportedPosition] = []
+    positions: list[ImportedPosition] = []
 
     for idx, item in enumerate(payload.get("positions", []), start=1):
         xgid_str = item["xgid"]
@@ -41,7 +40,7 @@ def parse_json_export(payload: dict, filename: str) -> ImportedMatch:
         rec_board, _ = apply_move_notation(board, recorded)
         legal = generate_legal_moves(board, dice)
 
-        cands: List[CandidateMoveData] = [
+        cands: list[CandidateMoveData] = [
             candidate_from_notation(
                 board,
                 ci,

@@ -19,15 +19,15 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+from collections.abc import Callable, Sequence
 from pathlib import Path
-from typing import Callable, Dict, List, Optional, Sequence, Set, Tuple
 
 from ..engine.xgid import canonical_xgid, decode_xgid
 from ..parsers import SUPPORTED_EXTENSIONS, parse_match_file
 from .code_checks import run_code_checks
 
 DEFAULT_MAX_SEQ_LENGTH = 4096
-ChatProcessor = Callable[[Dict], Tuple[Sequence[int], int]]
+ChatProcessor = Callable[[dict], tuple[Sequence[int], int]]
 
 _SYSTEM_USER_RE = re.compile(
     r"^===\s*SYSTEM[^\n]*===\n(?P<system>.*?)\n\n===\s*USER\s*===\n(?P<user>.*)$",
@@ -35,7 +35,7 @@ _SYSTEM_USER_RE = re.compile(
 )
 
 
-def canonical_xgid_and_board_key(xgid: str) -> Tuple[str, str]:
+def canonical_xgid_and_board_key(xgid: str) -> tuple[str, str]:
     """Return `(canonical_xgid, board_only_key)` after normalizing turn-on-roll orientation."""
     canon = canonical_xgid(xgid)
     board_key = canon.split(":", 1)[0]
@@ -44,11 +44,11 @@ def canonical_xgid_and_board_key(xgid: str) -> Tuple[str, str]:
 
 def load_holdout_signatures(
     benchmark_json_paths: Sequence[Path],
-    holdout_splits: Set[str] = frozenset({"dev", "test"}),
-) -> Tuple[Set[str], Set[str]]:
+    holdout_splits: set[str] = frozenset({"dev", "test"}),
+) -> tuple[set[str], set[str]]:
     """Load `(holdout_xgids, holdout_board_keys)` from benchmark JSON files."""
-    xgids: Set[str] = set()
-    board_keys: Set[str] = set()
+    xgids: set[str] = set()
+    board_keys: set[str] = set()
     for path in benchmark_json_paths:
         data = json.loads(Path(path).read_text(encoding="utf-8"))
         for item in data.get("items", []):
@@ -67,8 +67,8 @@ def load_holdout_signatures(
 
 def is_holdout_position(
     xgid: str,
-    holdout_xgids: Set[str],
-    holdout_board_keys: Set[str],
+    holdout_xgids: set[str],
+    holdout_board_keys: set[str],
 ) -> bool:
     """Return True if `xgid` matches any held-out XGID or identical board arrangement."""
     if xgid in holdout_xgids:
@@ -82,17 +82,17 @@ def is_holdout_position(
 
 def extract_distill_manifest(
     match_paths: Sequence[Path],
-    holdout_xgids: Set[str],
-    holdout_board_keys: Set[str],
+    holdout_xgids: set[str],
+    holdout_board_keys: set[str],
     *,
     min_blunder: float = 0.030,
-    max_items: Optional[int] = None,
+    max_items: int | None = None,
     benchmark_id: int = 9001,
     benchmark_name: str = "NeonJudge LoRA Distillation Corpus",
-) -> Dict:
+) -> dict:
     """Parse real `.xg`/`.sgf`/`.mat`/`.bgf` matches into a leak-free `export-inputs` manifest."""
-    items: List[Dict] = []
-    seen_xgids: Set[str] = set()
+    items: list[dict] = []
+    seen_xgids: set[str] = set()
     skipped_holdout = 0
     next_id = 1
 
@@ -184,7 +184,7 @@ def extract_distill_manifest(
     }
 
 
-def split_rendered_prompt(rendered_prompt_text: str) -> Tuple[str, str]:
+def split_rendered_prompt(rendered_prompt_text: str) -> tuple[str, str]:
     """Split NeonDojo's `=== SYSTEM ... === / === USER ===` transcript into `(system, user)`."""
     m = _SYSTEM_USER_RE.match(rendered_prompt_text.strip())
     if m:
@@ -196,21 +196,21 @@ def split_rendered_prompt(rendered_prompt_text: str) -> Tuple[str, str]:
 
 
 def filter_and_format_mlx_lora(
-    manifest: Dict,
-    traces_payload: Dict,
-    holdout_xgids: Set[str],
-    holdout_board_keys: Set[str],
+    manifest: dict,
+    traces_payload: dict,
+    holdout_xgids: set[str],
+    holdout_board_keys: set[str],
     *,
-    judge_pass_item_ids: Optional[Set[int]] = None,
+    judge_pass_item_ids: set[int] | None = None,
     min_words: int = 80,
     max_words: int = 380,
     valid_ratio: float = 0.1,
-) -> Dict:
+) -> dict:
     """Filter teacher traces through holdout, code-check, and optional judge gates into MLX chat JSONL."""
     if manifest.get("audit_only"):
         raise ValueError("A candidate audit is not a frozen training split")
     items_by_id = {int(it["benchmark_item_id"]): it for it in manifest.get("items", [])}
-    kept: List[Tuple[str, Dict]] = []
+    kept: list[tuple[str, dict]] = []
     stats = {
         "total_traces": 0,
         "kept": 0,
@@ -269,7 +269,7 @@ def filter_and_format_mlx_lora(
                 {"role": "assistant", "content": resp_text},
             ]
         }
-        sort_key = hashlib.sha256(f"{xgid}:{tr.get('sample_index', 0)}".encode("utf-8")).hexdigest()
+        sort_key = hashlib.sha256(f"{xgid}:{tr.get('sample_index', 0)}".encode()).hexdigest()
         kept.append((sort_key, record))
 
     kept.sort(key=lambda pair: pair[0])
@@ -288,7 +288,7 @@ def filter_and_format_mlx_lora(
     }
 
 
-def validate_mlx_sequences(dataset: Dict, process: ChatProcessor, max_seq_length: int) -> Dict:
+def validate_mlx_sequences(dataset: dict, process: ChatProcessor, max_seq_length: int) -> dict:
     """Measure MLX chat tokens and the mask offset before the trainer truncates a batch."""
     if max_seq_length <= 0:
         raise ValueError("--max-seq-length must be positive")

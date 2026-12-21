@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import json
-from typing import TYPE_CHECKING, Any, List, Optional, Sequence, Tuple
+from collections.abc import Sequence
+from typing import TYPE_CHECKING, Any
 
 from ..engine.analysis import compact_candidates
 from ..engine.board import BoardState
@@ -17,7 +18,7 @@ if TYPE_CHECKING:  # the runners import this module
 
 
 def position_row(
-    match_id: int, *, board: BoardState, dice: Tuple[int, int], candidates: Sequence[dict], **columns: Any
+    match_id: int, *, board: BoardState, dice: tuple[int, int], candidates: Sequence[dict], **columns: Any
 ) -> Position:
     """Position from candidate dicts (seed fixtures, bundles). `columns`: the plain Position columns."""
     return Position(
@@ -59,8 +60,8 @@ def benchmark_item_row(
     *,
     framing_mode: str = "contrast",
     dataset_split: str = "dev",
-    target_move: Optional[str] = None,
-    contrast_move: Optional[str] = None,
+    target_move: str | None = None,
+    contrast_move: str | None = None,
     archetype_tags: Sequence[str] = (),
     gold_checklist: Sequence[dict] = (),
     expert_reference_note: str = "",
@@ -78,7 +79,7 @@ def benchmark_item_row(
     )
 
 
-def starter_failure_modes(benchmark_id: int) -> List[FailureMode]:
+def starter_failure_modes(benchmark_id: int) -> list[FailureMode]:
     """The taxonomy a seeded benchmark starts with (editable and expandable in Axial Coding Studio)."""
     return [
         FailureMode(
@@ -95,7 +96,7 @@ def response_row(
     benchmark_item_id: int,
     sample_index: int,
     prompt_text: str,
-    image_path: Optional[str],
+    image_path: str | None,
     result: LLMCallResult,
     score: ResponseScore,
 ) -> LLMResponse:

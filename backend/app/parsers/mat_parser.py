@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import re
-from typing import List, Optional, Tuple
 
 from ..engine.analysis import away_count, make_candidate
 from ..engine.board import BoardState
@@ -12,7 +11,7 @@ from ..engine.xgid import encode_xgid
 from .base import ImportedMatch, ImportedPosition
 
 
-def _parse_single_turn(turn_text: str) -> Tuple[Optional[Tuple[int, int]], Optional[str], Optional[int]]:
+def _parse_single_turn(turn_text: str) -> tuple[tuple[int, int] | None, str | None, int | None]:
     """
     Parse one player's column in a .mat line.
     Returns (dice, move_str, cube_double_value).
@@ -53,7 +52,7 @@ def parse_mat_bytes(data: bytes, filename: str = "match.mat") -> ImportedMatch:
 
     # Board stored from Player A's perspective (Player A moves 24 -> 1)
     board_a = BoardState.opening()
-    positions: List[ImportedPosition] = []
+    positions: list[ImportedPosition] = []
 
     match_len_re = re.compile(r"(?i)(\d+)\s+point\s+match")
     game_re = re.compile(r"(?i)^Game\s+(\d+)")

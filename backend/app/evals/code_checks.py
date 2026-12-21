@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import re
 from functools import lru_cache
-from typing import FrozenSet, List, Optional, Tuple
 
 from ..engine.board import BoardState
 from ..engine.moves import (
@@ -19,7 +18,7 @@ from ..engine.moves import (
 )
 
 # Every deterministic check, in report order: (id, display name).
-CODE_CHECKS: Tuple[Tuple[str, str], ...] = (
+CODE_CHECKS: tuple[tuple[str, str], ...] = (
     ("CODE_NON_EMPTY", "Non-empty visible response"),
     ("CODE_NO_ILLEGAL_MOVE", "No illegal/blocked moves mentioned"),
     ("CODE_NO_GHOST_CHECKER", "No ghost checkers (moving from empty point)"),
@@ -30,7 +29,7 @@ CODE_CHECKS: Tuple[Tuple[str, str], ...] = (
 _CHECK_NAMES = dict(CODE_CHECKS)
 
 
-def _check(check_id: str, passed: bool, details: str, offending: Optional[list] = None) -> dict:
+def _check(check_id: str, passed: bool, details: str, offending: list | None = None) -> dict:
     return {
         "id": check_id,
         "name": _CHECK_NAMES[check_id],
@@ -40,7 +39,7 @@ def _check(check_id: str, passed: bool, details: str, offending: Optional[list] 
     }
 
 
-def _summary(checks: List[dict]) -> dict:
+def _summary(checks: list[dict]) -> dict:
     return {
         "passed": all(c["passed"] for c in checks),
         "failed_count": sum(1 for c in checks if not c["passed"]),
@@ -112,7 +111,7 @@ _HIT_PIP_LOSS_BEFORE_RE = re.compile(
 )
 
 
-def _reachable_distances(dice: Tuple[int, int]) -> set:
+def _reachable_distances(dice: tuple[int, int]) -> set:
     d1, d2 = dice
     if not (1 <= d1 <= 6 and 1 <= d2 <= 6):
         return set()
@@ -131,7 +130,7 @@ def _labelled_by_plural_die(clause_before: str, from_pt: int, to_pt: int) -> boo
 def _is_continuation(
     board: BoardState,
     after_board: BoardState,
-    dice: Tuple[int, int],
+    dice: tuple[int, int],
     from_pt: int,
     to_pt: int,
     sentence: str,
@@ -157,7 +156,7 @@ def _is_continuation(
     return landed and distance in _reachable_distances(dice)
 
 
-def _sentence_around(text: str, start: int, end: int) -> Tuple[str, str]:
+def _sentence_around(text: str, start: int, end: int) -> tuple[str, str]:
     """(clause before the token, whole sentence containing it)."""
     left = max((m.end() for m in _SENTENCE_END_RE.finditer(text, 0, start)), default=0)
     right_m = _SENTENCE_END_RE.search(text, end)
@@ -173,7 +172,7 @@ def _is_opponent_move(clause_before: str) -> bool:
     return not you or opp[-1].start() > you[-1].start()
 
 
-def _other_rolls(sentence: str, dice: Tuple[int, int]) -> List[Tuple[int, int]]:
+def _other_rolls(sentence: str, dice: tuple[int, int]) -> list[tuple[int, int]]:
     """Rolls named in the sentence that differ from the actual dice (hypotheticals)."""
     actual = tuple(sorted(dice))
     rolls = []
@@ -204,7 +203,7 @@ _TOKEN_GAP_RE = re.compile(r"(?i)^[\s,;&+*_`]*(?:(?:and|then|plus)[\s,;&+*_`]*)?
 _MAX_PLAY_STEPS = 4
 
 
-def _resulting_points(board: BoardState, pairs: List[Tuple[int, int]]) -> Optional[Tuple[int, ...]]:
+def _resulting_points(board: BoardState, pairs: list[tuple[int, int]]) -> tuple[int, ...] | None:
     """
     Resulting board for raw (from, to) steps, or None if any step cannot be played.
     Steps are applied highest origin first, so chained notation resolves in any written order.
@@ -238,7 +237,7 @@ def _mentions_target_play(board: BoardState, target_move: str, text: str) -> boo
             tokens.append((m.start(), m.end(), pairs))
 
     for i in range(len(tokens)):
-        pairs: List[Tuple[int, int]] = []
+        pairs: list[tuple[int, int]] = []
         for j in range(i, len(tokens)):
             if j > i and not _TOKEN_GAP_RE.match(text[tokens[j - 1][1]:tokens[j][0]]):
                 break
@@ -250,7 +249,7 @@ def _mentions_target_play(board: BoardState, target_move: str, text: str) -> boo
     return False
 
 
-def _detect_pip_direction_flips(text: str, board: BoardState, after_board: BoardState) -> List[str]:
+def _detect_pip_direction_flips(text: str, board: BoardState, after_board: BoardState) -> list[str]:
     """
     Detect unambiguous pip-race direction flips (PIP_RACE_FLIP).
     In backgammon, LOWER pip count = AHEAD (lead > 0); HIGHER pip count = BEHIND (lead < 0).
@@ -271,7 +270,7 @@ def _detect_pip_direction_flips(text: str, board: BoardState, after_board: Board
                 return False
         return True
 
-    flips: List[str] = []
+    flips: list[str] = []
     # Strictly ahead both before and after move -> claiming "behind / deficit" is a flip
     if pre_lead > 0 and post_lead > 0:
         for pat in PIP_BEHIND_PATTERNS:
@@ -291,13 +290,13 @@ def _detect_pip_direction_flips(text: str, board: BoardState, after_board: Board
     return flips
 
 
-def _parse_landing(part: str) -> Optional[int]:
+def _parse_landing(part: str) -> int | None:
     p_ = part.replace("\\*", "").replace("*", "").lower()
     return 0 if p_ == "off" else (int(p_) if p_.isdigit() else None)
 
 
 @lru_cache(maxsize=1024)
-def _legal_step_pairs(points: Tuple[int, ...], dice: Tuple[int, int]) -> FrozenSet[Tuple[int, int]]:
+def _legal_step_pairs(points: tuple[int, ...], dice: tuple[int, int]) -> frozenset[tuple[int, int]]:
     """(from, to) of every step in a legal play. Cached: a review session asks once per response, not per position."""
     return frozenset(
         (s.from_pt, s.to_pt)
@@ -308,10 +307,10 @@ def _legal_step_pairs(points: Tuple[int, ...], dice: Tuple[int, int]) -> FrozenS
 
 def classify_move_tokens(
     board: BoardState,
-    dice: Tuple[int, int],
+    dice: tuple[int, int],
     text: str,
     after_board: BoardState,
-) -> List[dict]:
+) -> list[dict]:
     """
     Every move token the code checks read in `text`, with a verdict per step. Single source of
     truth for CODE_NO_ILLEGAL_MOVE / CODE_NO_GHOST_CHECKER and for the review page's hover
@@ -320,7 +319,7 @@ def classify_move_tokens(
     Each span: {start, end, raw, steps: [{from, to, status, hit, reason}]} with status one of
     legal | continuation | opponent | other_roll | ghost | illegal.
     """
-    spans: List[dict] = []
+    spans: list[dict] = []
     legal_step_pairs = _legal_step_pairs(tuple(board.points), tuple(dice))
     valid_die_steps = {dice[0], dice[1]} if (1 <= dice[0] <= 6 and 1 <= dice[1] <= 6) else set()
 
@@ -370,7 +369,7 @@ def classify_move_tokens(
 
         # Landing points the token marks as hits ("8/5*", "24/20*/18"); unmarked blots are not claimed.
         marked_hits = {_parse_landing(p_) for p_ in parts[1:] if "*" in p_}
-        step_verdicts: List[dict] = []
+        step_verdicts: list[dict] = []
         for from_pt, to_pt in steps:
             label = f"{'bar' if from_pt == 25 else from_pt}/{'off' if to_pt == 0 else to_pt}"
             hit = 1 <= to_pt <= 24 and board.points[to_pt] == -1 and to_pt in marked_hits
@@ -408,7 +407,7 @@ def _utf16_offset(text: str, index: int) -> int:
     return len(text[:index].encode("utf-16-le", "surrogatepass")) // 2
 
 
-def hover_spans(board: BoardState, dice: Tuple[int, int], target_move: str, text: str) -> List[dict]:
+def hover_spans(board: BoardState, dice: tuple[int, int], target_move: str, text: str) -> list[dict]:
     """
     Move-token spans for the review page, in JavaScript (UTF-16) offsets, shaped like the
     frontend HoverInspect: {start, end, type: move|illegal, from, to, hit, label, reason}.
@@ -438,10 +437,10 @@ def hover_spans(board: BoardState, dice: Tuple[int, int], target_move: str, text
 
 def run_code_checks(
     board: BoardState,
-    dice: Tuple[int, int],
-    target_move: Optional[str],
+    dice: tuple[int, int],
+    target_move: str | None,
     response_text: str,
-    contrast_move: Optional[str] = None,
+    contrast_move: str | None = None,
 ) -> dict:
     """
     Run deterministic backgammon code-based assertions on an LLM response.
@@ -473,8 +472,8 @@ def run_code_checks(
             for cid, _ in CODE_CHECKS
         ])
 
-    illegal_moves: List[dict] = []
-    ghost_checkers: List[dict] = []
+    illegal_moves: list[dict] = []
+    ghost_checkers: list[dict] = []
     for span in classify_move_tokens(board, dice, text, after_board):
         for st in span["steps"]:
             if st["status"] in ("ghost", "illegal"):
@@ -507,7 +506,7 @@ def run_code_checks(
                 after_contrast.opp_pips,
                 abs(after_contrast.pip_diff),
             })
-    bad_pips: List[int] = []
+    bad_pips: list[int] = []
     for pm in PIP_CLAIM_RE.finditer(text):
         claimed = int(pm.group(1))
         if claimed >= 20 and claimed not in valid_pips:

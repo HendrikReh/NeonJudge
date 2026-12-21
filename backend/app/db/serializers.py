@@ -3,14 +3,13 @@
 from __future__ import annotations
 
 import json
-from typing import Optional
 
 from ..engine.analysis import candidates_without_boards, expand_candidates
 from ..engine.board import BoardState
 from .models import Position
 
 
-def top_equity_gap(candidates: list[dict]) -> Optional[float]:
+def top_equity_gap(candidates: list[dict]) -> float | None:
     """Equity between the two best candidates, or None when either is unknown."""
     if len(candidates) < 2 or candidates[0].get("equity") is None or candidates[1].get("equity") is None:
         return None

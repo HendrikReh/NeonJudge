@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 import re
 from collections import defaultdict
-from typing import List
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
@@ -35,7 +34,7 @@ def get_taxonomy_workspace(benchmark_id: int, db: Session = Depends(get_db)):
     counts: dict[int, int] = defaultdict(int)
     notes_out = []
     for rev in reviews:
-        fm_ids: List[int] = json.loads(rev.failure_mode_ids_json or "[]")
+        fm_ids: list[int] = json.loads(rev.failure_mode_ids_json or "[]")
         for fid in fm_ids:
             counts[int(fid)] += 1
         if rev.open_coding_note.strip() or rev.verdict == "fail" or rev.annotations:

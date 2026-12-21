@@ -4,9 +4,8 @@ from __future__ import annotations
 
 import json
 import random
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
@@ -141,7 +140,7 @@ def _serialize_review(rev: ResponseReview, revealed: bool) -> dict:
 
 
 @router.get("/sessions")
-def list_sessions(benchmark_id: Optional[int] = Query(default=None), db: Session = Depends(get_db)):
+def list_sessions(benchmark_id: int | None = Query(default=None), db: Session = Depends(get_db)):
     q = db.query(ReviewSession).order_by(ReviewSession.created_at.desc())
     if benchmark_id is not None:
         q = q.filter(ReviewSession.benchmark_id == benchmark_id)
@@ -170,7 +169,7 @@ def list_sessions(benchmark_id: Optional[int] = Query(default=None), db: Session
 def create_review_session(req: ReviewSessionCreate, db: Session = Depends(get_db)):
     get_or_404(db, Benchmark, req.benchmark_id, "Benchmark")
 
-    run_id_filter: Optional[set[int]] = None
+    run_id_filter: set[int] | None = None
     if req.run_ids is not None:
         run_id_filter = {int(rid) for rid in req.run_ids}
         if not run_id_filter:
@@ -250,7 +249,7 @@ def get_review_session(session_id: int, db: Session = Depends(get_db)):
         .all()
     )
 
-    reviews_by_item: dict[int, List[ResponseReview]] = {}
+    reviews_by_item: dict[int, list[ResponseReview]] = {}
     for rev in session.reviews:
         reviews_by_item.setdefault(rev.response.benchmark_item_id, []).append(rev)
 
@@ -297,7 +296,7 @@ def update_review(review_id: int, req: ReviewUpdateRequest, db: Session = Depend
             rev.verdict = None
         elif req.verdict in ("pass", "fail"):
             rev.verdict = req.verdict
-            rev.reviewed_at = datetime.now(timezone.utc)
+            rev.reviewed_at = datetime.now(UTC)
         else:
             raise HTTPException(status_code=400, detail="verdict must be 'pass', 'fail', or empty")
 
@@ -402,6 +401,6 @@ def reveal_position(session_id: int, item_id: int, db: Session = Depends(get_db)
 def finalize_session(session_id: int, db: Session = Depends(get_db)):
     session = get_or_404(db, ReviewSession, session_id, "Session")
     session.status = "finalized"
-    session.finalized_at = datetime.now(timezone.utc)
+    session.finalized_at = datetime.now(UTC)
     db.commit()
     return {"status": "finalized", "session_id": session_id}

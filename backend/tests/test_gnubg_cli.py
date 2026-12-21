@@ -28,7 +28,6 @@ from app.engine.moves import generate_legal_moves
 from app.engine.xgid import decode_xgid, encode_xgid
 from app.main import app
 
-
 OPENING_43_PLY2_STDOUT = """\
 GNU Backgammon 1.08.003 20261117
 

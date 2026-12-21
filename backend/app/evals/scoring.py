@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import List, Optional, Tuple
 
 from ..engine.board import BoardState
 from ..prompts.templates import CHOOSE_MOVE
@@ -14,16 +13,16 @@ from .move_choice import score_move_choice
 @dataclass(frozen=True)
 class ResponseScore:
     code_eval: dict
-    move_choice: Optional[dict]  # choose_move responses only
+    move_choice: dict | None  # choose_move responses only
 
 
 def score_response(
     *,
     board: BoardState,
-    dice: Tuple[int, int],
-    candidates: List[dict],
+    dice: tuple[int, int],
+    candidates: list[dict],
     target_move: str,
-    contrast_move: Optional[str],
+    contrast_move: str | None,
     framing: str,
     text: str,
 ) -> ResponseScore:

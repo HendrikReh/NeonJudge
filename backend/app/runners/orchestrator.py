@@ -19,8 +19,8 @@ import re
 import traceback
 import weakref
 from collections import deque
+from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass
-from typing import Awaitable, Callable, Dict, Iterable, List
 
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -52,7 +52,7 @@ RESUMABLE_STATUSES = ("cancelled", "interrupted", "failed")
 _TRANSIENT_RE = re.compile(r"(?i)\b(429|5\d\d|rate.?limit|overloaded|timed? ?out|timeout|connection|temporarily)\b")
 
 # Semaphores per event loop (an asyncio.Semaphore binds to the loop it is first awaited on).
-_semaphores: "weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, Dict[str, asyncio.Semaphore]]" = (
+_semaphores: weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, dict[str, asyncio.Semaphore]] = (
     weakref.WeakKeyDictionary()
 )
 # Runs this process is working on; a cancelled run stays here until its in-flight calls return.
@@ -162,7 +162,7 @@ def validate_launch(req: ExperimentLaunchRequest) -> None:
         check_choose_move(req.prompt_modes, req.board_reps)
 
 
-def _prompt_snapshots(db: Session, ids: List[int]) -> List[dict | None]:
+def _prompt_snapshots(db: Session, ids: list[int]) -> list[dict | None]:
     """Copies of the chosen prompt versions, stored on each run; [None] = built-in wording."""
     if not ids:
         return [None]
@@ -182,11 +182,11 @@ def run_prompt(run: ExperimentRun) -> PromptText | None:
     return PromptText.from_dict(snap) if snap else None
 
 
-def create_runs(db: Session, req: ExperimentLaunchRequest) -> List[ExperimentRun]:
+def create_runs(db: Session, req: ExperimentLaunchRequest) -> list[ExperimentRun]:
     """One `queued` run per (model, prompt_mode, board_rep, prompt version)."""
     validate_launch(req)
     prompts = _prompt_snapshots(db, req.prompt_template_ids)
-    runs: List[ExperimentRun] = []
+    runs: list[ExperimentRun] = []
     for model, prompt_mode, board_rep, prompt in itertools.product(
         req.models, req.prompt_modes, req.board_reps, prompts
     ):
@@ -438,7 +438,7 @@ async def _process_run(session_factory: SessionFactory, run_id: int) -> str:
     return _status(session_factory, run_id)
 
 
-async def process_runs(session_factory: SessionFactory, run_ids: List[int]) -> None:
+async def process_runs(session_factory: SessionFactory, run_ids: list[int]) -> None:
     """
     Background entry point: runs of one launch execute side by side, limited per provider.
     One failing run must not stop the others; process_run has already logged and stored its error.
@@ -474,7 +474,7 @@ def mark_interrupted_runs(db: Session) -> int:
     return len(stale)
 
 
-async def execute_experiment_matrix(db: Session, req: ExperimentLaunchRequest) -> List[ExperimentRun]:
+async def execute_experiment_matrix(db: Session, req: ExperimentLaunchRequest) -> list[ExperimentRun]:
     """Create and run the whole matrix inline (seeding, scripts and tests)."""
     runs = create_runs(db, req)
     factory = sessionmaker(bind=db.get_bind(), autoflush=False)

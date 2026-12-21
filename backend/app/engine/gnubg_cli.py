@@ -5,7 +5,6 @@ from __future__ import annotations
 import re
 import shutil
 import subprocess
-from typing import List, Optional, Tuple
 
 from ..config import settings
 from .analysis import candidate_from_notation, make_candidate, normalize_zero
@@ -18,7 +17,7 @@ def is_gnubg_available() -> bool:
     return shutil.which(settings.gnubg_bin) is not None
 
 
-def normalize_xgid_for_gnubg(xgid: str, board: BoardState, dice: Tuple[int, int]) -> str:
+def normalize_xgid_for_gnubg(xgid: str, board: BoardState, dice: tuple[int, int]) -> str:
     """
     Canonicalize an XGID for `gnubg -t` so GNU Backgammon always evaluates `board`
     from the player-on-roll (`turn=1`) perspective with valid checkerplay dice.
@@ -60,11 +59,11 @@ def normalize_xgid_for_gnubg(xgid: str, board: BoardState, dice: Tuple[int, int]
 def analyze_position_with_gnubg(
     xgid: str,
     board: BoardState,
-    dice: Tuple[int, int],
-    ply: Optional[int] = None,
+    dice: tuple[int, int],
+    ply: int | None = None,
     max_candidates: int = 5,
-    timeout: Optional[int] = None,
-) -> List[dict]:
+    timeout: int | None = None,
+) -> list[dict]:
     """
     Attempt to analyze a position using local `gnubg -t`.
     Returns normalized CandidateMove dicts:
@@ -123,9 +122,9 @@ def analyze_position_with_gnubg(
 def parse_gnubg_hint_output(
     stdout: str,
     board: BoardState,
-    dice: Tuple[int, int],
+    dice: tuple[int, int],
     max_candidates: int = 5,
-) -> List[dict]:
+) -> list[dict]:
     """Parse `gnubg` hint stdout blocks into normalized CandidateMove dicts."""
     # Example gnubg hint line:
     #  1. Cubeful 2-ply    8/5* 7/5                     Eq.: +0.512
@@ -139,7 +138,7 @@ def parse_gnubg_hint_output(
         r"^\s*(\d+\.\d+)(%?)\s+(\d+\.\d+)%?\s+(\d+\.\d+)%?\s*-\s*(\d+\.\d+)%?\s+(\d+\.\d+)%?\s+(\d+\.\d+)%?"
     )
 
-    candidates: List[dict] = []
+    candidates: list[dict] = []
     lines = stdout.splitlines()
     i = 0
     while i < len(lines) and len(candidates) < max_candidates:

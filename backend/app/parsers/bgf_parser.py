@@ -5,7 +5,6 @@ from __future__ import annotations
 import gzip
 import xml.etree.ElementTree as ET
 import zlib
-from typing import List
 
 from ..engine.analysis import CandidateMoveData, away_count, candidate_from_notation, summarize_analysis
 from ..engine.board import BoardState
@@ -68,7 +67,7 @@ def parse_bgf_bytes(data: bytes, filename: str = "match.bgf") -> ImportedMatch:
         player_a = root.attrib.get("player1", root.findtext("player1") or "Player 1")
         player_b = root.attrib.get("player2", root.findtext("player2") or "Player 2")
         match_length = int(root.attrib.get("matchLength", root.findtext("matchLength") or "0"))
-        positions: List[ImportedPosition] = []
+        positions: list[ImportedPosition] = []
 
         games = root.findall(".//game") or [root]
         for g_idx, game_el in enumerate(games, start=1):
@@ -123,7 +122,7 @@ def parse_bgf_bytes(data: bytes, filename: str = "match.bgf") -> ImportedMatch:
                 after_board, steps = apply_move_notation(curr_board, recorded)
                 legal = generate_legal_moves(curr_board, dice)
 
-                cands: List[CandidateMoveData] = []
+                cands: list[CandidateMoveData] = []
                 for ci, cel in enumerate(mv_el.findall(".//candidate"), start=1):
                     c_mv = cel.attrib.get("move", cel.text or "").strip()
                     if not c_mv:

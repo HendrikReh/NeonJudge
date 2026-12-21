@@ -16,11 +16,10 @@ from __future__ import annotations
 import asyncio
 import json
 import re
-from datetime import datetime, timezone
-from functools import lru_cache
+from datetime import UTC, datetime
+from functools import cache
 from pathlib import Path
 from string import Template
-from typing import List, Optional, Tuple
 
 from sqlalchemy.orm import Session
 
@@ -46,12 +45,12 @@ from .metrics import ConfusionMatrices, normalize_split
 _JUDGE_PROMPT_DIR = Path(__file__).resolve().parent.parent / "prompts" / "judge"
 
 
-@lru_cache(maxsize=None)
+@cache
 def _judge_template(name: str) -> Template:
     return Template((_JUDGE_PROMPT_DIR / f"{name}.md").read_text(encoding="utf-8").rstrip("\n"))
 
 
-def build_default_judge_prompt(failure_mode: Optional[FailureMode] = None) -> str:
+def build_default_judge_prompt(failure_mode: FailureMode | None = None) -> str:
     """Strictly binary PASS/FAIL judge rubric, from app/prompts/judge/*.md."""
     if failure_mode is None:
         return _judge_template("overall").template
@@ -63,7 +62,7 @@ def build_default_judge_prompt(failure_mode: Optional[FailureMode] = None) -> st
     )
 
 
-def _human_error_label(rev: ResponseReview, failure_mode_id: Optional[int]) -> Optional[bool]:
+def _human_error_label(rev: ResponseReview, failure_mode_id: int | None) -> bool | None:
     """
     Ground-truth binary human error label for confusion-matrix validation:
     - True  = Error present (Positive / FAIL)
@@ -80,9 +79,9 @@ def _human_error_label(rev: ResponseReview, failure_mode_id: Optional[int]) -> O
 
 def select_train_few_shot_examples(
     session: ReviewSession,
-    failure_mode_id: Optional[int],
-    max_examples: Optional[int] = None,
-) -> List[dict]:
+    failure_mode_id: int | None,
+    max_examples: int | None = None,
+) -> list[dict]:
     """
     Select balanced PASS/FAIL few-shot calibration examples STRICTLY from the `train` split.
     Never pulls examples from `dev` or `test` splits to prevent evaluation leakage.
@@ -92,8 +91,8 @@ def select_train_few_shot_examples(
     if max_examples <= 0:
         return []
 
-    train_fails: List[dict] = []
-    train_passes: List[dict] = []
+    train_fails: list[dict] = []
+    train_passes: list[dict] = []
 
     for rev in session.reviews:
         item = rev.response.benchmark_item
@@ -118,7 +117,7 @@ def select_train_few_shot_examples(
             train_passes.append(example)
 
     # Interleave FAIL and PASS examples evenly up to max_examples
-    selected: List[dict] = []
+    selected: list[dict] = []
     fi = pi = 0
     while len(selected) < max_examples and (fi < len(train_fails) or pi < len(train_passes)):
         if fi < len(train_fails) and len(selected) < max_examples:
@@ -137,7 +136,7 @@ def format_cube_stakes(
     cube_value: int,
     cube_owner: int = 0,
     crawford: bool = False,
-    board: Optional[BoardState] = None,
+    board: BoardState | None = None,
 ) -> str:
     """Authoritative deterministic cube and match-stakes summary for the LLM judge."""
     cube = max(1, int(cube_value or 1))
@@ -146,7 +145,7 @@ def format_cube_stakes(
     gammon = 2 * cube
     bg = 3 * cube
 
-    gammon_notes: List[str] = []
+    gammon_notes: list[str] = []
     if board is not None:
         you_off = max(0, 15 - sum(v for v in board.points if v > 0))
         opp_off = max(0, 15 - sum(-v for v in board.points if v < 0))
@@ -189,7 +188,7 @@ def format_cube_stakes(
 
 def build_judge_user_prompt(
     rev: ResponseReview,
-    few_shot_examples: List[dict],
+    few_shot_examples: list[dict],
 ) -> str:
     """Build the per-trace user prompt for the LLM judge including train-only few-shot examples."""
     resp = rev.response
@@ -216,7 +215,7 @@ def build_judge_user_prompt(
         board=board,
     )
 
-    sections: List[str] = []
+    sections: list[str] = []
     if few_shot_examples:
         sections.append("## Human Calibration Examples (from train split only)")
         for idx, ex in enumerate(few_shot_examples, start=1):
@@ -260,13 +259,13 @@ def build_judge_user_prompt(
     return "\n".join(sections)
 
 
-def parse_judge_json(raw_text: str) -> Tuple[Optional[str], str]:
+def parse_judge_json(raw_text: str) -> tuple[str | None, str]:
     """Parse strictly binary PASS/FAIL verdict and reasoning from judge LLM output."""
     text = (raw_text or "").strip()
     if not text:
         return None, "Judge returned empty output."
 
-    candidates: List[str] = [text]
+    candidates: list[str] = [text]
     fenced = re.search(r"```(?:json)?\s*(\{.*?\})\s*```", text, flags=re.DOTALL | re.IGNORECASE)
     if fenced:
         candidates.insert(0, fenced.group(1))
@@ -298,7 +297,7 @@ def parse_judge_json(raw_text: str) -> Tuple[Optional[str], str]:
     return None, f"Unparseable judge output: {text[:200]}"
 
 
-def _run_mock_judge(rev: ResponseReview, failure_mode: Optional[FailureMode]) -> LLMCallResult:
+def _run_mock_judge(rev: ResponseReview, failure_mode: FailureMode | None) -> LLMCallResult:
     """Deterministic, zero-cost mock judge for CI tests and offline workflow demos."""
     resp = rev.response
     text = (resp.response_text or "").strip()
@@ -310,7 +309,7 @@ def _run_mock_judge(rev: ResponseReview, failure_mode: Optional[FailureMode]) ->
         payload = {"verdict": "FAIL", "reasoning": "Empty response with no visible coaching explanation."}
         return LLMCallResult(response_text=json.dumps(payload), latency_ms=5, tokens_per_sec=200.0, cost_usd=0.0)
 
-    reasons: List[str] = []
+    reasons: list[str] = []
     code = canonical_code(failure_mode.code) if failure_mode else "OVERALL"
 
     if code in ("OVERALL", "PERSPECTIVE_CONFUSION", "BOARD_HALLUC"):
@@ -341,7 +340,7 @@ async def _invoke_judge_model(
     system_prompt: str,
     user_prompt: str,
     rev: ResponseReview,
-    failure_mode: Optional[FailureMode],
+    failure_mode: FailureMode | None,
 ) -> LLMCallResult:
     prov = req.judge_provider.lower()
     if prov == "mock":
@@ -363,7 +362,7 @@ async def execute_llm_judge_run(db: Session, req: LLMJudgeRunRequest) -> LLMJudg
     if not session:
         raise ValueError(f"Review session {req.session_id} not found")
 
-    failure_mode: Optional[FailureMode] = None
+    failure_mode: FailureMode | None = None
     if req.failure_mode_id is not None:
         failure_mode = (
             db.query(FailureMode)
@@ -388,7 +387,7 @@ async def execute_llm_judge_run(db: Session, req: LLMJudgeRunRequest) -> LLMJudg
 
     # Nothing is written until every judge call has returned: an open write transaction would hold
     # SQLite's write lock for minutes and make reviewers' saves and experiment runs fail (GitHub #39).
-    started_at = datetime.now(timezone.utc)
+    started_at = datetime.now(UTC)
     judge_run = LLMJudgeRun(
         session_id=session.id,
         benchmark_id=session.benchmark_id,
@@ -430,10 +429,10 @@ async def execute_llm_judge_run(db: Session, req: LLMJudgeRunRequest) -> LLMJudg
     )
 
     had_error = False
-    verdicts: List[LLMJudgeVerdict] = []
+    verdicts: list[LLMJudgeVerdict] = []
     for (rev, _), call_res in zip(targets, results):
         err_msg = call_res.error_message
-        verdict: Optional[str] = None
+        verdict: str | None = None
         reasoning = ""
         if err_msg:
             had_error = True
@@ -464,7 +463,7 @@ async def execute_llm_judge_run(db: Session, req: LLMJudgeRunRequest) -> LLMJudg
     return judge_run
 
 
-def compute_judge_validation(judge_run: LLMJudgeRun, failure_mode: Optional[FailureMode] = None) -> dict:
+def compute_judge_validation(judge_run: LLMJudgeRun, failure_mode: FailureMode | None = None) -> dict:
     """
     Compute confusion matrices, TPR (failure recall), TNR (pass specificity), and FP/FN
     disagreements across `all`, `train`, `dev`, and `test` splits for:
@@ -473,7 +472,7 @@ def compute_judge_validation(judge_run: LLMJudgeRun, failure_mode: Optional[Fail
     """
     judge_cm = ConfusionMatrices()
     combined_cm = ConfusionMatrices()
-    verdict_rows: List[dict] = []
+    verdict_rows: list[dict] = []
 
     for jv in judge_run.verdicts:
         rev = jv.review
@@ -552,7 +551,7 @@ def compute_judge_validation(judge_run: LLMJudgeRun, failure_mode: Optional[Fail
     }
 
 
-def summarize_session_judge_runs(db: Session, session: ReviewSession) -> List[dict]:
+def summarize_session_judge_runs(db: Session, session: ReviewSession) -> list[dict]:
     """Validation summaries (TPR/TNR, confusion matrices, verdicts) for every judge run in a session, newest first."""
     modes = {
         m.id: m
