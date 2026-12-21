@@ -28,7 +28,7 @@ interface Props {
 
 export const ExpertReviewPage: React.FC<Props> = ({ sessionId, onOpenAnalytics, onLabeledChange }) => {
   const review = useReviewSession(sessionId, onLabeledChange);
-  const { session, flash, runAndReload } = review;
+  const { session, flash, runAndPatch, runAndReload } = review;
 
   const [itemIdx, setItemIdx] = useState(0);
   const [activeReviewId, setActiveReviewId] = useState<number | null>(null);
@@ -106,7 +106,7 @@ export const ExpertReviewPage: React.FC<Props> = ({ sessionId, onOpenAnalytics, 
     const selected = pendingAnno.text;
     setPendingAnno(null);
     window.getSelection()?.removeAllRanges();
-    runAndReload(() => api.addAnnotation(reviewId, { selected_text: selected, category, comment }), `Tagged span as "${category}"`);
+    runAndPatch(async () => [await api.addAnnotation(reviewId, { selected_text: selected, category, comment })], `Tagged span as "${category}"`);
   };
 
   useReviewShortcuts({
@@ -214,7 +214,7 @@ export const ExpertReviewPage: React.FC<Props> = ({ sessionId, onOpenAnalytics, 
                     y: Math.min(window.innerHeight - 250, Math.max(16, clientY + 12)),
                   })
                 }
-                onDeleteAnnotation={id => runAndReload(() => api.deleteAnnotation(id))}
+                onDeleteAnnotation={id => runAndPatch(async () => [await api.deleteAnnotation(id)])}
                 onInspectPrompt={() => setPromptInspectReview(rev)}
                 onNoteBlur={note => review.saveNote(rev, note)}
                 onNonModelIssue={value => review.setNonModelIssue(rev, value)}
@@ -249,7 +249,12 @@ export const ExpertReviewPage: React.FC<Props> = ({ sessionId, onOpenAnalytics, 
           positionNumber={itemIdx + 1}
           gradingLocked={gradingLocked}
           onClose={() => setShowRankModal(false)}
-          onRank={(reviewId, rank) => runAndReload(() => api.saveRankings(session.id, currentBlock.item.id, [{ review_id: reviewId, rank_order: rank }]))}
+          onRank={(reviewId, rank) =>
+            runAndPatch(async () => {
+              const ranking = [{ review_id: reviewId, rank_order: rank }];
+              return (await api.saveRankings(session.id, currentBlock.item.id, ranking)).reviews;
+            })
+          }
           onOpenAnalytics={() => {
             setShowRankModal(false);
             onOpenAnalytics();

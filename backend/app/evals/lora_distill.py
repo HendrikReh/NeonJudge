@@ -20,9 +20,9 @@ import hashlib
 import json
 import re
 from pathlib import Path
-from typing import Callable, Dict, Iterable, List, Optional, Sequence, Set, Tuple
+from typing import Callable, Dict, List, Optional, Sequence, Set, Tuple
 
-from ..engine.xgid import decode_xgid, encode_xgid
+from ..engine.xgid import canonical_xgid, decode_xgid
 from ..parsers import SUPPORTED_EXTENSIONS, parse_match_file
 from .code_checks import run_code_checks
 
@@ -37,20 +37,7 @@ _SYSTEM_USER_RE = re.compile(
 
 def canonical_xgid_and_board_key(xgid: str) -> Tuple[str, str]:
     """Return `(canonical_xgid, board_only_key)` after normalizing turn-on-roll orientation."""
-    dec = decode_xgid(xgid)
-    board, cube_owner, score_player, score_opp = dec.on_roll_view()
-    canon = encode_xgid(
-        board,
-        cube_value=dec.cube_value,
-        cube_owner=cube_owner,
-        turn=1,
-        dice=dec.dice,
-        score_player=score_player,
-        score_opp=score_opp,
-        crawford=dec.crawford,
-        match_length=dec.match_length,
-        max_cube=dec.max_cube,
-    )
+    canon = canonical_xgid(xgid)
     board_key = canon.split(":", 1)[0]
     return canon, board_key
 

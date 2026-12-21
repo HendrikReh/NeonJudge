@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { api } from '../api/client';
-import type { FailureModeData } from '../types';
+import { useLatest } from '../hooks/useLatest';
+import type { ClusterSuggestion, FailureModeData, Severity, TaxonomyNote } from '../types';
 import { BUTTON_PRIMARY, CARD, FIELD, INSET, cx } from '../components/ui/primitives';
 
 interface Props {
@@ -9,26 +10,29 @@ interface Props {
 
 export const AxialCodingPage: React.FC<Props> = ({ benchmarkId }) => {
   const [modes, setModes] = useState<FailureModeData[]>([]);
-  const [notes, setNotes] = useState<any[]>([]);
+  const [notes, setNotes] = useState<TaxonomyNote[]>([]);
   const [stats, setStats] = useState({ total: 0, unclustered: 0 });
-  const [suggestions, setSuggestions] = useState<any[]>([]);
+  const [suggestions, setSuggestions] = useState<ClusterSuggestion[]>([]);
   const [code, setCode] = useState('');
   const [name, setName] = useState('');
   const [definition, setDefinition] = useState('');
-  const [severity, setSeverity] = useState<'blocker' | 'tolerable'>('blocker');
+  const [severity, setSeverity] = useState<Severity>('blocker');
   const [msg, setMsg] = useState('');
 
-  const load = async () => {
+  const latest = useLatest(benchmarkId);
+
+  const load = useCallback(async () => {
     if (!benchmarkId) return;
-    const data = await api.getTaxonomy(benchmarkId);
-    setModes(data.failure_modes);
-    setNotes(data.open_notes);
-    setStats({ total: data.total_labeled_traces, unclustered: data.unclustered_failed_count });
-  };
+    await latest(api.getTaxonomy(benchmarkId), data => {
+      setModes(data.failure_modes);
+      setNotes(data.open_notes);
+      setStats({ total: data.total_labeled_traces, unclustered: data.unclustered_failed_count });
+    });
+  }, [benchmarkId, latest]);
 
   useEffect(() => {
     load().catch(() => {});
-  }, [benchmarkId]);
+  }, [load]);
 
   const handleAddMode = async () => {
     if (!benchmarkId || !name.trim()) return;
@@ -56,7 +60,7 @@ export const AxialCodingPage: React.FC<Props> = ({ benchmarkId }) => {
     );
   };
 
-  const handleAcceptSuggestion = async (s: any) => {
+  const handleAcceptSuggestion = async (s: ClusterSuggestion) => {
     if (!benchmarkId) return;
     let targetMode = modes.find(m => m.code === s.code);
     if (!targetMode) {
@@ -111,11 +115,14 @@ export const AxialCodingPage: React.FC<Props> = ({ benchmarkId }) => {
             {suggestions.map(s => (
               <div key={s.code} className={cx(INSET, 'space-y-2')}>
                 <div className="flex items-center justify-between">
-                  <span className="font-semibold">{s.name}</span>
+                  <span className="font-semibold">
+                    {s.name}
+                    {s.already_exists && <span className="ml-2 font-normal text-slate-400">adds to {s.code}</span>}
+                  </span>
                   <span className="font-mono text-slate-400">{s.matching_review_ids.length} trace(s)</span>
                 </div>
                 <p className="text-slate-400">{s.definition}</p>
-                {s.sample_notes.map((sn: string, idx: number) => (
+                {s.sample_notes.map((sn, idx) => (
                   <div key={idx} className="italic text-slate-300 border-l-2 border-slate-700 pl-2">"{sn}"</div>
                 ))}
                 <div className="flex justify-end gap-2 pt-1">
@@ -162,7 +169,7 @@ export const AxialCodingPage: React.FC<Props> = ({ benchmarkId }) => {
             <input value={name} onChange={e => setName(e.target.value)} placeholder="Failure mode name (e.g. Miscounts return shots)" className={FIELD} />
             <div className="flex gap-2">
               <input value={code} onChange={e => setCode(e.target.value)} placeholder="CODE (optional)" className="w-36 rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 font-mono" />
-              <select value={severity} onChange={e => setSeverity(e.target.value as any)} className="flex-1 rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5">
+              <select value={severity} onChange={e => setSeverity(e.target.value as Severity)} className="flex-1 rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5">
                 <option value="blocker">Blocker (fails Blocker Pass-All)</option>
                 <option value="tolerable">Tolerable (tracked separately)</option>
               </select>
@@ -202,7 +209,7 @@ export const AxialCodingPage: React.FC<Props> = ({ benchmarkId }) => {
                   <div className="text-slate-200">{n.open_coding_note || <span className="italic text-slate-500">(No journal text)</span>}</div>
                   {n.annotations?.length > 0 && (
                     <div className="flex flex-wrap gap-1.5">
-                      {n.annotations.map((a: any) => (
+                      {n.annotations.map(a => (
                         <span key={a.id} className="px-2 py-0.5 rounded bg-slate-900 border border-slate-700 text-slate-300">
                           [{a.category}] "{a.selected_text.slice(0, 48)}"
                         </span>

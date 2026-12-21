@@ -58,6 +58,7 @@ def seed_default_prompt(eng) -> None:
 
 # Columns added after a table first shipped: create_all() never alters existing tables.
 _ADDED_COLUMNS = {
+    "experiment_runs": {"run_error": "TEXT"},
     "llm_responses": {"sample_index": "INTEGER NOT NULL DEFAULT 0", "move_choice_json": "TEXT"},
 }
 

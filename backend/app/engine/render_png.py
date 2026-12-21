@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import hashlib
+import os
+import tempfile
 from pathlib import Path
 from typing import List, Optional, Tuple
 
@@ -133,5 +135,14 @@ def render_board_png(
                 draw.ellipse([x2 - 9, y2 - 9, x2 + 9, y2 + 9], fill="#dc2626", outline="#fecaca", width=2)
                 draw.text((x2 - 3, y2 - 6), "*", fill="#ffffff", font=font)
 
-    img.save(out_path, format="PNG")
+    # Runs render side by side: write elsewhere, then rename, so no reader ever opens a half-written image.
+    fd, tmp_name = tempfile.mkstemp(dir=output_dir, prefix=".board_", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "wb") as tmp:
+            img.save(tmp, format="PNG")
+        os.chmod(tmp_name, 0o644)  # mkstemp creates 0600; keep the mode a plain save gives
+        os.replace(tmp_name, out_path)
+    except BaseException:
+        Path(tmp_name).unlink(missing_ok=True)
+        raise
     return out_path

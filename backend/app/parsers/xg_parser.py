@@ -2,24 +2,24 @@
 
 from __future__ import annotations
 
-import json
 import math
 import struct
 import zlib
+from collections import Counter
 from typing import Dict, List, Optional, Sequence, Tuple
 
 from ..engine.analysis import (
     CandidateMoveData,
     away_count,
-    candidate_from_notation,
     make_candidate,
     normalize_zero,
     summarize_analysis,
 )
 from ..engine.board import BoardState
-from ..engine.moves import MoveStep, apply_move_notation, format_steps_notation, generate_legal_moves
-from ..engine.xgid import decode_xgid, encode_xgid
+from ..engine.moves import MoveStep, apply_pair, format_steps_notation, generate_legal_moves
+from ..engine.xgid import encode_xgid
 from .base import ImportedMatch, ImportedPosition
+from .json_export import load_export_json, parse_json_export
 
 # XG SaveRecord entry types (standard eXtreme Gammon binary format)
 XG_HEADER_MATCH = 0
@@ -29,6 +29,8 @@ XG_MOVE = 3
 XG_FOOTER_GAME = 4
 XG_FOOTER_MATCH = 5
 XG_RECORD_SIZE = 2560
+# Unreadable records are skipped but counted: a lost cube or game record also leaves later scores or cubes wrong.
+_UNREADABLE = (struct.error, ValueError)
 
 
 def _decode_xg_move_array(raw_moves: Sequence[int], board: BoardState) -> Tuple[str, BoardState, List[MoveStep]]:
@@ -47,19 +49,9 @@ def _decode_xg_move_array(raw_moves: Sequence[int], board: BoardState) -> Tuple[
         raw_to = raw_moves[i + 1]
         if raw_from < 0 or raw_from > 24:
             break
-        f_pt = 25 if raw_from == 24 else raw_from + 1
-        t_pt = 0 if raw_to < 0 else (raw_to + 1 if raw_to <= 23 else 0)
-        if curr.points[f_pt] <= 0:
-            continue
-        hit = False
-        curr.points[f_pt] -= 1
-        if 1 <= t_pt <= 24:
-            if curr.points[t_pt] == -1:
-                curr.points[t_pt] = 0
-                curr.points[0] -= 1
-                hit = True
-            curr.points[t_pt] += 1
-        steps.append(MoveStep(from_pt=f_pt, to_pt=t_pt, hit=hit))
+        step = apply_pair(curr, raw_from + 1, raw_to + 1 if 0 <= raw_to <= 23 else 0)
+        if step is not None:
+            steps.append(step)
     return format_steps_notation(steps), curr, steps
 
 
@@ -95,6 +87,7 @@ def _parse_xg_save_records(stream: bytes, filename: str) -> ImportedMatch:
     cube_value = 1
     cube_owner_global = 0
     positions: List[ImportedPosition] = []
+    skipped: Counter[str] = Counter()
 
     offset = 0
     total = len(stream)
@@ -116,8 +109,8 @@ def _parse_xg_save_records(stream: bytes, filename: str) -> ImportedMatch:
                 ml = struct.unpack_from("<i", rec, 92)[0]
                 if 0 <= ml <= 100:
                     match_length = ml
-            except Exception:
-                pass
+            except _UNREADABLE:
+                skipped["match"] += 1
 
         elif entry_type == XG_HEADER_GAME:
             game_num += 1
@@ -127,8 +120,8 @@ def _parse_xg_save_records(stream: bytes, filename: str) -> ImportedMatch:
             try:
                 score_a, score_b = struct.unpack_from("<ii", rec, 12)
                 crawford = bool(rec[20])
-            except Exception:
-                pass
+            except _UNREADABLE:
+                skipped["game"] += 1
 
         elif entry_type == XG_CUBE:
             try:
@@ -136,8 +129,8 @@ def _parse_xg_save_records(stream: bytes, filename: str) -> ImportedMatch:
                 if double_flag == 1 and take_flag == 1:
                     cube_value *= 2
                     cube_owner_global = -1 if cube_active >= 0 else 1
-            except Exception:
-                pass
+            except _UNREADABLE:
+                skipped["cube"] += 1
 
         elif entry_type == XG_MOVE:
             try:
@@ -242,8 +235,8 @@ def _parse_xg_save_records(stream: bytes, filename: str) -> ImportedMatch:
                             candidates=summary.candidates,
                         )
                     )
-            except Exception:
-                pass
+            except _UNREADABLE:
+                skipped["move"] += 1
 
         offset += XG_RECORD_SIZE
 
@@ -254,101 +247,11 @@ def _parse_xg_save_records(stream: bytes, filename: str) -> ImportedMatch:
         player_b=player_b,
         match_length=match_length,
         positions=positions,
-        raw_metadata={"parser": "xg_binary_parser", "records_scanned": offset // XG_RECORD_SIZE},
-    )
-
-
-def load_export_json(text: str) -> dict:
-    """Python's JSON reader accepts NaN and Infinity; engine exports that contain them mean "no value"."""
-    return json.loads(text, parse_constant=lambda _name: None)
-
-
-def _parse_xg_json_export(payload: dict, filename: str) -> ImportedMatch:
-    """Support JSON-serialized XG analysis exports (e.g. from xgdatatools/XG text export)."""
-    player_a = payload.get("player_a", "Player 1")
-    player_b = payload.get("player_b", "Player 2")
-    match_length = int(payload.get("match_length", 0))
-    positions: List[ImportedPosition] = []
-
-    for idx, item in enumerate(payload.get("positions", []), start=1):
-        xgid_str = item["xgid"]
-        xp = decode_xgid(xgid_str)
-        board, cube_owner, score_p, score_o = xp.on_roll_view()
-        dice = tuple(item.get("dice", xp.dice))
-        canon_xgid = encode_xgid(
-            board=board,
-            cube_value=xp.cube_value,
-            cube_owner=cube_owner,
-            turn=1,
-            dice=(int(dice[0]), int(dice[1])),
-            score_player=score_p,
-            score_opp=score_o,
-            crawford=xp.crawford,
-            match_length=xp.match_length or match_length,
-            max_cube=xp.max_cube,
-        )
-        recorded = item.get("recorded_move", "Cannot move")
-        rec_board, _ = apply_move_notation(board, recorded)
-        legal = generate_legal_moves(board, (int(dice[0]), int(dice[1])))
-
-        cands: List[CandidateMoveData] = [
-            candidate_from_notation(
-                board,
-                ci,
-                c["move"],
-                equity=normalize_zero(round(float(c["equity"]), 3)) if c.get("equity") is not None else None,
-                diff=normalize_zero(round(float(c["diff"]), 3)) if c.get("diff") is not None else None,
-                win_pct=c.get("win_pct"),
-                gammon_pct=c.get("gammon_pct"),
-                bg_pct=c.get("bg_pct"),
-            )
-            for ci, c in enumerate(item.get("candidates", []), start=1)
-        ]
-        # Export already ranks candidates; keep its order, diffs and any explicit equity_loss.
-        summary = summarize_analysis(
-            cands,
-            "xg",
-            recorded,
-            rec_board,
-            rerank=False,
-            equity_loss=item.get("equity_loss"),
-            fallback_to_played=False,
-        )
-
-        eff_ml = xp.match_length or match_length
-        away_p = away_count(eff_ml, score_p)
-        away_o = away_count(eff_ml, score_o)
-        positions.append(
-            ImportedPosition(
-                game_num=int(item.get("game_num", 1)),
-                move_num=int(item.get("move_num", idx)),
-                player_name=item.get("player_name", player_a),
-                board=board,
-                xgid=canon_xgid,
-                dice=(int(dice[0]), int(dice[1])),
-                match_length=eff_ml,
-                away_player=away_p,
-                away_opp=away_o,
-                crawford=xp.crawford,
-                cube_value=xp.cube_value,
-                cube_owner=cube_owner,
-                recorded_move=recorded,
-                best_move=summary.best_move,
-                equity_loss=summary.equity_loss,
-                legal_move_count=len(legal),
-                analysis_source=summary.analysis_source,
-                candidates=summary.candidates,
-            )
-        )
-
-    return ImportedMatch(
-        filename=filename,
-        format="xg",
-        player_a=player_a,
-        player_b=player_b,
-        match_length=match_length,
-        positions=positions,
-        raw_metadata={"parser": "xg_json_export"},
+        raw_metadata={
+            "parser": "xg_binary_parser",
+            "records_scanned": offset // XG_RECORD_SIZE,
+            "skipped_records": dict(skipped),
+        },
     )
 
 
@@ -361,7 +264,7 @@ def parse_xg_bytes(data: bytes, filename: str = "match.xg") -> ImportedMatch:
     """
     stripped = data.lstrip()
     if stripped.startswith(b"{"):
-        return _parse_xg_json_export(load_export_json(stripped.decode("utf-8")), filename)
+        return parse_json_export(load_export_json(stripped.decode("utf-8")), filename)
 
     stream = data
     # Rich Game Header starts with b'RGMH'

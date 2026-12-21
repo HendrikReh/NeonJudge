@@ -2,16 +2,23 @@ import type {
   AppMeta,
   BenchmarkItemData,
   BenchmarkSummary,
+  ClusterSuggestion,
   ExperimentRunSummary,
   FailureModeData,
-  InlineAnnotationData,
+  ImportedMatchSummary,
+  JudgeRun,
   MatchSummary,
   PositionData,
   PromptTemplateData,
   PromptTextFields,
   ProviderSettings,
   ResponseReviewData,
+  RevealPolicy,
   ReviewSessionDetail,
+  ReviewSessionSummary,
+  SessionAnalytics,
+  Severity,
+  TaxonomyWorkspace,
 } from '../types';
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
@@ -38,7 +45,7 @@ export const api = {
   importMatch: async (file: File) => {
     const fd = new FormData();
     fd.append('file', file);
-    return request<MatchSummary>('/api/matches/import', { method: 'POST', body: fd });
+    return request<ImportedMatchSummary>('/api/matches/import', { method: 'POST', body: fd });
   },
   listMatchPositions: (matchId: number, params: { hide_forced?: boolean; contact_only?: boolean; min_equity_loss?: number }) => {
     const qs = new URLSearchParams();
@@ -142,25 +149,13 @@ export const api = {
 
   // Reviews (Blinded Open Coding & Binary Pass/Fail)
   listSessions: (benchmarkId?: number) =>
-    request<
-      Array<{
-        id: number;
-        benchmark_id: number;
-        name: string;
-        blind_mode: boolean;
-        reveal_policy: string;
-        status: string;
-        total_traces: number;
-        labeled_traces: number;
-        human_pass_count: number;
-      }>
-    >(`/api/reviews/sessions${benchmarkId ? `?benchmark_id=${benchmarkId}` : ''}`),
+    request<ReviewSessionSummary[]>(`/api/reviews/sessions${benchmarkId ? `?benchmark_id=${benchmarkId}` : ''}`),
   /** run_ids limits the session to those runs' responses; omit it to review every run of the benchmark. */
   createSession: (payload: {
     benchmark_id: number;
     name: string;
     blind_mode: boolean;
-    reveal_policy: string;
+    reveal_policy: RevealPolicy;
     run_ids?: number[];
   }) =>
     request<{ id: number; total_traces: number }>('/api/reviews/sessions', {
@@ -175,16 +170,17 @@ export const api = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     }),
+  /** Annotation and ranking calls return the updated review(s), so the page need not reload the session. */
   addAnnotation: (reviewId: number, payload: { selected_text: string; category: string; comment: string }) =>
-    request<InlineAnnotationData>(`/api/reviews/${reviewId}/annotations`, {
+    request<ResponseReviewData>(`/api/reviews/${reviewId}/annotations`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     }),
   deleteAnnotation: (annotationId: number) =>
-    request(`/api/reviews/annotations/${annotationId}`, { method: 'DELETE' }),
+    request<ResponseReviewData>(`/api/reviews/annotations/${annotationId}`, { method: 'DELETE' }),
   saveRankings: (sessionId: number, itemId: number, rankings: Array<{ review_id: number; rank_order: number }>) =>
-    request(`/api/reviews/sessions/${sessionId}/items/${itemId}/rank`, {
+    request<{ reviews: ResponseReviewData[] }>(`/api/reviews/sessions/${sessionId}/items/${itemId}/rank`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ rankings }),
@@ -196,24 +192,8 @@ export const api = {
 
   // Axial Coding Taxonomy
   getTaxonomy: (benchmarkId: number) =>
-    request<{
-      benchmark_id: number;
-      failure_modes: FailureModeData[];
-      open_notes: Array<{
-        review_id: number;
-        session_id: number;
-        blind_alias: string;
-        verdict: string | null;
-        open_coding_note: string;
-        non_model_issue: boolean;
-        failure_mode_ids: number[];
-        code_eval_passed: boolean;
-        annotations: InlineAnnotationData[];
-      }>;
-      total_labeled_traces: number;
-      unclustered_failed_count: number;
-    }>(`/api/taxonomy/${benchmarkId}`),
-  createFailureMode: (benchmarkId: number, payload: { code: string; name: string; definition: string; severity: string }) =>
+    request<TaxonomyWorkspace>(`/api/taxonomy/${benchmarkId}`),
+  createFailureMode: (benchmarkId: number, payload: { code: string; name: string; definition: string; severity: Severity }) =>
     request<FailureModeData>(`/api/taxonomy/${benchmarkId}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -227,27 +207,17 @@ export const api = {
       body: JSON.stringify({ failure_mode_id: failureModeId, review_ids: reviewIds }),
     }),
   suggestClusters: (benchmarkId: number) =>
-    request<{
-      suggestions: Array<{
-        code: string;
-        name: string;
-        severity: string;
-        definition: string;
-        already_exists: boolean;
-        matching_review_ids: number[];
-        sample_notes: string[];
-      }>;
-    }>(`/api/taxonomy/${benchmarkId}/suggest-clusters`, { method: 'POST' }),
+    request<{ suggestions: ClusterSuggestion[] }>(`/api/taxonomy/${benchmarkId}/suggest-clusters`, { method: 'POST' }),
 
   // Analytics & LLM-as-Judge Validation
-  getSessionAnalytics: (sessionId: number) => request<any>(`/api/analytics/session/${sessionId}`),
+  getSessionAnalytics: (sessionId: number) => request<SessionAnalytics>(`/api/analytics/session/${sessionId}`),
   getDefaultJudgePrompt: (failureModeId?: number | null) =>
     request<{ failure_mode_id: number | null; prompt_template: string }>(
       `/api/judges/default-prompt${failureModeId ? `?failure_mode_id=${failureModeId}` : ''}`
     ),
-  listJudgeRuns: (sessionId: number) => request<any[]>(`/api/judges/session/${sessionId}`),
+  listJudgeRuns: (sessionId: number) => request<JudgeRun[]>(`/api/judges/session/${sessionId}`),
   runLLMJudge: (payload: Record<string, unknown>) =>
-    request<any>('/api/judges/run', {
+    request<JudgeRun>('/api/judges/run', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),

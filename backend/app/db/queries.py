@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Optional, TypeVar
 
 from fastapi import HTTPException
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm import Query, Session, selectinload
 
 from .models import BenchmarkItem, LLMResponse, ResponseReview, ReviewSession
 
@@ -38,3 +38,22 @@ def session_with_traces_or_404(db: Session, session_id: int) -> ReviewSession:
     if session is None:
         raise HTTPException(status_code=404, detail="Review session not found")
     return session
+
+
+def benchmark_reviews(db: Session, benchmark_id: int, *, with_evidence: bool = False) -> Query[ResponseReview]:
+    """
+    Every review of a benchmark, across its sessions. `with_evidence` also loads each review's
+    annotations and its response's code-check result, in a few IN-queries instead of two per review.
+    """
+    q = (
+        db.query(ResponseReview)
+        .join(ReviewSession, ResponseReview.session_id == ReviewSession.id)
+        .filter(ReviewSession.benchmark_id == benchmark_id)
+        .order_by(ResponseReview.id.asc())
+    )
+    if with_evidence:
+        q = q.options(
+            selectinload(ResponseReview.annotations),
+            selectinload(ResponseReview.response).load_only(LLMResponse.code_eval_passed),
+        )
+    return q

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { api } from './api/client';
 import { AnalyticsDashboardPage } from './pages/AnalyticsDashboardPage';
 import { AxialCodingPage } from './pages/AxialCodingPage';
@@ -6,7 +6,7 @@ import { ExperimentRunnerPage } from './pages/ExperimentRunnerPage';
 import { ExpertReviewPage } from './pages/ExpertReviewPage';
 import { ImportPickerPage } from './pages/ImportPickerPage';
 import { PromptsPage } from './pages/PromptsPage';
-import type { BenchmarkSummary } from './types';
+import type { BenchmarkSummary, ReviewSessionSummary } from './types';
 
 type TabKey = 'import' | 'prompts' | 'runner' | 'review' | 'axial' | 'analytics';
 
@@ -14,26 +14,26 @@ export const App: React.FC = () => {
   const [tab, setTab] = useState<TabKey>('review');
   const [benchmarks, setBenchmarks] = useState<BenchmarkSummary[]>([]);
   const [activeBenchmarkId, setActiveBenchmarkId] = useState<number | null>(null);
-  const [sessions, setSessions] = useState<any[]>([]);
+  const [sessions, setSessions] = useState<ReviewSessionSummary[]>([]);
   const [activeSessionId, setActiveSessionId] = useState<number | null>(null);
   const [seeding, setSeeding] = useState(false);
 
-  const refreshBenchmarks = async () => {
+  const refreshBenchmarks = useCallback(async () => {
     const bms = await api.listBenchmarks();
     setBenchmarks(bms);
-    if (bms.length && !activeBenchmarkId) setActiveBenchmarkId(bms[0].id);
-  };
+    if (bms.length) setActiveBenchmarkId(prev => prev ?? bms[0].id);
+  }, []);
 
-  const refreshSessions = async (bmId?: number | null) => {
+  const refreshSessions = useCallback(async (bmId?: number | null) => {
     const s = await api.listSessions(bmId ?? undefined);
     setSessions(s);
-    if (s.length && !activeSessionId) setActiveSessionId(s[0].id);
-  };
+    if (s.length) setActiveSessionId(prev => prev ?? s[0].id);
+  }, []);
 
   useEffect(() => {
     refreshBenchmarks().catch(() => {});
     refreshSessions().catch(() => {});
-  }, []);
+  }, [refreshBenchmarks, refreshSessions]);
 
   const handleSeedDemo = async () => {
     setSeeding(true);

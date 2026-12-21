@@ -40,7 +40,8 @@ MODEL_LEVEL_SECTIONS = (
 
 # Per-run aggregates of the experiment run list that pair with what an unrevealed review shows:
 # its provider-error notice (error_count, first_error) and its code-check badge (code_eval_pass_count).
-RUN_PAIRABLE_FIELDS = ("error_count", "first_error", "code_eval_pass_count")
+# run_error is free text that can quote a response or a provider.
+RUN_PAIRABLE_FIELDS = ("error_count", "first_error", "code_eval_pass_count", "run_error")
 
 EXPORT_LOCK_DETAIL = (
     "This blind review session is not finalized. Exports contain model identities, "

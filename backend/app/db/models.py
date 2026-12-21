@@ -148,6 +148,8 @@ class ExperimentRun(Base):
     framing_mode: Mapped[str] = mapped_column(String(32), default="contrast")
     params_json: Mapped[str] = mapped_column(Text, default="{}")
     status: Mapped[str] = mapped_column(String(32), default="completed")
+    # Why a `failed` run stopped (redacted). Provider errors are stored per response instead.
+    run_error: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=_utcnow)
 
     benchmark: Mapped["Benchmark"] = relationship(back_populates="runs")

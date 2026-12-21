@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from dataclasses import asdict, dataclass, fields
 from pathlib import Path
-from typing import List, Optional, Tuple
+from typing import Iterable, List, Optional, Tuple
 
 from ..engine.board import BoardState
 from .representations import render_board_representation
@@ -27,6 +27,17 @@ CHOOSE_MOVE_SYSTEM_PROMPT = (
 CHOOSE_MOVE = "choose_move"
 # Board formats that show the target play cannot be used when the model must find it.
 CHOOSE_MOVE_EXCLUDED_REPS = ("before_after_diff",)
+
+
+def check_choose_move(prompt_modes: Iterable[str], board_reps: Iterable[str]) -> None:
+    """Raise ValueError when a blind move-selection run would show the answer (launches and trace imports)."""
+    if set(prompt_modes) != {"position_only"}:
+        raise ValueError("choose_move runs are position_only: engine analysis would reveal the best play")
+    leaking = sorted(set(board_reps) & set(CHOOSE_MOVE_EXCLUDED_REPS))
+    if leaking:
+        raise ValueError(f"choose_move cannot use {', '.join(leaking)}: that board format shows the target play")
+
+
 # Board formats a run can use, with the label the Experiment Runner shows (served by GET /api/meta).
 BOARD_REPS = {
     "structured_points": "Structured Point List (No Raw XGID)",

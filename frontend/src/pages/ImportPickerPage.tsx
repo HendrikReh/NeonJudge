@@ -1,7 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { api } from '../api/client';
 import { BackgammonBoardSVG } from '../components/board/BackgammonBoardSVG';
-import type { BenchmarkSummary, MatchSummary, PositionData } from '../types';
+import { useDebounced, useLatest } from '../hooks/useLatest';
+import type { BenchmarkSummary, DatasetSplit, ItemFraming, MatchSummary, PositionData } from '../types';
 import { BUTTON_PRIMARY, CARD, FIELD, cx } from '../components/ui/primitives';
 
 const ARCHETYPES = [
@@ -14,6 +15,14 @@ const ARCHETYPES = [
   'Race / Bearoff',
   'Match-Score Critical',
 ];
+
+/** Warn when the .xg parser had to skip records: their moves are missing, and later scores or cubes may be off. */
+function skippedNotice(skipped: Record<string, number>): string {
+  const total = Object.values(skipped).reduce((sum, n) => sum + n, 0);
+  if (!total) return '';
+  const byType = Object.entries(skipped).map(([type, n]) => `${n} ${type}`).join(', ');
+  return ` Warning: ${total} unreadable record(s) skipped (${byType}); moves may be missing, and later scores or cube values may be wrong.`;
+}
 
 interface Props {
   benchmarks: BenchmarkSummary[];
@@ -35,6 +44,8 @@ export const ImportPickerPage: React.FC<Props> = ({
   const [hideForced, setHideForced] = useState(true);
   const [contactOnly, setContactOnly] = useState(false);
   const [minEqLoss, setMinEqLoss] = useState('');
+  const minEqLossFilter = useDebounced(minEqLoss, 250);
+  const latestPositions = useLatest();
   const [gnubgAvail, setGnubgAvail] = useState(false);
   const [statusMsg, setStatusMsg] = useState('');
   const [uploading, setUploading] = useState(false);
@@ -42,37 +53,34 @@ export const ImportPickerPage: React.FC<Props> = ({
 
   // Curate bookmark form
   const [newBmName, setNewBmName] = useState('');
-  const [framing, setFraming] = useState<'contrast' | 'single_best'>('contrast');
-  const [split, setSplit] = useState<'train' | 'dev' | 'test'>('dev');
+  const [framing, setFraming] = useState<ItemFraming>('contrast');
+  const [split, setSplit] = useState<DatasetSplit>('dev');
   const [tags, setTags] = useState<string[]>(['Prime']);
   const [conceptsText, setConceptsText] = useState('');
 
-  const loadMatches = async () => {
+  const loadMatches = useCallback(async () => {
     const ms = await api.listMatches();
     setMatches(ms);
-    if (ms.length && !selectedMatchId) setSelectedMatchId(ms[0].id);
-  };
+    if (ms.length) setSelectedMatchId(prev => prev ?? ms[0].id);
+  }, []);
 
   useEffect(() => {
     loadMatches().catch(() => {});
     api.gnubgStatus().then(r => setGnubgAvail(r.available)).catch(() => {});
-  }, []);
+  }, [loadMatches]);
 
   useEffect(() => {
     if (!selectedMatchId) return;
-    api
-      .listMatchPositions(selectedMatchId, {
-        hide_forced: hideForced,
-        contact_only: contactOnly,
-        min_equity_loss: minEqLoss ? Number(minEqLoss) : undefined,
-      })
-      .then(list => {
-        setPositions(list);
-        if (list.length) setSelectedPos(list[0]);
-        else setSelectedPos(null);
-      })
-      .catch(err => setStatusMsg(String(err)));
-  }, [selectedMatchId, hideForced, contactOnly, minEqLoss]);
+    const request = api.listMatchPositions(selectedMatchId, {
+      hide_forced: hideForced,
+      contact_only: contactOnly,
+      min_equity_loss: minEqLossFilter ? Number(minEqLossFilter) : undefined,
+    });
+    latestPositions(request, list => {
+      setPositions(list);
+      setSelectedPos(list[0] ?? null);
+    }).catch(err => setStatusMsg(String(err)));
+  }, [selectedMatchId, hideForced, contactOnly, minEqLossFilter, latestPositions]);
 
   const handleUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -83,7 +91,7 @@ export const ImportPickerPage: React.FC<Props> = ({
       const m = await api.importMatch(file);
       await loadMatches();
       setSelectedMatchId(m.id);
-      setStatusMsg(`Imported ${m.filename} (${m.format.toUpperCase()}) — ${m.position_count} positions extracted.`);
+      setStatusMsg(`Imported ${m.filename} (${m.format.toUpperCase()}) — ${m.position_count} positions extracted.${skippedNotice(m.skipped_records)}`);
     } catch (err) {
       setStatusMsg(`Import error: ${err instanceof Error ? err.message : String(err)}`);
     } finally {
@@ -341,14 +349,14 @@ export const ImportPickerPage: React.FC<Props> = ({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="text-slate-400 block mb-1">Question Framing</label>
-                    <select value={framing} onChange={e => setFraming(e.target.value as any)} className={FIELD}>
+                    <select value={framing} onChange={e => setFraming(e.target.value as ItemFraming)} className={FIELD}>
                       <option value="contrast">Contrast: Why Best Move beats Alternative</option>
                       <option value="single_best">Single: Why Target Move is correct</option>
                     </select>
                   </div>
                   <div>
                     <label className="text-slate-400 block mb-1">Dataset Split (for TPR/TNR Validation)</label>
-                    <select value={split} onChange={e => setSplit(e.target.value as any)} className={FIELD}>
+                    <select value={split} onChange={e => setSplit(e.target.value as DatasetSplit)} className={FIELD}>
                       <option value="train">train (10–20%: few-shot / prompt examples)</option>
                       <option value="dev">dev (40–45%: judge tuning &amp; iteration)</option>
                       <option value="test">test (40–45%: untouched final check)</option>

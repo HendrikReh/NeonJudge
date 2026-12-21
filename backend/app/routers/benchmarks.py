@@ -10,9 +10,10 @@ from sqlalchemy.orm import Session
 from ..db.database import get_db
 from ..db.models import Benchmark, BenchmarkItem, Position
 from ..db.queries import get_or_404
+from ..db.rows import benchmark_item_row
 from ..db.schemas import BenchmarkCreate, BenchmarkItemCreate, BenchmarkItemUpdate
+from ..db.serializers import serialize_position
 from ..seed_stratified import seed_stratified_benchmark, seed_xg_v2_benchmark
-from .matches import _serialize_position
 
 router = APIRouter(prefix="/api/benchmarks", tags=["benchmarks"])
 
@@ -36,12 +37,12 @@ def serialize_item(item: BenchmarkItem) -> dict:
         "position_id": item.position_id,
         **item_labels(item),
         "target_move": item.resolved_target,
-        "position": _serialize_position(item.position),
+        "position": serialize_position(item.position),
     }
 
 
 def _serialize_export_input(item: BenchmarkItem) -> dict:
-    pos_data = _serialize_position(item.position)
+    pos_data = serialize_position(item.position)
     dice_pair = item.position.dice_pair or (0, 0)
     return {
         "benchmark_item_id": item.id,
@@ -149,15 +150,15 @@ def add_benchmark_item(benchmark_id: int, req: BenchmarkItemCreate, db: Session 
     get_or_404(db, Benchmark, benchmark_id, "Benchmark")
     pos = get_or_404(db, Position, req.position_id, "Position")
 
-    item = BenchmarkItem(
-        benchmark_id=benchmark_id,
-        position=pos,
+    item = benchmark_item_row(
+        benchmark_id,
+        pos,
         framing_mode=req.framing_mode,
         dataset_split=req.dataset_split,
         target_move=req.target_move,
         contrast_move=req.contrast_move,
-        archetype_tags_json=json.dumps(req.archetype_tags),
-        gold_checklist_json=json.dumps([g.model_dump() for g in req.gold_checklist]),
+        archetype_tags=req.archetype_tags,
+        gold_checklist=[g.model_dump() for g in req.gold_checklist],
         expert_reference_note=req.expert_reference_note,
     )
     item.target_move = item.resolved_target

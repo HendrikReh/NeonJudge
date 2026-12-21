@@ -87,20 +87,24 @@ def compact_candidates(board: BoardState, candidates: List[dict]) -> List[dict]:
     return out
 
 
+def candidates_without_boards(candidates: List[dict]) -> List[dict]:
+    """Stored candidates as the API returns them, minus `resulting_board` (cheap: nothing is replayed)."""
+    drop = ("resulting_board", "steps", "after_points")
+    return [{**{k: v for k, v in c.items() if k not in drop}, "steps": c.get("steps") or []} for c in candidates]
+
+
 def expand_candidates(board: BoardState, candidates: List[dict]) -> List[dict]:
     """Stored candidates with `resulting_board` rebuilt: from `after_points`, else by replaying the steps."""
     out = []
-    for c in candidates:
+    for c, expanded in zip(candidates, candidates_without_boards(candidates), strict=True):
         if "after_points" in c:
             after = BoardState(list(c["after_points"]))
         elif c.get("resulting_board") and not c.get("steps"):
             after = BoardState.from_dict(c["resulting_board"])
         else:
             after = _replay(board, c)
-        expanded = {k: v for k, v in c.items() if k not in ("resulting_board", "steps", "after_points")}
-        expanded["resulting_board"] = after.to_dict()
-        expanded["steps"] = c.get("steps") or []
-        out.append(expanded)
+        steps = expanded.pop("steps")
+        out.append({**expanded, "resulting_board": after.to_dict(), "steps": steps})
     return out
 
 

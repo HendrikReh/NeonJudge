@@ -318,15 +318,20 @@ def update_review(review_id: int, req: ReviewUpdateRequest, db: Session = Depend
     if req.rank_order is not None:
         rev.rank_order = req.rank_order
 
+    return _saved_review(db, rev)
+
+
+def _saved_review(db: Session, rev: ResponseReview) -> dict:
+    """Commit and return the review as the page shows it, so the client need not reload the session."""
     db.commit()
     db.refresh(rev)
-    revealed = _is_item_revealed(rev.session, rev.response.benchmark_item_id)
-    return _serialize_review(rev, revealed=revealed)
+    return _serialize_review(rev, revealed=_is_item_revealed(rev.session, rev.response.benchmark_item_id))
 
 
 @router.post("/{review_id}/annotations")
 def add_inline_annotation(review_id: int, req: InlineAnnotationCreate, db: Session = Depends(get_db)):
-    get_or_404(db, ResponseReview, review_id, "Review")
+    """Add an annotation and return its updated review."""
+    rev = get_or_404(db, ResponseReview, review_id, "Review")
     anno = InlineAnnotation(
         review_id=review_id,
         start_offset=req.start_offset,
@@ -336,25 +341,16 @@ def add_inline_annotation(review_id: int, req: InlineAnnotationCreate, db: Sessi
         comment=req.comment,
     )
     db.add(anno)
-    db.commit()
-    db.refresh(anno)
-    return {
-        "id": anno.id,
-        "review_id": anno.review_id,
-        "start_offset": anno.start_offset,
-        "end_offset": anno.end_offset,
-        "selected_text": anno.selected_text,
-        "category": anno.category,
-        "comment": anno.comment,
-    }
+    return _saved_review(db, rev)
 
 
 @router.delete("/annotations/{annotation_id}")
 def delete_inline_annotation(annotation_id: int, db: Session = Depends(get_db)):
+    """Delete an annotation and return its updated review."""
     anno = get_or_404(db, InlineAnnotation, annotation_id, "Annotation")
+    rev = anno.review
     db.delete(anno)
-    db.commit()
-    return {"deleted": annotation_id}
+    return _saved_review(db, rev)
 
 
 @router.post("/sessions/{session_id}/items/{item_id}/rank")
@@ -367,16 +363,24 @@ def save_position_rankings(
     session = get_or_404(db, ReviewSession, session_id, "Session")
     if _grading_locked(session, item_id):
         raise HTTPException(status_code=409, detail=POST_REVEAL_LOCK_DETAIL)
-    for entry in req.rankings:
-        rev = (
-            db.query(ResponseReview)
-            .filter(ResponseReview.id == entry.review_id, ResponseReview.session_id == session_id)
-            .first()
+    """Save rankings and return the reviews they changed."""
+    ranks = {entry.review_id: entry.rank_order for entry in req.rankings}
+    reviews = (
+        db.query(ResponseReview)
+        .join(LLMResponse, ResponseReview.response_id == LLMResponse.id)
+        .filter(
+            ResponseReview.id.in_(ranks),
+            ResponseReview.session_id == session_id,
+            LLMResponse.benchmark_item_id == item_id,
         )
-        if rev and rev.response.benchmark_item_id == item_id:
-            rev.rank_order = entry.rank_order
+        .order_by(ResponseReview.id.asc())
+        .all()
+    )
+    for rev in reviews:
+        rev.rank_order = ranks[rev.id]
     db.commit()
-    return {"ok": True}
+    revealed = _is_item_revealed(session, item_id)
+    return {"reviews": [_serialize_review(rev, revealed=revealed) for rev in reviews]}
 
 
 @router.post("/sessions/{session_id}/items/{item_id}/reveal")

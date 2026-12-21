@@ -35,25 +35,11 @@ def _apply_single_die(board: BoardState, from_pt: int, die: int) -> Optional[Tup
         # Cannot land on opponent point (>= 2 opponent checkers)
         if board.points[to_pt] <= -2:
             return None
-        nxt = board.clone()
-        nxt.points[from_pt] -= 1
-        hit = False
-        if nxt.points[to_pt] == -1:
-            nxt.points[to_pt] = 0
-            nxt.points[0] -= 1  # Opponent to bar
-            hit = True
-        nxt.points[to_pt] += 1
-        return nxt, MoveStep(from_pt=from_pt, to_pt=to_pt, hit=hit)
-
-    # Bearing off (to_pt <= 0)
-    if not board.all_in_home_board():
-        return None
-    highest = board.highest_player_point()
-    if to_pt == 0 or from_pt == highest:
-        nxt = board.clone()
-        nxt.points[from_pt] -= 1
-        return nxt, MoveStep(from_pt=from_pt, to_pt=0, hit=False)
-    return None
+    elif not board.all_in_home_board() or (to_pt < 0 and from_pt != board.highest_player_point()):
+        return None  # bearing off needs every checker home; a larger die only takes the highest point
+    nxt = board.clone()
+    step = apply_pair(nxt, from_pt, max(0, to_pt))
+    return (nxt, step) if step is not None else None
 
 
 def generate_legal_moves(board: BoardState, dice: Tuple[int, int]) -> List[Tuple[List[MoveStep], BoardState]]:
@@ -185,7 +171,7 @@ def parse_move_notation(notation: str) -> List[Tuple[int, int]]:
     return steps
 
 
-def _apply_pair(curr: BoardState, from_pt: int, to_pt: int) -> Optional[MoveStep]:
+def apply_pair(curr: BoardState, from_pt: int, to_pt: int) -> Optional[MoveStep]:
     """Move one checker in place (hitting a lone opponent blot); None if there is nothing to move."""
     if from_pt < 1 or from_pt > 25 or curr.points[from_pt] <= 0:
         return None
@@ -210,7 +196,7 @@ def apply_move_notation(board: BoardState, notation: str) -> Tuple[BoardState, L
     Handles both single-die steps and combined multi-die steps (e.g., `13/8` on 3-2).
     """
     curr = board.clone()
-    applied = (_apply_pair(curr, f, t) for f, t in parse_move_notation(notation))
+    applied = (apply_pair(curr, f, t) for f, t in parse_move_notation(notation))
     return curr, [s for s in applied if s is not None]
 
 
@@ -218,7 +204,7 @@ def apply_steps(board: BoardState, steps: List[dict]) -> BoardState:
     """Replay stored step dicts ({"from", "to", ...}) on `board` and return the resulting board."""
     curr = board.clone()
     for st in steps:
-        _apply_pair(curr, int(st["from"]), int(st["to"]))
+        apply_pair(curr, int(st["from"]), int(st["to"]))
     return curr
 
 

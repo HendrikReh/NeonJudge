@@ -40,6 +40,7 @@ from ..prompts.templates import format_match_label
 from ..runners.base import LLMCallResult
 from ..runners.orchestrator import call_with_retry
 from ..runners.registry import call_provider
+from .failure_modes import canonical_code
 from .metrics import ConfusionMatrices, normalize_split
 
 _JUDGE_PROMPT_DIR = Path(__file__).resolve().parent.parent / "prompts" / "judge"
@@ -310,12 +311,12 @@ def _run_mock_judge(rev: ResponseReview, failure_mode: Optional[FailureMode]) ->
         return LLMCallResult(response_text=json.dumps(payload), latency_ms=5, tokens_per_sec=200.0, cost_usd=0.0)
 
     reasons: List[str] = []
-    code = (failure_mode.code.upper() if failure_mode else "OVERALL")
+    code = canonical_code(failure_mode.code) if failure_mode else "OVERALL"
 
-    if code in ("OVERALL", "PERSPECTIVE_CONFUSION", "BOARD_HALLUC", "BLOT_HALLUC"):
+    if code in ("OVERALL", "PERSPECTIVE_CONFUSION", "BOARD_HALLUC"):
         if "7-point prime" in lower or "landing point in his home board" in lower or "zero blots" in lower:
             reasons.append("Hallucinated board structure or confused perspective.")
-    if code in ("OVERALL", "SCORE_BLIND", "SCORE_OMIT"):
+    if code in ("OVERALL", "SCORE_BLIND"):
         if ("dmp" in tags and "won gammon" in lower) or (
             any(t in tags for t in ("gammon-go", "gammon-save", "dmp", "crawford", "match-score critical"))
             and not any(k in lower for k in ("dmp", "gammon", "crawford", "away", "score", "match"))

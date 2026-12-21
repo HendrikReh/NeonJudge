@@ -15,7 +15,7 @@ from ..engine.analysis import (
     summarize_analysis,
 )
 from ..engine.board import BoardState
-from ..engine.moves import MoveStep, format_steps_notation, generate_legal_moves
+from ..engine.moves import MoveStep, apply_pair, format_steps_notation, generate_legal_moves
 from ..engine.xgid import encode_xgid
 from .base import ImportedMatch, ImportedPosition
 
@@ -48,19 +48,11 @@ def _decode_sgf_move(code: str, is_white: bool, board: BoardState) -> Tuple[Tupl
     curr = board.clone()
     steps: List[MoveStep] = []
     for i in range(0, len(mv_chars) - 1, 2):
-        f_pt = _sgf_char_to_point(mv_chars[i], is_white)
-        t_pt = _sgf_char_to_point(mv_chars[i + 1], is_white)
-        if f_pt == 0 or curr.points[f_pt] <= 0:
-            continue
-        hit = False
-        curr.points[f_pt] -= 1
-        if t_pt > 0:
-            if curr.points[t_pt] == -1:
-                curr.points[t_pt] = 0
-                curr.points[0] -= 1
-                hit = True
-            curr.points[t_pt] += 1
-        steps.append(MoveStep(from_pt=f_pt, to_pt=t_pt, hit=hit))
+        step = apply_pair(
+            curr, _sgf_char_to_point(mv_chars[i], is_white), _sgf_char_to_point(mv_chars[i + 1], is_white)
+        )
+        if step is not None:
+            steps.append(step)
     notation = format_steps_notation(steps)
     return dice, notation, curr, steps
 

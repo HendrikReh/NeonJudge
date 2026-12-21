@@ -65,18 +65,28 @@ export interface MatchSummary {
   position_count: number;
 }
 
+/** POST /api/matches/import: the match plus the .xg records that could not be read, counted by type. */
+export interface ImportedMatchSummary extends Omit<MatchSummary, 'imported_at'> {
+  skipped_records: Record<string, number>;
+}
+
 export interface GoldConcept {
   id: string;
   text: string;
   core: boolean;
 }
 
+export type ItemFraming = 'single_best' | 'contrast';
+export type DatasetSplit = 'train' | 'dev' | 'test';
+export type Severity = 'blocker' | 'tolerable';
+export type RevealPolicy = 'per_position' | 'strict_blind';
+
 export interface BenchmarkItemData {
   id: number;
   benchmark_id: number;
   position_id: number;
-  framing_mode: 'single_best' | 'contrast';
-  dataset_split: 'train' | 'dev' | 'test';
+  framing_mode: ItemFraming;
+  dataset_split: DatasetSplit;
   target_move: string;
   contrast_move: string | null;
   archetype_tags: string[];
@@ -101,7 +111,7 @@ export interface FailureModeData {
   code: string;
   name: string;
   definition: string;
-  severity: 'blocker' | 'tolerable';
+  severity: Severity;
   count?: number;
 }
 
@@ -195,13 +205,25 @@ export interface ReviewSessionDetail {
   benchmark_id: number;
   name: string;
   blind_mode: boolean;
-  reveal_policy: 'per_position' | 'strict_blind';
+  reveal_policy: RevealPolicy;
   status: string;
   total_traces: number;
   labeled_traces: number;
   open_coding_target: number;
   failure_modes: FailureModeData[];
   items: ReviewSessionItemBlock[];
+}
+
+export interface ReviewSessionSummary {
+  id: number;
+  benchmark_id: number;
+  name: string;
+  blind_mode: boolean;
+  reveal_policy: RevealPolicy;
+  status: string;
+  total_traces: number;
+  labeled_traces: number;
+  human_pass_count: number;
 }
 
 export interface HoverInspect {
@@ -254,6 +276,7 @@ export interface ExperimentRunSummary {
   source_app?: string | null;
   imported?: boolean;
   status: ExperimentRunStatus;
+  run_error: string | null; // why a failed run stopped; null while hidden by an open blind session
   created_at: string;
   total_items: number;
   n_samples: number;
@@ -283,11 +306,180 @@ export interface AppMeta {
   version: string;
   board_reps: Array<{ id: string; label: string }>;
   choose_move_blocked: string[];
+  providers: string[];
   defaults: {
     model: { temperature: number; max_tokens: number };
     judge: { temperature: number; max_tokens: number };
+    judge_run: { provider: string; model_id: string; few_shot_count: number };
     omlx_base_url: string;
     mock_models: string[];
   };
   ui: { run_poll_interval_ms: number };
+}
+
+/** An open-coding journal entry in Axial Coding Studio. */
+export interface TaxonomyNote {
+  review_id: number;
+  session_id: number;
+  blind_alias: string;
+  verdict: 'pass' | 'fail' | null;
+  open_coding_note: string;
+  non_model_issue: boolean;
+  failure_mode_ids: number[];
+  code_eval_passed: boolean;
+  annotations: Array<Pick<InlineAnnotationData, 'id' | 'selected_text' | 'category' | 'comment'>>;
+}
+
+export interface TaxonomyWorkspace {
+  benchmark_id: number;
+  failure_modes: FailureModeData[];
+  open_notes: TaxonomyNote[];
+  total_labeled_traces: number;
+  unclustered_failed_count: number;
+}
+
+export interface ClusterSuggestion {
+  code: string;
+  name: string;
+  severity: Severity;
+  definition: string;
+  already_exists: boolean;
+  matching_review_ids: number[];
+  sample_notes: string[];
+}
+
+/** A 95% confidence interval in percent. */
+export type Interval = [number, number] | null;
+
+export type SplitKey = 'all' | DatasetSplit;
+
+/** Positive = error present (human FAIL). Rates are null when a split has no such labels. */
+export interface ConfusionMatrix<Disagreement> {
+  tp: number;
+  fp: number;
+  tn: number;
+  fn: number;
+  tpr: number | null;
+  tnr: number | null;
+  disagreements: Disagreement[];
+}
+
+export type SplitValidation<Disagreement> = Record<SplitKey, ConfusionMatrix<Disagreement>>;
+
+interface DisagreementBase {
+  type: 'FP' | 'FN';
+  review_id: number;
+  model_id?: string; // absent while a blind session is open
+  dataset_split: DatasetSplit;
+  open_coding_note: string;
+}
+
+export interface CodeDisagreement extends DisagreementBase {
+  blind_alias: string;
+  human_verdict: 'pass' | 'fail';
+  code_eval_passed: boolean;
+}
+
+export interface JudgeDisagreement extends DisagreementBase {
+  human_verdict: 'pass' | 'fail';
+  judge_verdict: 'pass' | 'fail';
+  judge_reasoning: string;
+}
+
+/** Blind move selection results of one configuration. */
+export interface MoveSelectionStats {
+  choices: number;
+  scored: number;
+  best_rate: number;
+  avg_equity_loss: number | null;
+  blunder_rate: number;
+  blunder_rate_ci: Interval;
+  illegal_rate: number;
+  missing_rate: number;
+  blunder_threshold: number;
+}
+
+/** Pass rates of any group of responses (a configuration, board format, prompt mode or archetype). */
+export interface PassRateRow {
+  total: number;
+  labeled: number;
+  items: number;
+  samples_per_item: number;
+  ci: Record<'human_pass_rate' | 'code_eval_pass_rate' | 'blocker_pass_all_rate' | 'full_pass_all_rate', Interval>;
+  human_pass_rate: number;
+  code_eval_pass_rate: number;
+  blocker_pass_all_rate: number;
+  full_pass_all_rate: number;
+  concepts_hit_pct: number;
+  win_rate: number;
+  avg_tps: number;
+  avg_latency_ms: number;
+  total_cost_usd: number;
+  cost_per_100_usd: number;
+  move_selection: MoveSelectionStats | null;
+}
+
+export interface LeaderboardRow extends PassRateRow {
+  provider: string;
+  model_id: string;
+  prompt_mode: string;
+  board_rep: string;
+  framing_mode: string;
+  prompt_label: string;
+}
+
+export interface FailureParetoRow {
+  id: number;
+  code: string;
+  name: string;
+  severity: Severity;
+  count: number;
+  by_model?: Record<string, number>; // absent while a blind session is open
+}
+
+export interface ArchetypeRow {
+  archetype: string;
+  models: Array<PassRateRow & { archetype: string; model_id: string }>;
+}
+
+/** GET /api/analytics/session/{id}. The per-model sections are empty while `identities_hidden`. */
+export interface SessionAnalytics {
+  session_id: number;
+  session_name: string;
+  status: string;
+  total_traces: number;
+  labeled_traces: number;
+  non_model_issue_count: number;
+  identities_hidden: boolean;
+  leaderboard: LeaderboardRow[];
+  code_check_breakdown: Array<{ id: string; name: string; passed: number; total: number; pass_rate: number }>;
+  failure_pareto: FailureParetoRow[];
+  representation_ablation: Array<PassRateRow & { board_rep: string }>;
+  prompt_mode_ablation: Array<PassRateRow & { prompt_mode: string }>;
+  prompt_version_ablation: Array<PassRateRow & { prompt_label: string }>;
+  archetype_matrix: ArchetypeRow[];
+  evaluator_validation: SplitValidation<CodeDisagreement>;
+}
+
+/** One LLM-as-Judge run with its validation against the human labels. */
+export interface JudgeRun {
+  id: number;
+  session_id: number;
+  benchmark_id: number;
+  failure_mode_id: number | null;
+  failure_mode_code: string;
+  failure_mode_name: string;
+  name: string;
+  judge_provider: string;
+  judge_model_id: string;
+  prompt_template: string;
+  few_shot_count: number;
+  target_splits: DatasetSplit[];
+  status: string;
+  created_at: string;
+  total_judged: number;
+  error_count: number;
+  total_cost_usd: number;
+  validation: SplitValidation<JudgeDisagreement>;
+  combined_validation: SplitValidation<never>;
 }
