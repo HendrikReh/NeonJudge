@@ -25,17 +25,24 @@ export function isShortcutEvent(e: Pick<KeyboardEvent, 'target' | 'metaKey' | 'c
  * Keyboard-first grading flow (Hamel: P/F/N/E keep the reviewer in flow).
  * P/F verdict · N/→ next · ← previous · E journal · B/A board view · V arrows · O orientation · R rank · Esc close.
  */
-export function useReviewShortcuts(h: Handlers) {
+export function useReviewShortcuts(handlers: Handlers) {
+  // The listeners are attached once and read the handlers of the latest render, so none can be stale.
+  const latest = useRef(handlers);
+  useEffect(() => {
+    latest.current = handlers;
+  });
   const pendingFocusNoteId = useRef<number | null>(null);
 
   useEffect(() => {
     const step = (delta: number) => {
+      const h = latest.current;
       if (!h.queue.length) return;
       const idx = h.queue.findIndex(r => r.review_id === h.activeReview?.review_id);
       h.onActivate(h.queue[(idx + delta + h.queue.length) % h.queue.length].review_id);
     };
     const onKey = (e: KeyboardEvent) => {
       if (!isShortcutEvent(e)) return;
+      const h = latest.current;
       const k = e.key.toLowerCase();
       if (k === 'p' && h.activeReview) h.onVerdict(h.activeReview, 'pass');
       else if (k === 'f' && h.activeReview) h.onVerdict(h.activeReview, 'fail');
@@ -57,7 +64,7 @@ export function useReviewShortcuts(h: Handlers) {
       if (e.key.toLowerCase() === 'e' && pendingFocusNoteId.current !== null) {
         const targetId = pendingFocusNoteId.current;
         pendingFocusNoteId.current = null;
-        h.focusNote(targetId);
+        latest.current.focusNote(targetId);
       }
     };
     window.addEventListener('keydown', onKey);
@@ -66,5 +73,5 @@ export function useReviewShortcuts(h: Handlers) {
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('keyup', onKeyUp);
     };
-  }, [h.activeReview, h.queue]);
+  }, []);
 }

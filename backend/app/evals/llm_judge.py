@@ -430,7 +430,7 @@ async def execute_llm_judge_run(db: Session, req: LLMJudgeRunRequest) -> LLMJudg
 
     had_error = False
     verdicts: list[LLMJudgeVerdict] = []
-    for (rev, _), call_res in zip(targets, results):
+    for (rev, _), call_res in zip(targets, results, strict=True):
         err_msg = call_res.error_message
         verdict: str | None = None
         reasoning = ""

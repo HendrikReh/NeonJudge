@@ -68,6 +68,7 @@ cd backend
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -e ".[dev]"
+ruff check .
 pytest -v tests
 ```
 
@@ -75,6 +76,7 @@ pytest -v tests
 ```bash
 cd frontend
 npm install
+npm run lint
 npm run typecheck
 npm test
 npm run build

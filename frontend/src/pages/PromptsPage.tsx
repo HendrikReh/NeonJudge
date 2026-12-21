@@ -136,6 +136,7 @@ export const PromptsPage: React.FC = () => {
 
   useEffect(() => {
     refresh().catch(err => setErrorMsg(err instanceof Error ? err.message : String(err)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- load once; `refresh` changes with every selection
   }, []);
 
   const handleSave = async () => {

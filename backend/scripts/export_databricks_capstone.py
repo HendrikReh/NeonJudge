@@ -234,7 +234,7 @@ def _write_jsonl(path: Path, rows: list[dict[str, Any]]) -> int:
 def _fetch_all(conn: sqlite3.Connection, sql: str) -> list[dict[str, Any]]:
     cur = conn.execute(sql)
     cols = [d[0] for d in cur.description]
-    return [dict(zip(cols, row)) for row in cur.fetchall()]
+    return [dict(zip(cols, row, strict=True)) for row in cur.fetchall()]
 
 
 def _render_benchmark_boards(

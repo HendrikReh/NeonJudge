@@ -79,7 +79,7 @@ def test_real_gnubg_sgf_and_mat_bit_for_bit_parity():
     assert mat.format == "mat"
     assert len(sgf.positions) == len(mat.positions) == 5
 
-    for sp, mp in zip(sgf.positions, mat.positions):
+    for sp, mp in zip(sgf.positions, mat.positions, strict=True):
         assert sp.board.points == mp.board.points
         assert sp.dice == mp.dice
         assert sp.xgid == mp.xgid

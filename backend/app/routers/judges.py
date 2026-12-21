@@ -45,7 +45,7 @@ async def run_llm_judge(req: LLMJudgeRunRequest, db: Session = Depends(get_db)):
     try:
         jr = await execute_llm_judge_run(db, req)
     except ValueError as exc:
-        raise HTTPException(status_code=404, detail=str(exc))
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
 
     fm = (
         db.query(FailureMode).filter(FailureMode.id == jr.failure_mode_id).first()

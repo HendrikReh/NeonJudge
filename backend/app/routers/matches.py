@@ -35,7 +35,7 @@ def import_match(file: UploadFile = File(...), db: Session = Depends(get_db)):
     try:
         parsed = parse_match_file(data, filename)
     except Exception as exc:
-        raise HTTPException(status_code=400, detail=f"Failed to parse {filename}: {exc}")
+        raise HTTPException(status_code=400, detail=f"Failed to parse {filename}: {exc}") from exc
 
     match_row = Match(
         filename=parsed.filename,
@@ -121,7 +121,7 @@ def analyze_position_gnubg(
     try:
         candidates = analyze_position_with_gnubg(pos.xgid, board, dice, ply=ply)
     except RuntimeError as exc:
-        raise HTTPException(status_code=503, detail=str(exc))
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
 
     pos.candidates_json = json.dumps(compact_candidates(board, candidates))
     pos.analysis_source = f"gnubg_{ply}ply"
