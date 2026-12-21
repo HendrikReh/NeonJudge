@@ -223,23 +223,40 @@ For a complete empirical walkthrough of this NeonDojo ↔ NeonJudge loop—inclu
 
 ---
 
-## Leak-Free MLX LoRA Distillation (`Qwen4-35B-A3B-4bit`)
+## MLX LoRA distillation
 
-When prompt and context engineering hit an active-parameter reasoning ceiling on a compact local model, use `backend/scripts/lora_distill.py` (`app.evals.lora_distill`) to build a **strictly leak-free** MLX LoRA training set from real match corpora:
+Before paying for teacher responses, audit the full source directory offline. Include the original benchmark matches so the audit can verify their XGIDs. It excludes complete dev/test matches and renamed copies, then compares each candidate and its legal successors in both orientations against all benchmark items and the held-out matches.
 
-1. **Extract leak-free positions** (automatically excluding every `dev` and `test` XGID and board-layout signature from built-in benchmarks):
+```bash
+python backend/scripts/lora_distill.py audit \
+  --xg-dir sample_data --out backend/data/lora_pilot/manifest.json
+```
+
+In the bundled corpus, eight of nine matches contribute dev/test positions. Of the 16 remaining candidates, two overlap known benchmark items. The other 14 come from a single match. This audit is for review only. The formatter refuses it. Collect independent matches and freeze disjoint train, validation and test sources before generating labels. Check external suite archives separately. The legacy extraction filter checks only position identity, and the formatter's random validation fraction cannot ensure match separation.
+
+1. **Extract positions from independently screened matches.** The five displayed engine candidates include the played contrast move even when it ranked lower. The manifest retains its original rank.
    ```bash
    python backend/scripts/lora_distill.py extract \
-     --xg-dir sample_data \
+     --xg-dir /path/to/independent/train \
      --min-blunder 0.030 \
      --out /tmp/lora_distill_inputs.json
    ```
 2. **Generate teacher traces through NeonDojo's exact production prompt pipeline** (`neonjudge_eval --inputs /tmp/lora_distill_inputs.json --prompt-mode engine_grounded --out /tmp/lora_teacher_traces.json`) so train and serving prompt formats match byte-for-byte.
-3. **Filter through holdout + 100%-TNR code checks + optional calibrated Binary Judge PASS IDs** and emit `train.jsonl`, `valid.jsonl`, and a 64 GB Apple Silicon `mlx_lora_config.yaml`:
+3. **Filter and check sequence lengths.** Run `format` in the same MLX-LM environment you will use for training (tested with `mlx-lm==0.32.2`). Supply the local model directory containing the tokenizer and chat template. The holdout, code and optional judge filters run first.
+
    ```bash
    python backend/scripts/lora_distill.py format \
+     --model "/path/to/gemma-4-31B-it-MLX-4bit" \
      --manifest /tmp/lora_distill_inputs.json \
      --traces /tmp/lora_teacher_traces.json \
+     --max-seq-length 4096 \
      --out-dir backend/data/lora_distill
    ```
+
+   MLX tokenizes every retained training and validation chat with `mask_prompt: true`, including the assistant reply and template tokens. This uses the local tokenizer only. The default limit of 4,096 tokens also sets `max_seq_length` in the generated YAML. The command reports the maximum prompt and full sequence lengths for each split.
+
+   If a reply would be cut off, the command reports the number of oversized examples and the longest sequence. An empty training set, invalid mask or mismatch between the generation prefix and the full chat also stops the export. A template that inserts an empty thought channel only during generation can otherwise mask the first answer tokens. Existing files stay untouched on validation failure. Shorten the inputs or increase the limit within your memory budget, then rerun `format`. Regenerate the dataset whenever you change the model, template or limit.
+
+   A successful export writes `train.jsonl`, `valid.jsonl` and `mlx_lora_config.yaml`. The configuration directs training to save adapters under the output directory. Use a separate output directory for each model.
+
 4. **Fine-tune with `mlx-lm`** (`python -m mlx_lm.lora --config backend/data/lora_distill/mlx_lora_config.yaml`), serve the adapted model in oMLX, and evaluate strictly on Benchmark #5's held-out `test` split.

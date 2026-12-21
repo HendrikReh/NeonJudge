@@ -1,6 +1,12 @@
 """Tests for leak-free MLX LoRA distillation extraction and trace filtering."""
 
+import json
+import sys
 from pathlib import Path
+
+import pytest
+
+from scripts import lora_distill as cli
 
 from app.evals.lora_distill import (
     canonical_xgid_and_board_key,
@@ -10,7 +16,11 @@ from app.evals.lora_distill import (
     load_holdout_signatures,
     render_mlx_lora_config,
     split_rendered_prompt,
+    validate_mlx_sequences,
 )
+from app.evals.lora_pilot import board_family, prepare_pilot
+from app.engine.board import BoardState
+from app.engine.moves import generate_legal_moves
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SAMPLE_DIR = REPO_ROOT / "sample_data"
@@ -132,3 +142,113 @@ def test_filter_and_format_mlx_lora_enforces_holdout_code_checks_and_judge_gate(
     assert sys_p == "Base grounding." and usr_p.startswith("[CANONICAL_FACTS v1.2]")
     cfg = render_mlx_lora_config()
     assert "mask_prompt: true" in cfg and "fine_tune_type: lora" in cfg
+    assert "max_seq_length: 4096\n" in cfg
+
+
+@pytest.mark.parametrize("offset", [0, 10, 11])
+def test_masked_chat_requires_a_prompt_and_supervised_tokens(offset):
+    with pytest.raises(ValueError, match="train.*1"):
+        validate_mlx_sequences({"train": [{}], "valid": []}, lambda rec: (range(10), offset), 10)
+
+
+def test_format_checks_both_splits_before_writing(tmp_path, monkeypatch, capsys):
+    model = tmp_path / "Gemma 4"
+    model.mkdir()
+    inputs = tmp_path / "inputs.json"
+    inputs.write_text("{}")
+    output = tmp_path / "dataset"
+    args = [
+        "lora_distill.py", "format", "--model", str(model), "--manifest", str(inputs),
+        "--traces", str(inputs), "--out-dir", str(output),
+    ]
+    result = {"train": [{"size": 2903}], "valid": [{"size": 3280}], "stats": {}}
+    monkeypatch.setattr(cli, "filter_and_format_mlx_lora", lambda *a, **kw: result)
+
+    def load_processor(path):
+        assert path == model
+        return lambda rec: (range(rec["size"]), 2590)
+
+    monkeypatch.setattr(cli, "load_mlx_chat_processor", load_processor)
+    monkeypatch.setattr(sys, "argv", args + ["--max-seq-length", "2560"])
+    with pytest.raises(SystemExit) as exc:
+        cli.main()
+    assert exc.value.code == 2
+    error = capsys.readouterr().err
+    assert "2 example(s)" in error and "3280" in error
+    assert not output.exists()
+
+    # Exact fit is valid. Even one truncated answer token must block a later overwrite.
+    monkeypatch.setattr(sys, "argv", args + ["--max-seq-length", "3280"])
+    assert cli.main() == 0
+    config = output / "mlx_lora_config.yaml"
+    assert "max_seq_length: 3280\n" in config.read_text()
+    assert json.loads((output / "valid.jsonl").read_text()) == result["valid"][0]
+    original = {p.name: p.read_bytes() for p in output.iterdir()}
+    result["train"][0]["size"] = 3000
+    monkeypatch.setattr(sys, "argv", args + ["--max-seq-length", "3279"])
+    with pytest.raises(SystemExit):
+        cli.main()
+    assert "valid" in capsys.readouterr().err
+    assert {p.name: p.read_bytes() for p in output.iterdir()} == original
+
+    monkeypatch.setattr(sys, "argv", args)
+    assert cli.main() == 0
+    assert "max_seq_length: 4096\n" in config.read_text()
+    assert result["stats"]["tokens"]["train"]["max_total_tokens"] == 3000
+    assert result["stats"]["tokens"]["valid"]["max_total_tokens"] == 3280
+
+
+def test_nonpositive_limit_rejected():
+    with pytest.raises(ValueError, match="positive"):
+        validate_mlx_sequences({"train": [], "valid": []}, lambda rec: ([], 0), 0)
+
+
+def test_missing_local_model_cannot_trigger_a_download(tmp_path):
+    with pytest.raises(ValueError, match="local"):
+        cli.load_mlx_chat_processor(tmp_path / "missing")
+
+
+def test_pilot_excludes_entire_matches_and_every_known_benchmark_item():
+    matches = sorted(SAMPLE_DIR.glob("*.xg"))
+    pilot = prepare_pilot(matches, cli.DEFAULT_BENCHMARKS)
+    audit = pilot["audit"]
+    assert audit["source_matches"] == 9
+    assert audit["excluded_matches"] == 8
+    assert audit["after_match_exclusion"] == 16
+    assert audit["eligible_matches"] == 1
+    assert pilot["item_count"] == 14
+    assert len({i["source_match"] for i in pilot["items"]}) == 1
+    assert all(p.name not in json.dumps(pilot) for p in matches)
+    assert all(i["contrast_move"] in [c["move"] for c in i["candidates"]] for i in pilot["items"])
+    assert sum(i["candidates"][-1]["rank"] == 6 for i in pilot["items"]) == 4
+    with pytest.raises(ValueError, match="audit"):
+        filter_and_format_mlx_lora(pilot, {"traces": []}, set(), set())
+
+
+def test_pilot_protects_all_successors_in_either_orientation():
+    board = BoardState.opening()
+    keys = board_family(board, (3, 1))
+    for _, after in generate_legal_moves(board, (3, 1)):
+        assert keys & board_family(after.swap_sides(), (2, 1))
+    assert keys & board_family(board.swap_sides(), (1, 1))
+
+
+def test_pilot_rejects_missing_benchmark_and_unresolved_source(tmp_path):
+    with pytest.raises(FileNotFoundError):
+        prepare_pilot([], [tmp_path / "missing.json"])
+    with pytest.raises(ValueError, match="source"):
+        prepare_pilot([], [BM5_JSON])
+
+
+def test_generation_only_marker_cannot_mask_the_start_of_an_answer():
+    class Tokenizer:
+        def apply_chat_template(self, messages, **kwargs):
+            assert kwargs["add_generation_prompt"]
+            return [1, 2, 3, 4]
+
+    record = {"messages": [{"role": "user"}, {"role": "assistant"}]}
+    good = cli.check_chat_prefix(lambda rec: ([1, 2, 3, 4, 5], 4), Tokenizer())
+    assert good(record)[1] == 4
+    bad = cli.check_chat_prefix(lambda rec: ([1, 2, 5, 6, 7], 4), Tokenizer())
+    with pytest.raises(ValueError, match="prefix"):
+        bad(record)

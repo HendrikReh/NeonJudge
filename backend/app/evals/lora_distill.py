@@ -1,6 +1,6 @@
 """Leak-free dataset extraction, verification filtering, and MLX LoRA formatting
 for distilling engine-grounded Grandmaster checkerplay explanations into local
-Apple Silicon models (e.g. `Qwen4-35B-A3B-4bit`).
+Apple Silicon models (e.g. `gemma-4-31B-it-MLX-4bit`).
 
 Guarantees:
 1. Strict holdout isolation: every `dev` and `test` XGID AND every board-layout
@@ -20,11 +20,14 @@ import hashlib
 import json
 import re
 from pathlib import Path
-from typing import Dict, Iterable, List, Optional, Sequence, Set, Tuple
+from typing import Callable, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
 from ..engine.xgid import decode_xgid, encode_xgid
 from ..parsers import SUPPORTED_EXTENSIONS, parse_match_file
 from .code_checks import run_code_checks
+
+DEFAULT_MAX_SEQ_LENGTH = 4096
+ChatProcessor = Callable[[Dict], Tuple[Sequence[int], int]]
 
 _SYSTEM_USER_RE = re.compile(
     r"^===\s*SYSTEM[^\n]*===\n(?P<system>.*?)\n\n===\s*USER\s*===\n(?P<user>.*)$",
@@ -62,7 +65,7 @@ def load_holdout_signatures(
     for path in benchmark_json_paths:
         data = json.loads(Path(path).read_text(encoding="utf-8"))
         for item in data.get("items", []):
-            split = str(item.get("split", "")).strip().lower()
+            split = str(item.get("split", item.get("dataset_split", ""))).strip().lower()
             if split not in holdout_splits:
                 continue
             raw_xgid = item.get("xgid")
@@ -98,7 +101,7 @@ def extract_distill_manifest(
     min_blunder: float = 0.030,
     max_items: Optional[int] = None,
     benchmark_id: int = 9001,
-    benchmark_name: str = "NeonJudge LoRA Distillation Corpus (Leak-Free)",
+    benchmark_name: str = "NeonJudge LoRA Distillation Corpus",
 ) -> Dict:
     """Parse real `.xg`/`.sgf`/`.mat`/`.bgf` matches into a leak-free `export-inputs` manifest."""
     items: List[Dict] = []
@@ -131,7 +134,14 @@ def extract_distill_manifest(
             framing = "contrast" if contrast_move and contrast_move != best_move else "single_best"
 
             cands_payload = []
-            for rank, c in enumerate(pos.candidates[:5], start=1):
+            # NeonDojo renders at most five rows. Keep the played move's original
+            # rank and equity even if it falls below the top five.
+            displayed = list(enumerate(pos.candidates[:5], start=1))
+            for rank, c in enumerate(pos.candidates[5:], start=6):
+                if c.move == contrast_move:
+                    displayed[-1] = (rank, c)
+                    break
+            for rank, c in displayed:
                 cands_payload.append(
                     {
                         "rank": rank,
@@ -178,7 +188,7 @@ def extract_distill_manifest(
         "benchmark_id": benchmark_id,
         "benchmark_name": benchmark_name,
         "description": (
-            f"Leak-free checkerplay distillation manifest extracted with min_blunder={min_blunder:.3f} "
+            f"Checkerplay distillation manifest extracted with min_blunder={min_blunder:.3f} "
             f"(skipped_holdout={skipped_holdout})."
         ),
         "item_count": len(items),
@@ -210,6 +220,8 @@ def filter_and_format_mlx_lora(
     valid_ratio: float = 0.1,
 ) -> Dict:
     """Filter teacher traces through holdout, code-check, and optional judge gates into MLX chat JSONL."""
+    if manifest.get("audit_only"):
+        raise ValueError("A candidate audit is not a frozen training split")
     items_by_id = {int(it["benchmark_item_id"]): it for it in manifest.get("items", [])}
     kept: List[Tuple[str, Dict]] = []
     stats = {
@@ -289,22 +301,55 @@ def filter_and_format_mlx_lora(
     }
 
 
+def validate_mlx_sequences(dataset: Dict, process: ChatProcessor, max_seq_length: int) -> Dict:
+    """Measure MLX chat tokens and the mask offset before the trainer truncates a batch."""
+    if max_seq_length <= 0:
+        raise ValueError("--max-seq-length must be positive")
+
+    stats = {}
+    oversized = longest = 0
+    for split in ("train", "valid"):
+        max_prompt = max_total = 0
+        for line, record in enumerate(dataset[split], 1):
+            tokens, offset = process(record)
+            if not 0 < offset < len(tokens):
+                raise ValueError(
+                    f"{split}.jsonl line {line}: invalid prompt mask or no supervised tokens "
+                    f"(prompt={offset}, total={len(tokens)})"
+                )
+            max_prompt = max(max_prompt, offset)
+            max_total = max(max_total, len(tokens))
+            if len(tokens) > max_seq_length:
+                oversized += 1
+                if len(tokens) > longest:
+                    longest = len(tokens)
+                    location = f"{split}.jsonl line {line} (prompt={offset}, total={longest})"
+        stats[split] = {"max_prompt_tokens": max_prompt, "max_total_tokens": max_total}
+    if oversized:
+        raise ValueError(
+            f"{oversized} example(s) exceed --max-seq-length {max_seq_length}. "
+            f"Longest: {location}. Shorten the inputs or set --max-seq-length to at least {longest}."
+        )
+    return stats
+
+
 def render_mlx_lora_config(
     *,
     model_path: str = "Qwen4-35B-A3B-4bit",
     data_dir: str = "data/lora_distill",
     adapter_path: str = "adapters/qwen4_checkerplay_v1",
     iters: int = 400,
+    max_seq_length: int = DEFAULT_MAX_SEQ_LENGTH,
 ) -> str:
     """Render a conservative MLX LoRA YAML config sized for a 64 GB Apple Silicon Mac."""
     return (
         f"# MLX LoRA Distillation Config for NeonDojo Checkerplay Coaching\n"
         f"# Target hardware: 64 GB Apple Silicon (Mac mini M4 Pro)\n"
-        f"model: {model_path}\n"
+        f"model: {json.dumps(model_path)}\n"
         f"train: true\n"
         f"fine_tune_type: lora\n"
-        f"data: {data_dir}\n"
-        f"adapter_path: {adapter_path}\n"
+        f"data: {json.dumps(data_dir)}\n"
+        f"adapter_path: {json.dumps(adapter_path)}\n"
         f"batch_size: 1\n"
         f"grad_accumulation_steps: 4\n"
         f"grad_checkpoint: true\n"
@@ -314,7 +359,7 @@ def render_mlx_lora_config(
         f"steps_per_report: 10\n"
         f"steps_per_eval: 50\n"
         f"save_every: 100\n"
-        f"max_seq_length: 2560\n"
+        f"max_seq_length: {max_seq_length}\n"
         f"mask_prompt: true\n"
         f"num_layers: 16\n"
         f"lora_parameters:\n"
