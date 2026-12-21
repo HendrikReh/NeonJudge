@@ -24,7 +24,7 @@ Evaluate local Apple Silicon (**oMLX**) and hyperscaler LLMs on backgammon check
 - [End-User Guide (Evals)](user-guide.md) Quick reference for importing matches or built-in stratified benchmarks, blinded trace review (`P`/`F`/`N`/`E`), Axial Coding, and exports.
 - [ML Engineer Guide](ml-engineer-guide.md) Run controlled Model × Effort × Prompt Version × Board Rep matrices, blind `choose_move` equity scoring, Wilson/Kish 95% CIs, and train-only LLM-as-Judge calibration.
 - [Developer Guide](developer-guide.md) Architecture, 6 evaluation invariants, canonical 26-slot `BoardState`, shared move-token classifier, background job runner, and schema migrations.
-- [Tester &amp; QA Guide](testing-guide.md) Automated `pytest` (`120`) + Vitest (`25`) + strict Zensical docs checks, isolated temp-DB `conftest.py`, 9 real `.xg` fixtures, and live QA checklists.
+- [Tester &amp; QA Guide](testing-guide.md) Automated `pytest`, Vitest, linter and strict Zensical docs checks, isolated temp-DB `conftest.py`, 9 real `.xg` fixtures, and live QA checklists.
 
 </div>
 
@@ -89,7 +89,6 @@ zensical build --clean --strict
 
 - [API &amp; Schema Reference](api-reference.md) documents every FastAPI endpoint and SQLite table.
 - [Design &amp; Architecture Spec](design_and_architecture_spec.md) contains the full system design.
-- [Implementation Plan](implementation_plan.md) maps every module and verification step.
 
 ## Apple Silicon Backgammon Suite
 

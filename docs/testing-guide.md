@@ -39,7 +39,7 @@ test -s site/index.html
 
 ## 3. Automated Test Suite Coverage Map
 
-### Backend (`backend/tests/` — 153 tests)
+### Backend (`backend/tests/`)
 
 | Test Module | What It Verifies |
 | :--- | :--- |
@@ -65,13 +65,14 @@ test -s site/index.html
 | `test_legal_move_speed.py` | The pruned legal-move generator finds exactly the boards an unpruned search finds; legal moves are computed once per position and roll |
 | `test_review_findings.py` | Failure-mode deletion untags reviews, `NaN` candidate repair, cube shown in the vision PNG, fallback contrast for imported traces, `HTTP 422` for unknown enum values |
 | `test_review_findings_p3.py` | Atomic board PNGs, starter failure modes and their aliases, `.bgf` metadata, failed-run errors (stored, redacted, hidden while blind), skipped `.xg` records, annotation/ranking responses, fixed query counts in Axial Coding, position filters, key redaction, `neonjudge.toml` and code default parity, price lookup |
+| `test_review_findings_p4.py` | Equity loss replaced by a gnubg analysis, list endpoints counted in SQL, seeded alias order when creating a session, UTC offset on every timestamp, packages without import side effects |
 | `test_db_isolation.py` | Verifies `pytest` and FastAPI lifespan never touch `backend/data/neonjudge.db` |
 
 ### Frontend (Vitest, `frontend/src/`)
 
-- `board/boardGeometry.test.ts` (6 tests): SVG coordinate math and Right ↔ Left home-board orientation flips.
-- `board/moveTokenParser.test.ts` (16 tests): Rendering backend `move_spans` (using the shared fixture generated from `test_move_spans.py`) and client-side point-reference hover parsing (`5-point`, `bar point`, `midpoint`).
-- `review/markdownParser.test.ts` (3 tests): Block/inline Markdown parsing, `sliceMoveSpans` character-offset preservation, and hover-chip integrity across `Rendered` vs. `Raw .md` prose.
+- `board/boardGeometry.test.ts`: SVG coordinate math and Right ↔ Left home-board orientation flips.
+- `board/moveTokenParser.test.ts`: Rendering backend `move_spans` (using the shared fixture generated from `test_move_spans.py`) and client-side point-reference hover parsing (`5-point`, `bar point`, `midpoint`).
+- `review/markdownParser.test.ts`: Block/inline Markdown parsing, `sliceMoveSpans` character-offset preservation, and hover-chip integrity across `Rendered` vs. `Raw .md` prose.
 - `review/reviewState.test.ts`: Swapping updated reviews into the open session without a reload.
 - `hooks/latest.test.ts`: Slow, older responses never overwrite newer ones.
 

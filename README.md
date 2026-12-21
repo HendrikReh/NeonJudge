@@ -47,7 +47,7 @@ Part of the **Apple Silicon Backgammon Suite** alongside **[NeonDojo](https://he
 | **Backgammon Evaluator (End-User)** | [End-User Guide](docs/user-guide.md) | Setup, importing matches or built-in stratified benchmarks, Prompt Library, running matrices, blinded Open → Axial Coding, and exporting reports |
 | **Machine Learning Engineer** | [ML Engineer Guide](docs/ml-engineer-guide.md) | Controlled ablations (models, effort, prompt versions, board reps), oMLX & Claude 5.x tuning, Wilson/Kish 95% CIs, blind `choose_move` equity scoring, and train-only LLM-as-Judge calibration |
 | **Developer / Contributor** | [Developer Guide](docs/developer-guide.md) | Architecture, 6 core eval invariants, canonical 26-slot `BoardState` & XGID contract, shared move-token classifier, background jobs, schema evolution, and Beads workflow |
-| **Tester / QA Engineer** | [Tester & QA Guide](docs/testing-guide.md) | Automated suites (`126` pytest + `25` Vitest + strict docs), temp-DB test isolation (`conftest.py`), CI-independence rules, real `.xg` corpus testing, and manual UI/blinding QA checklists |
+| **Tester / QA Engineer** | [Tester & QA Guide](docs/testing-guide.md) | Automated suites (pytest, Vitest, linters, strict docs), temp-DB test isolation (`conftest.py`), CI-independence rules, real `.xg` corpus testing, and manual UI/blinding QA checklists |
 
 **Deep-Dive Reference Docs:**
 [Evaluation Methodology](docs/methodology.md) ·

@@ -23,7 +23,7 @@ NeonJudge/
 │   │   ├── prompts/            # 5 board representations, PromptText validation, template builder, judge/*.md rubrics
 │   │   ├── runners/            # Pooled http.py, oMLX, Anthropic/Gemini, Mock, provider registry, background orchestrator
 │   │   └── routers/            # matches, benchmarks, prompts, experiments, taxonomy, reviews, judges, analytics, export
-│   └── tests/                  # conftest.py (temp DB isolation) + 126 pytest unit & API tests
+│   └── tests/                  # conftest.py (temp DB isolation) + pytest unit & API tests
 ├── frontend/
 │   ├── public/                 # Mirrored favicon.svg & neonjudge-logo.svg
 │   └── src/
@@ -32,6 +32,8 @@ NeonJudge/
 │       ├── components/ui/      # Shared Tailwind primitives (Card, Button, Modal, SegmentedControl)
 │       ├── components/board/   # BackgammonBoardSVG.tsx, boardGeometry.ts, moveTokenParser.ts + Vitest
 │       ├── components/review/  # MarkdownResponse.tsx, markdownParser.ts (Rendered | Raw .md) + Vitest, ResponseCard, BoardPanel
+│       ├── components/analytics/ # Sections of the Analytics page + shared stats.tsx (StatTile, AblationPanel, DisagreementList)
+│       ├── components/runner/  # Sections of the Experiment Runner page (providers, matrix, sessions, runs table)
 │       └── pages/              # ImportPicker, Prompts, ExperimentRunner, ExpertReview, AxialCoding, Analytics
 ├── docs/                       # Zensical GitHub Pages handbook sources
 ├── docs-theme/                 # Shared Neon handbook cover & layout theme

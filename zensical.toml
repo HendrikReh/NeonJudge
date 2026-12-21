@@ -32,7 +32,6 @@ nav = [
   { "Architecture & API" = [
     { "API & Schema Reference" = "api-reference.md" },
     { "Design & Architecture Spec" = "design_and_architecture_spec.md" },
-    { "Implementation Plan" = "implementation_plan.md" },
   ] },
   { "NeonDojo" = "https://hendrikreh.github.io/neondojo/" },
   { "NeonGammon" = "https://hendrikreh.github.io/neongammon/" },

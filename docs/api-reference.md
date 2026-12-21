@@ -4,6 +4,8 @@ The FastAPI backend exposes interactive OpenAPI docs at `http://127.0.0.1:8001/d
 
 ## Core REST Endpoints
 
+Timestamps are UTC ISO 8601 with an explicit offset (`2026-12-19T23:30:00+00:00`).
+
 | Group | Endpoints |
 | :--- | :--- |
 | **Health, Meta & Demo** | `GET /api/health`, `GET /api/meta` (app version, board reps, `choose_move` guards, supported `providers`, default generation/judge/UI config from `backend/neonjudge.toml`, including `defaults.judge_run`), `POST /api/seed-demo` |
