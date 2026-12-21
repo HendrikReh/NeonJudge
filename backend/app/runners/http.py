@@ -46,6 +46,20 @@ def _error_detail(exc: httpx.HTTPStatusError) -> str:
     return ""
 
 
+def describe_error(exc: Exception) -> str:
+    """
+    Never-empty message for a failed call. httpx timeouts and dropped connections often stringify to '',
+    which callers would read as success; the wording here also marks them as transient for `call_with_retry`.
+    """
+    name = type(exc).__name__
+    detail = f"{name}: {exc}" if str(exc) else name
+    if isinstance(exc, httpx.TimeoutException):
+        return f"Request timed out ({detail})"
+    if isinstance(exc, (httpx.NetworkError, httpx.RemoteProtocolError)):
+        return f"Connection error ({detail})"
+    return str(exc) or name
+
+
 async def post_json(
     url: str, headers: dict, body: dict, secret: Optional[str]
 ) -> tuple[Optional[dict], float, Optional[LLMCallResult]]:
@@ -63,7 +77,7 @@ async def post_json(
         msg = f"HTTP {exc.response.status_code}: {detail}" if detail else str(exc)
         return None, 0.0, _error_result(msg, t0, secret)
     except Exception as exc:
-        return None, 0.0, _error_result(str(exc), t0, secret)
+        return None, 0.0, _error_result(describe_error(exc), t0, secret)
     return data, max(0.001, time.perf_counter() - t0), None
 
 

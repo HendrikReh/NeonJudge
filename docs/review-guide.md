@@ -41,6 +41,8 @@ The **Start Blinded Open Coding Session** card in **2. Experiment Runner** lists
 | `O` | Flip Home Board (**Right** ↔ **Left**) |
 | `R` | Open Per-Position Ranking & Reveal modal |
 
+Shortcuts are ignored while Cmd, Ctrl or Alt is held, so browser commands such as Cmd+F never change a verdict.
+
 ## Inline Span Annotations & Collapsible Details
 
 Select any phrase inside an LLM explanation to open the floating tagger and save structured span evidence (`Hallucinated Board`, `Illegal Move`, `Wrong Pip/Shot Math`, `Score Blindness`, `Generic Fluff`, `Sharp Insight`, `Clear Coaching`). Technical details (code-check assertions, hidden thinking/reasoning trace, and the exact rendered prompt/PNG) stay collapsed by default so you grade the coaching outcome cleanly.

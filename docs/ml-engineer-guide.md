@@ -50,6 +50,14 @@ Small eval sets have wide binomial variance (at `n = 18`, one trace shifts pass 
 2. **Avoid raw XGID decoding spirals on reasoning models:** Prefer `structured_points` (explicit point-by-point checker list without raw XGID string) over `structured_xgid` for local reasoning models (`Qwen3`/`Qwen4` MLX quantizations). Raw XGID strings often cause reasoning models to burn thousands of hidden thinking tokens trying to reverse-engineer XGID encoding.
 3. **Budget `max_tokens` above `thinking_budget_tokens`:** If your oMLX server configures a thinking cap in `model_settings.json` (e.g., `thinking_budget_tokens: 1536`, `reasoning_effort: "low"`), keep NeonJudge `max_tokens` at **`3072`–`4096`** for single-position evals (and `6144` for full match assessments in `NeonDojo`) with **Thinking (oMLX)** left at **`Model Default`** (no per-request thinking override) so the model always closes `</think>` with ample budget for visible output (otherwise `CODE_NON_EMPTY` fails).
 4. **Fast binary judging on oMLX:** When using a local oMLX model as a binary LLM-as-Judge, set `enable_thinking: false`, `temperature: 0.0`, and `max_tokens: 1024` for fast (~4–5s/trace) structured JSON verdicts at `$0.00`.
+5. **Control `VLM MTP` when benchmarking LoRA adapters:** oMLX cannot run `VLM MTP` speculative acceleration simultaneously with a LoRA adapter. Whenever you compare a fine-tuned LoRA adapter against a base model (e.g. `gemma-4-31B · budget=0`), record a matched base-model baseline with `VLM MTP` disabled so latency and quality deltas are strictly apples-to-apples.
+
+### OpenAI GPT-5 / GPT-6 / o-Series Reasoning Shape
+
+In `backend/app/runners/omlx.py` (`openai_uses_reasoning_chat_shape`) and `backend/app/runners/registry.py`:
+
+- **Reasoning chat shape:** For OpenAI `gpt-5*`, `gpt-6*`, and `o1`/`o3`/`o4` models, NeonJudge automatically sends `max_completion_tokens` (instead of `max_tokens`), omits `temperature` (avoiding HTTP `400`), and forwards `reasoning_effort` (`low` / `medium` / `high`) for both Experiment Runs and Binary LLM-as-Judge runs (`effort` on `LLMJudgeRunRequest`).
+- **Effort grouping:** Just like Anthropic Claude, runs and judges group by `model_label` (e.g., `gpt-6.2-sol · effort medium` vs. `gpt-6.2-sol · effort high`).
 
 ### Anthropic Claude 4.7+ / 5.x Request Shape & Effort
 
@@ -93,6 +101,7 @@ Build targeted binary judges **only** for subjective or semantic failure modes t
    - $\text{TNR (Pass Specificity)} = \frac{\text{TN}}{\text{TN} + \text{FP}}$
    - Reported both for the standalone Judge and for **Combined (Code + Judge)** across `all`, `train`, `dev`, and `test`.
 4. **Error-analysis loop:** Inspect `FP` and `FN` disagreement lists in the Analytics Lab (or exported Narrative Markdown / CSV). Genuine judge catches (`FP` against rushed human labels) often reveal real subtle bugs like `PIP_RACE_FLIP` or inverted board perspective.
+5. **Cross-judge comparability & calibration diversity:** Never compare pass rates computed by two different judge models directly (in Session #6 / Benchmark #5, identical `gemma-4-31B` outputs scored `6/18` under Claude Sonnet vs. `12/18` under OpenAI `gpt-6.2-sol · medium`). Always re-score baselines under the same judge prompt, and ensure calibration sets include both passing and failing traces from *every* model family being compared so the judge does not learn model-style shortcuts.
 
 ![Binary LLM-as-Judge Lab showing Train-Only Few-Shot calibration, TPR/TNR cards, and FP Disagreements](assets/screenshots/07-llm-judge-lab.png)
 
@@ -260,3 +269,6 @@ In the bundled corpus, eight of nine matches contribute dev/test positions. Of t
    A successful export writes `train.jsonl`, `valid.jsonl` and `mlx_lora_config.yaml`. The configuration directs training to save adapters under the output directory. Use a separate output directory for each model.
 
 4. **Fine-tune with `mlx-lm`** (`python -m mlx_lm.lora --config backend/data/lora_distill/mlx_lora_config.yaml`), serve the adapted model in oMLX, and evaluate strictly on Benchmark #5's held-out `test` split.
+   - **Tip — Comparable mid-training validation loss:** `mlx-lm` reshuffles validation examples on each pass; fix a small deterministic validation subset (e.g., 10 examples from `valid.jsonl`) before training if you want clean checkpoint-to-checkpoint loss curves without touching the held-out benchmark.
+   - **Tip — Matched `VLM MTP` baseline:** Because oMLX disables `VLM MTP` when a LoRA adapter is attached, evaluate the base model with `VLM MTP` disabled alongside the adapter so speed and quality gains are measured on identical serving settings.
+   - **Scope reminder:** Single-position checkerplay distillation improves single-move explanations; evaluate full multi-decision Match Assessments separately (`NeonJudge-5up`) before shipping an adapter for end-to-end match coaching.

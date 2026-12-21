@@ -7,7 +7,7 @@ from typing import List, Optional
 
 from ..config import settings
 from .base import LLMCallResult, encode_image_base64, estimate_cost_usd, extract_think_tags, redact_secrets
-from .http import get_client, post_json
+from .http import describe_error, get_client, post_json
 
 _OPENAI_REASONING_MODEL_RE = re.compile(r"^(?:gpt-[5-9]|o[1-9])(?:\b|[-.])")
 
@@ -42,7 +42,7 @@ async def discover_omlx_models(base_url: Optional[str] = None, api_key: Optional
         models: List[str] = [m["id"] for m in payload.get("data", []) if "id" in m]
         return {"reachable": True, "base_url": url, "models": models, "error": None}
     except Exception as exc:
-        return {"reachable": False, "base_url": url, "models": [], "error": redact_secrets(str(exc), key)}
+        return {"reachable": False, "base_url": url, "models": [], "error": redact_secrets(describe_error(exc), key)}
 
 
 async def call_openai_compatible(
