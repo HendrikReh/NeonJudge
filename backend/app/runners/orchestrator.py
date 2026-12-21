@@ -264,9 +264,7 @@ def _prepare_item(session_factory: SessionFactory, run_id: int, item_id: int) ->
         dice = pos.dice_pair or (0, 0)
         candidates = json.loads(pos.candidates_json or "[]")
         target_move = item.resolved_target
-        contrast_move = item.contrast_move
-        if not contrast_move and len(candidates) >= 2:
-            contrast_move = next((c["move"] for c in candidates if c["move"] != target_move), None)
+        contrast_move = item.resolved_contrast
         override = run.params.get("framing_override")
         framing = override or item.framing_mode
         if framing == CHOOSE_MOVE and override != CHOOSE_MOVE:

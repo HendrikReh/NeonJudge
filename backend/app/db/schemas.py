@@ -2,11 +2,27 @@
 
 from __future__ import annotations
 
-from typing import Any, List, Literal, Optional
+from typing import Annotated, Any, List, Literal, Optional
 
-from pydantic import BaseModel, Field
+from pydantic import AfterValidator, BaseModel, Field, field_validator
 
 from ..config import settings
+
+# Closed vocabularies: anything else is an HTTP 422 instead of being stored or silently replaced.
+ItemFraming = Literal["single_best", "contrast"]
+DatasetSplit = Literal["train", "dev", "test"]
+Severity = Literal["blocker", "tolerable"]
+RevealPolicy = Literal["per_position", "strict_blind"]
+PromptMode = Literal["position_only", "engine_grounded"]
+# Same ids as prompts.templates.BOARD_REPS and runners.registry.SUPPORTED_PROVIDERS (plus the mock).
+BoardRep = Literal["structured_points", "structured_xgid", "ascii_board", "before_after_diff", "vision_png"]
+PROVIDERS = ("mock", "omlx", "openai", "openrouter", "anthropic", "gemini")
+
+
+def _known_provider(value: str) -> str:
+    if value.lower() not in PROVIDERS:
+        raise ValueError(f"unknown provider {value!r}; use one of {', '.join(PROVIDERS)}")
+    return value
 
 
 class GoldConceptItem(BaseModel):
@@ -22,8 +38,8 @@ class BenchmarkCreate(BaseModel):
 
 class BenchmarkItemCreate(BaseModel):
     position_id: int
-    framing_mode: str = "contrast"  # 'single_best' | 'contrast'
-    dataset_split: str = "dev"      # 'train' | 'dev' | 'test'
+    framing_mode: ItemFraming = "contrast"
+    dataset_split: DatasetSplit = "dev"
     target_move: Optional[str] = None
     contrast_move: Optional[str] = None
     archetype_tags: List[str] = Field(default_factory=list)
@@ -32,8 +48,8 @@ class BenchmarkItemCreate(BaseModel):
 
 
 class BenchmarkItemUpdate(BaseModel):
-    framing_mode: Optional[str] = None
-    dataset_split: Optional[str] = None
+    framing_mode: Optional[ItemFraming] = None
+    dataset_split: Optional[DatasetSplit] = None
     target_move: Optional[str] = None
     contrast_move: Optional[str] = None
     archetype_tags: Optional[List[str]] = None
@@ -45,14 +61,14 @@ class FailureModeCreate(BaseModel):
     code: str = Field(..., min_length=1, max_length=64)
     name: str = Field(..., min_length=1, max_length=200)
     definition: str = ""
-    severity: str = "blocker"  # 'blocker' | 'tolerable'
+    severity: Severity = "blocker"
 
 
 class FailureModeUpdate(BaseModel):
     code: Optional[str] = None
     name: Optional[str] = None
     definition: Optional[str] = None
-    severity: Optional[str] = None
+    severity: Optional[Severity] = None
 
 
 class AssignFailureModeRequest(BaseModel):
@@ -61,7 +77,7 @@ class AssignFailureModeRequest(BaseModel):
 
 
 class ModelSpec(BaseModel):
-    provider: str  # 'mock' | 'omlx' | 'openai' | 'anthropic' | 'gemini' | 'openrouter'
+    provider: str  # one of PROVIDERS at launch; stored runs may name an external source
     model_id: str
     temperature: float = Field(default_factory=lambda: settings.defaults.model.temperature)
     max_tokens: int = Field(default_factory=lambda: settings.defaults.model.max_tokens)
@@ -90,13 +106,20 @@ class PromptVersionCreate(PromptTextFields):
 class ExperimentLaunchRequest(BaseModel):
     benchmark_id: int
     models: List[ModelSpec]
-    prompt_modes: List[str] = Field(default_factory=lambda: ["position_only"])
-    board_reps: List[str] = Field(default_factory=lambda: ["structured_xgid"])
+    prompt_modes: List[PromptMode] = Field(default_factory=lambda: ["position_only"])
+    board_reps: List[BoardRep] = Field(default_factory=lambda: ["structured_xgid"])
     # Saved prompt versions to run (a matrix dimension, like prompt_modes); empty = built-in wording.
     prompt_template_ids: List[int] = Field(default_factory=list)
-    framing_mode: Optional[str] = None
+    framing_mode: Optional[Literal["single_best", "contrast", "choose_move"]] = None  # None = each item's own
     # Repeated samples per item, so pass rates carry less sampling noise (confidence intervals in analytics).
     n_samples: int = Field(default=1, ge=1, le=10)
+
+    @field_validator("models")
+    @classmethod
+    def _providers_known(cls, models: List[ModelSpec]) -> List[ModelSpec]:
+        for m in models:
+            _known_provider(m.provider)
+        return models
 
 
 class ExternalTraceItem(BaseModel):
@@ -143,7 +166,7 @@ class ReviewSessionCreate(BaseModel):
     benchmark_id: int
     name: str = "Expert Error Analysis Session"
     blind_mode: bool = True
-    reveal_policy: str = "per_position"  # 'per_position' | 'strict_blind'
+    reveal_policy: RevealPolicy = "per_position"
     seed: Optional[int] = None
     run_ids: Optional[List[int]] = None
 
@@ -187,12 +210,11 @@ class LLMJudgeRunRequest(BaseModel):
     session_id: int
     failure_mode_id: Optional[int] = None  # None = overall binary quality judge
     name: Optional[str] = None
-    # 'omlx' | 'mock' | 'openai' | 'anthropic' | 'gemini' | 'openrouter'
-    judge_provider: str = Field(default_factory=lambda: settings.judge.default_provider)
+    judge_provider: Annotated[str, AfterValidator(_known_provider)] = Field(default_factory=lambda: settings.judge.default_provider)
     judge_model_id: str = Field(default_factory=lambda: settings.judge.default_model_id)
     prompt_template: Optional[str] = None
     few_shot_count: int = Field(default_factory=lambda: settings.judge.few_shot_count, ge=0, le=12)
-    target_splits: List[str] = Field(default_factory=lambda: ["train", "dev", "test"])
+    target_splits: List[DatasetSplit] = Field(default_factory=lambda: ["train", "dev", "test"])
     labeled_only: bool = True
     temperature: float = Field(default_factory=lambda: settings.defaults.judge.temperature)
     max_tokens: int = Field(default_factory=lambda: settings.defaults.judge.max_tokens)

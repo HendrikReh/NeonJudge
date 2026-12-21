@@ -77,8 +77,9 @@ def add_missing_columns(eng) -> list[str]:
 
 def compact_stored_candidates(eng) -> int:
     """
-    One-off, idempotent: drop the per-candidate `resulting_board` that older versions stored in
-    positions.candidates_json (it is rebuilt from `steps` on read). Returns the rows rewritten.
+    One-off, idempotent repair of positions.candidates_json written by older versions. Drops the
+    per-candidate `resulting_board` (rebuilt from `steps` on read) and the NaN, Infinity and huge
+    values (`1e+39`) that the first .xg parser misread. Returns the rows rewritten.
     """
     from ..engine.analysis import compact_candidates
     from ..engine.board import BoardState
@@ -87,7 +88,8 @@ def compact_stored_candidates(eng) -> int:
         rows = conn.execute(
             text(
                 "SELECT id, board_json, candidates_json FROM positions "
-                "WHERE candidates_json LIKE '%\"resulting_board\"%'"
+                "WHERE candidates_json LIKE '%\"resulting_board\"%' OR candidates_json LIKE '%NaN%' "
+                "OR candidates_json LIKE '%Infinity%' OR candidates_json LIKE '%e+%'"
             )
         ).fetchall()
         for pos_id, board_json, raw in rows:

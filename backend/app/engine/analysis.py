@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field
 from typing import List, Optional, Sequence
 
@@ -17,6 +18,9 @@ def normalize_zero(val: float) -> float:
 def away_count(match_length: int, score: int) -> int:
     """Points still needed to win the match (0 for money games)."""
     return max(0, match_length - score) if match_length > 0 else 0
+
+
+_PCT_KEYS = ("win_pct", "gammon_pct", "bg_pct")
 
 
 @dataclass
@@ -50,16 +54,33 @@ def _replay(board: BoardState, c: dict) -> BoardState:
     return apply_steps(board, steps) if steps else apply_move_notation(board, c.get("move") or "")[0]
 
 
+def _clean_stats(c: dict) -> dict:
+    """
+    Unreadable engine numbers become None: NaN/Infinity is not valid JSON, and percentages outside
+    0-100 come from misread .xg records. One bad percentage discards all three, which are read together.
+    """
+
+    def ok(key: str, low: float, high: float) -> bool:
+        v = c.get(key)
+        return v is None or (isinstance(v, (int, float)) and math.isfinite(v) and low <= round(v, 1) <= high)
+
+    bad = [k for k in ("equity", "diff") if not ok(k, -math.inf, math.inf)]
+    if not all(ok(k, 0, 100) for k in _PCT_KEYS):
+        bad += _PCT_KEYS
+    return {k: None if k in bad else v for k, v in c.items()}
+
+
 def compact_candidates(board: BoardState, candidates: List[dict]) -> List[dict]:
     """
     Candidate dicts as stored in `positions.candidates_json`. `resulting_board` (a full board dict
     per candidate) is dropped when replaying the candidate's steps on `board` reproduces it, and
     kept as its 26 `after_points` otherwise (e.g. engine data whose steps do not replay exactly).
+    Unreadable engine numbers are stored as None.
     """
     out = []
     for c in candidates:
         rb = c.get("resulting_board")
-        compact = {k: v for k, v in c.items() if k != "resulting_board"}
+        compact = _clean_stats({k: v for k, v in c.items() if k != "resulting_board"})
         if rb is not None and _replay(board, c).points != list(rb["points"]):
             compact["after_points"] = list(rb["points"])
         out.append(compact)

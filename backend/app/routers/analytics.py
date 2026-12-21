@@ -80,7 +80,7 @@ def compute_session_analytics(session: ReviewSession, db: Session) -> dict:
         split = normalize_split(item.dataset_split)
         checklist = json.loads(item.gold_checklist_json or "[]")
         checked = json.loads(rev.checked_concepts_json or "[]")
-        fm_ids: List[int] = json.loads(rev.failure_mode_ids_json or "[]")
+        fm_ids: List[int] = [f for f in json.loads(rev.failure_mode_ids_json or "[]") if f in mode_by_id]
         code_eval = json.loads(resp.code_eval_json or "{}")
         code_ok = bool(resp.code_eval_passed)
         move_choice = json.loads(resp.move_choice_json) if resp.move_choice_json else None
@@ -89,7 +89,7 @@ def compute_session_analytics(session: ReviewSession, db: Session) -> dict:
             non_model_issues += 1
 
         blocker_fails = sum(
-            1 for fid in fm_ids if fid in mode_by_id and mode_by_id[fid].severity == "blocker"
+            1 for fid in fm_ids if mode_by_id[fid].severity == "blocker"
         )
         human_ok = rev.verdict == "pass"
         is_labeled = rev.verdict is not None

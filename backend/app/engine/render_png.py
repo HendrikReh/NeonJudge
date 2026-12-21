@@ -15,15 +15,15 @@ from .moves import MoveStep
 def render_board_png(
     board: BoardState,
     output_dir: Path,
+    cube_label: str,
     dice: Tuple[int, int] = (0, 0),
-    cube_value: int = 1,
     match_label: str = "",
     arrows: Optional[List[MoveStep]] = None,
     home_right: bool = True,
 ) -> Path:
     """Render a crisp 720x500 PNG backgammon board with optional trajectory arrows."""
     output_dir.mkdir(parents=True, exist_ok=True)
-    sig = f"{board.points}:{dice}:{cube_value}:{match_label}:{arrows}:{home_right}"
+    sig = f"{board.points}:{dice}:{cube_label}:{match_label}:{arrows}:{home_right}"
     fname = f"board_{hashlib.sha256(sig.encode()).hexdigest()[:14]}.png"
     out_path = output_dir / fname
     if out_path.exists():
@@ -39,7 +39,7 @@ def render_board_png(
     header = (
         f"You (Blue, 24->1): {board.you_pips} pips  |  "
         f"Opp (Ivory, 1->24): {board.opp_pips} pips  |  "
-        f"Roll: {dice[0]}-{dice[1]}  |  Cube: {cube_value}"
+        f"Roll: {dice[0]}-{dice[1]}  |  Cube: {cube_label}"
     )
     if match_label:
         header += f"  |  {match_label}"

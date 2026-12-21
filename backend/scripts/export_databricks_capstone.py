@@ -9,7 +9,7 @@ Produces:
       eval_snapshots/
         batch_01/<table>/<table>_batch_01.jsonl
         batch_02/<table>/<table>_batch_02.jsonl
-      xg_matches/*.xg
+      xg_matches/*.xg            (left out of anonymized exports by default)
       board_renders/*.png + board_renders_manifest.jsonl
 
 Usage:
@@ -55,6 +55,24 @@ GENERIC_PLAYER_NAMES = {
     "black",
     "x",
     "o",
+    "on roll",
+}
+
+# "<handle> - <handle> 13pt <site> <date>.xg", as the name of a match file or quoted in a note.
+_MATCH_FILENAME_RE = re.compile(r"^(.+?) - (.+?) \d+pt\b")
+_QUOTED_FILENAME_RE = re.compile(
+    r"(\S+) - (\S[^\n]{0,60}?) \d+pt\b[^\n]{0,80}?\.(?:xg|mat|sgf|bgf|txt)\b", re.IGNORECASE
+)
+
+# Never redacted: board and model identifiers, where a handle could only match by accident.
+UNREDACTED_COLUMNS = {
+    "xgid",
+    "board_json",
+    "model_provider",
+    "model_id",
+    "model_label",
+    "judge_provider",
+    "judge_model_id",
 }
 
 SENSITIVE_KEY_PATTERNS = (
@@ -128,14 +146,58 @@ class PlayerAnonymizer:
         short_hash = hashlib.sha256(stem.encode("utf-8")).hexdigest()[:8]
         return f"match_{match_id:03d}_{short_hash}{suffix}"
 
+    def learn_filename(self, filename: str) -> None:
+        """Register both handles of a match filename."""
+        found = _MATCH_FILENAME_RE.match(filename)
+        for name in found.groups() if found else ():
+            self.alias(name)
+
+    def learn_quoted_filenames(self, text: str | None) -> None:
+        """Register the handles of match filenames quoted in free text (their match may be deleted)."""
+        for found in _QUOTED_FILENAME_RE.finditer(text or ""):
+            for name in found.groups():
+                self.alias(name)
+
     def redact_text(self, text: str) -> str:
-        if not self.enabled or not text:
+        if not self.enabled or not text or not self._mapping:
             return text
-        out = text
-        for orig_lower, replacement in sorted(
-            self._mapping.items(), key=lambda kv: len(kv[0]), reverse=True
-        ):
-            out = re.sub(re.escape(orig_lower), replacement, out, flags=re.IGNORECASE)
+        patterns = [
+            # Short handles match whole words only, or "Al" would rewrite "also".
+            re.escape(name) if len(name) >= 4 else rf"(?<![^\W_]){re.escape(name)}(?![^\W_])"
+            for name in sorted(self._mapping, key=len, reverse=True)
+        ]
+        return re.sub(
+            "|".join(patterns),
+            lambda m: self._mapping.get(m.group(0).lower(), "Player"),
+            text,
+            flags=re.IGNORECASE,
+        )
+
+    def _redact_value(self, value: Any) -> Any:
+        if isinstance(value, str):
+            return self.redact_text(value)
+        if isinstance(value, list):
+            return [self._redact_value(v) for v in value]
+        if isinstance(value, dict):
+            return {k: self._redact_value(v) for k, v in value.items()}
+        return value
+
+    def redact_row(self, row: dict[str, Any]) -> dict[str, Any]:
+        """Redact every text column, so a new column cannot leak names by being forgotten here."""
+        if not self.enabled:
+            return row
+        out = dict(row)
+        for column, value in row.items():
+            if not isinstance(value, str) or column in UNREDACTED_COLUMNS:
+                continue
+            # Stored JSON escapes non-ASCII letters, which would hide a handle from a plain text search.
+            parsed = _parse_json_safe(value, None) if column.endswith("_json") else None
+            if parsed is None:
+                out[column] = self.redact_text(value)
+            else:
+                redacted = self._redact_value(parsed)
+                if redacted != parsed:
+                    out[column] = json.dumps(redacted, ensure_ascii=False)
         return out
 
 
@@ -206,7 +268,7 @@ def _render_benchmark_boards(
             board=board,
             output_dir=renders_dir,
             dice=dice,
-            cube_value=int(pos.get("cube_value") or 1),
+            cube_label=str(pos.get("cube_value") or 1),
             match_label=match_label,
         )
         vol_path = f"/Volumes/{catalog}/neonjudge_raw/board_renders/{rendered.name}"
@@ -231,6 +293,15 @@ def _build_databricks_readme(
 ) -> str:
     b1 = manifest["batches"]["batch_01"]["table_counts"]
     b2 = manifest["batches"]["batch_02"]["table_counts"]
+    if manifest["unstructured_assets"]["xg_matches_count"]:
+        xg_step = f"Upload `volumes/xg_matches/*.xg` → `/Volumes/{catalog}/neonjudge_raw/xg_matches/`"
+        if manifest["anonymize_players"]:
+            xg_step += " (these files contain the players' real names)"
+    else:
+        xg_step = (
+            "No `.xg` files are included: they contain the players' real names. "
+            "Export with `--copy-sample-xg` to add the public `sample_data/` matches anyway"
+        )
     return f"""# NeonJudge Databricks Free Edition Capstone — Upload & Setup Guide
 
 Generated at `{manifest["exported_at"]}` (anonymize_players=`{manifest["anonymize_players"]}`).
@@ -255,7 +326,7 @@ CREATE VOLUME IF NOT EXISTS {catalog}.neonjudge_raw.board_renders;
 Upload via **Catalog Explorer → `{catalog}` → `neonjudge_raw` → Volumes → Upload to this volume**:
 
 1. **Unstructured assets (Day 9):**
-   - Upload `volumes/xg_matches/*.xg` → `/Volumes/{catalog}/neonjudge_raw/xg_matches/`
+   - {xg_step}
    - Upload `volumes/board_renders/*` → `/Volumes/{catalog}/neonjudge_raw/board_renders/`
 2. **Batch 1 first (Days 3–11 baseline — Version 0):**
    - Upload every entity subfolder inside `volumes/eval_snapshots/batch_01/` into `/Volumes/{catalog}/neonjudge_raw/eval_snapshots/` so the layout becomes:
@@ -357,11 +428,15 @@ def export_databricks_capstone(
     judge_run_cutoff_id: int | None = 10,
     anonymize_players: bool = True,
     render_boards: bool = True,
-    copy_sample_xg: bool = True,
+    copy_sample_xg: bool | None = None,
     sample_dir: Path = DEFAULT_SAMPLE_DIR,
 ) -> dict[str, Any]:
     if not db_path.exists():
         raise FileNotFoundError(f"NeonJudge SQLite database not found: {db_path}")
+
+    # .xg files carry the players' names inside, so an anonymized export leaves them out unless asked.
+    if copy_sample_xg is None:
+        copy_sample_xg = not anonymize_players
 
     exported_at = datetime.now(timezone.utc).isoformat()
     anonymizer = PlayerAnonymizer(enabled=anonymize_players)
@@ -382,6 +457,25 @@ def export_databricks_capstone(
         judge_verdicts_raw = _fetch_all(conn, "SELECT * FROM llm_judge_verdicts ORDER BY id")
     finally:
         conn.close()
+
+    # Learn every handle before any row is written: from matches, positions, filenames and quoted filenames.
+    for m in matches_raw:
+        anonymizer.alias(m.get("player_a"))
+        anonymizer.alias(m.get("player_b"))
+        anonymizer.learn_filename(m["filename"])
+    for p in positions_raw:
+        anonymizer.alias(p.get("player_name"))
+    sample_xg_files = sorted(sample_dir.glob("*.xg")) if sample_dir.exists() else []
+    for xg_file in sample_xg_files:
+        anonymizer.learn_filename(xg_file.name)
+    for rows, column in (
+        (benchmarks_raw, "description"),
+        (benchmark_items_raw, "expert_reference_note"),
+        (reviews_raw, "open_coding_note"),
+        (annotations_raw, "comment"),
+    ):
+        for row in rows:
+            anonymizer.learn_quoted_filenames(row.get(column))
 
     # Auto-derive clean cutoffs when running on smaller/synthetic databases
     if runs_raw and (run_cutoff_id is None or max(r["id"] for r in runs_raw) <= run_cutoff_id):
@@ -445,12 +539,21 @@ def export_databricks_capstone(
 
     # Copy public sample_data/*.xg into xg_matches volume staging dir
     copied_xg_files: list[str] = []
-    if copy_sample_xg and sample_dir.exists():
+    if copy_sample_xg and sample_xg_files:
         xg_dir.mkdir(parents=True, exist_ok=True)
-        for xg_file in sorted(sample_dir.glob("*.xg")):
-            dest = xg_dir / xg_file.name
-            shutil.copy2(xg_file, dest)
+        for xg_file in sample_xg_files:
+            shutil.copy2(xg_file, xg_dir / xg_file.name)
             copied_xg_files.append(xg_file.name)
+    elif anonymize_players:
+        # Remove the copies an earlier export left here; any other file was not put there by this script.
+        for xg_file in sample_xg_files:
+            (xg_dir / xg_file.name).unlink(missing_ok=True)
+    named_xg_files = len(list(xg_dir.glob("*.xg"))) if anonymize_players else 0
+    if named_xg_files:
+        print(
+            f"warning: {named_xg_files} .xg file(s) in {xg_dir} contain real player names",
+            file=sys.stderr,
+        )
 
     # Sanitize & shape dimension tables (all go into batch_01)
     matches_out: list[dict[str, Any]] = []
@@ -738,7 +841,9 @@ def export_databricks_capstone(
                 batch_counts[batch_name][table_name] = 0
                 continue
             target = snapshots_dir / batch_name / table_name / f"{table_name}_{batch_name}.jsonl"
-            batch_counts[batch_name][table_name] = _write_jsonl(target, rows)
+            batch_counts[batch_name][table_name] = _write_jsonl(
+                target, [anonymizer.redact_row(row) for row in rows]
+            )
 
     manifest = {
         "schema_version": "1.0-databricks-capstone",
@@ -746,6 +851,7 @@ def export_databricks_capstone(
         "catalog": catalog,
         "anonymize_players": anonymize_players,
         "anonymized_player_count": len(anonymizer._mapping),
+        "xg_files_with_player_names": named_xg_files,
         "cutoffs": {
             "run_cutoff_id": run_cutoff_id,
             "session_cutoff_id": session_cutoff_id,
@@ -807,8 +913,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--copy-sample-xg",
         action=argparse.BooleanOptionalAction,
-        default=True,
-        help="Copy sample_data/*.xg into volumes/xg_matches/",
+        default=None,
+        help="Copy sample_data/*.xg into volumes/xg_matches/. The files contain real player names, "
+        "so the default is on only with --no-anonymize-players",
     )
     return parser.parse_args(argv)
 

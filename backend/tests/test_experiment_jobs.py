@@ -43,7 +43,7 @@ def fast_retries(monkeypatch):
     monkeypatch.setattr(orchestrator, "_semaphores", weakref.WeakKeyDictionary())
 
 
-def _one_run(factory, benchmark_id, provider="fake", model_id="m"):
+def _one_run(factory, benchmark_id, provider="omlx", model_id="m"):
     req = ExperimentLaunchRequest(benchmark_id=benchmark_id, models=[ModelSpec(provider=provider, model_id=model_id)])
     with factory() as db:
         return orchestrator.create_runs(db, req)[0].id
@@ -87,7 +87,7 @@ def test_cancel_stops_new_calls_and_resume_fills_only_missing_items(env, fast_re
         return LLMCallResult(response_text=f"{kwargs['target_move']} is best.")
 
     monkeypatch.setattr(orchestrator, "_invoke_provider", fake_provider)
-    monkeypatch.setattr(settings.runner, "concurrency", {"fake": 1})
+    monkeypatch.setattr(settings.runner, "concurrency", {"omlx": 1})
 
     assert asyncio.run(orchestrator.process_run(factory, run_id)) == "cancelled"
     status, items, _ = _run_state(factory, run_id)
@@ -141,7 +141,7 @@ def test_calls_respect_the_per_provider_concurrency_limit(env, fast_retries, mon
         return LLMCallResult(response_text="ok")
 
     monkeypatch.setattr(orchestrator, "_invoke_provider", slow)
-    monkeypatch.setattr(settings.runner, "concurrency", {"fake": 2})
+    monkeypatch.setattr(settings.runner, "concurrency", {"omlx": 2})
     run_ids = [_one_run(factory, benchmark_id, model_id=f"m{i}") for i in range(3)]
 
     asyncio.run(orchestrator.process_runs(factory, run_ids))

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import gzip
-import json
 import xml.etree.ElementTree as ET
 import zlib
 from typing import List
@@ -14,7 +13,7 @@ from ..engine.moves import apply_move_notation, generate_legal_moves
 from ..engine.xgid import decode_xgid, encode_xgid
 from .base import ImportedMatch, ImportedPosition
 from .mat_parser import parse_mat_bytes
-from .xg_parser import _parse_xg_json_export
+from .xg_parser import _parse_xg_json_export, load_export_json
 
 
 def _is_bgblitz_smile_binary(data: bytes) -> bool:
@@ -56,7 +55,7 @@ def parse_bgf_bytes(data: bytes, filename: str = "match.bgf") -> ImportedMatch:
     text = raw.decode("utf-8", errors="replace").strip()
 
     if text.startswith("{"):
-        parsed_json = _parse_xg_json_export(json.loads(text), filename)
+        parsed_json = _parse_xg_json_export(load_export_json(text), filename)
         parsed_json.format = "bgf"
         parsed_json.raw_metadata["parser"] = "bgf_json_parser"
         for pos in parsed_json.positions:

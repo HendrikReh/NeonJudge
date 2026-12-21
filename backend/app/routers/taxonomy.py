@@ -57,6 +57,16 @@ CLUSTER_HEURISTICS = [
 ]
 
 
+def _benchmark_reviews(db: Session, benchmark_id: int) -> List[ResponseReview]:
+    return (
+        db.query(ResponseReview)
+        .join(ReviewSession, ResponseReview.session_id == ReviewSession.id)
+        .filter(ReviewSession.benchmark_id == benchmark_id)
+        .order_by(ResponseReview.id.asc())
+        .all()
+    )
+
+
 @router.get("/{benchmark_id}")
 def get_taxonomy_workspace(benchmark_id: int, db: Session = Depends(get_db)):
     get_or_404(db, Benchmark, benchmark_id, "Benchmark")
@@ -68,15 +78,7 @@ def get_taxonomy_workspace(benchmark_id: int, db: Session = Depends(get_db)):
         .all()
     )
 
-    sessions = db.query(ReviewSession).filter(ReviewSession.benchmark_id == benchmark_id).all()
-    session_ids = [s.id for s in sessions]
-    reviews = (
-        db.query(ResponseReview)
-        .filter(ResponseReview.session_id.in_(session_ids))
-        .all()
-        if session_ids
-        else []
-    )
+    reviews = _benchmark_reviews(db, benchmark_id)
 
     counts: dict[int, int] = defaultdict(int)
     notes_out = []
@@ -132,7 +134,7 @@ def create_failure_mode(benchmark_id: int, req: FailureModeCreate, db: Session =
         code=code,
         name=req.name.strip(),
         definition=req.definition.strip(),
-        severity=req.severity if req.severity in ("blocker", "tolerable") else "blocker",
+        severity=req.severity,
     )
     db.add(fm)
     db.commit()
@@ -156,7 +158,7 @@ def update_failure_mode(mode_id: int, req: FailureModeUpdate, db: Session = Depe
         fm.name = req.name.strip()
     if req.definition is not None:
         fm.definition = req.definition.strip()
-    if req.severity is not None and req.severity in ("blocker", "tolerable"):
+    if req.severity is not None:
         fm.severity = req.severity
     db.commit()
     db.refresh(fm)
@@ -166,6 +168,11 @@ def update_failure_mode(mode_id: int, req: FailureModeUpdate, db: Session = Depe
 @router.delete("/mode/{mode_id}")
 def delete_failure_mode(mode_id: int, db: Session = Depends(get_db)):
     fm = get_or_404(db, FailureMode, mode_id, "Failure mode")
+    # Reviews store mode ids as JSON and SQLite reuses freed ids: a leftover tag would move to the next new mode.
+    for rev in _benchmark_reviews(db, fm.benchmark_id):
+        tags = json.loads(rev.failure_mode_ids_json or "[]")
+        if mode_id in tags:
+            rev.failure_mode_ids_json = json.dumps([t for t in tags if t != mode_id])
     db.delete(fm)
     db.commit()
     return {"deleted": mode_id}
@@ -182,9 +189,8 @@ def assign_failure_mode(benchmark_id: int, req: AssignFailureModeRequest, db: Se
         raise HTTPException(status_code=404, detail="Failure mode not found")
 
     updated = 0
-    for rid in req.review_ids:
-        rev = db.query(ResponseReview).filter(ResponseReview.id == rid).first()
-        if not rev:
+    for rev in _benchmark_reviews(db, benchmark_id):
+        if rev.id not in req.review_ids:
             continue
         cur = json.loads(rev.failure_mode_ids_json or "[]")
         if fm.id not in cur:
@@ -205,15 +211,7 @@ def suggest_axial_clusters(benchmark_id: int, db: Session = Depends(get_db)):
         m.code
         for m in db.query(FailureMode).filter(FailureMode.benchmark_id == benchmark_id).all()
     }
-    sessions = db.query(ReviewSession).filter(ReviewSession.benchmark_id == benchmark_id).all()
-    session_ids = [s.id for s in sessions]
-    reviews = (
-        db.query(ResponseReview)
-        .filter(ResponseReview.session_id.in_(session_ids))
-        .all()
-        if session_ids
-        else []
-    )
+    reviews = _benchmark_reviews(db, benchmark_id)
 
     suggestions = []
     for code, name, severity, keywords, definition in CLUSTER_HEURISTICS:

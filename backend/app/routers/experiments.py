@@ -337,7 +337,7 @@ def import_external_traces(req: ExternalTraceImportRequest, db: Session = Depend
             dice=dice,
             target_move=checked_target,
             response_text=response_text,
-            contrast_move=item.contrast_move if effective_framing != CHOOSE_MOVE else None,
+            contrast_move=item.resolved_contrast if effective_framing != CHOOSE_MOVE else None,
         )
         clean_err = redact_secrets(trace.error_message, *secrets)
 

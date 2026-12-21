@@ -258,6 +258,11 @@ def _parse_xg_save_records(stream: bytes, filename: str) -> ImportedMatch:
     )
 
 
+def load_export_json(text: str) -> dict:
+    """Python's JSON reader accepts NaN and Infinity; engine exports that contain them mean "no value"."""
+    return json.loads(text, parse_constant=lambda _name: None)
+
+
 def _parse_xg_json_export(payload: dict, filename: str) -> ImportedMatch:
     """Support JSON-serialized XG analysis exports (e.g. from xgdatatools/XG text export)."""
     player_a = payload.get("player_a", "Player 1")
@@ -356,7 +361,7 @@ def parse_xg_bytes(data: bytes, filename: str = "match.xg") -> ImportedMatch:
     """
     stripped = data.lstrip()
     if stripped.startswith(b"{"):
-        return _parse_xg_json_export(json.loads(stripped.decode("utf-8")), filename)
+        return _parse_xg_json_export(load_export_json(stripped.decode("utf-8")), filename)
 
     stream = data
     # Rich Game Header starts with b'RGMH'
