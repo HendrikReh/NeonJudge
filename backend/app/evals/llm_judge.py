@@ -33,6 +33,7 @@ from ..db.models import (
 )
 from ..db.queries import session_with_traces
 from ..db.schemas import LLMJudgeRunRequest
+from ..db.serializers import utc_iso
 from ..engine.board import BoardState
 from ..prompts.representations import format_point_list
 from ..prompts.templates import format_match_label
@@ -147,12 +148,10 @@ def format_cube_stakes(
 
     gammon_notes: list[str] = []
     if board is not None:
-        you_off = max(0, 15 - sum(v for v in board.points if v > 0))
-        opp_off = max(0, 15 - sum(-v for v in board.points if v < 0))
-        if opp_off > 0:
-            gammon_notes.append(f"player gammon IMPOSSIBLE (opp already bore off {opp_off})")
-        if you_off > 0:
-            gammon_notes.append(f"opponent gammon IMPOSSIBLE (player already bore off {you_off})")
+        if board.opp_off > 0:
+            gammon_notes.append(f"player gammon IMPOSSIBLE (opp already bore off {board.opp_off})")
+        if board.you_off > 0:
+            gammon_notes.append(f"opponent gammon IMPOSSIBLE (player already bore off {board.you_off})")
 
     if not match_length or away_player <= 0 or away_opp <= 0:
         base = f"Cube {cube} (owner: {owner_txt}) | Money game: Single={single} pts, Gammon={gammon} pts, Backgammon={bg} pts"
@@ -541,7 +540,7 @@ def compute_judge_validation(judge_run: LLMJudgeRun, failure_mode: FailureMode |
         "few_shot_count": judge_run.few_shot_count,
         "target_splits": json.loads(judge_run.target_splits_json or "[]"),
         "status": judge_run.status,
-        "created_at": judge_run.created_at.isoformat(),
+        "created_at": utc_iso(judge_run.created_at),
         "total_judged": len(judge_run.verdicts),
         "error_count": sum(1 for v in judge_run.verdicts if v.error_message),
         "total_cost_usd": round(sum(float(v.cost_usd or 0.0) for v in judge_run.verdicts), 4),

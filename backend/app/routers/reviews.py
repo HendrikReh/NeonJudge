@@ -8,6 +8,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ..db.database import get_db
@@ -27,6 +28,7 @@ from ..db.schemas import (
     ReviewSessionCreate,
     ReviewUpdateRequest,
 )
+from ..db.serializers import utc_iso
 from ..evals.code_checks import hover_spans
 from .benchmarks import serialize_item
 
@@ -94,7 +96,7 @@ def _serialize_review(rev: ResponseReview, revealed: bool) -> dict:
         "failure_mode_ids": json.loads(rev.failure_mode_ids_json or "[]"),
         "checked_concepts": json.loads(rev.checked_concepts_json or "[]"),
         "rank_order": rev.rank_order,
-        "reviewed_at": rev.reviewed_at.isoformat() if rev.reviewed_at else None,
+        "reviewed_at": utc_iso(rev.reviewed_at),
         "annotations": [
             {
                 "id": a.id,
@@ -144,12 +146,20 @@ def list_sessions(benchmark_id: int | None = Query(default=None), db: Session = 
     q = db.query(ReviewSession).order_by(ReviewSession.created_at.desc())
     if benchmark_id is not None:
         q = q.filter(ReviewSession.benchmark_id == benchmark_id)
-    sessions = q.all()
+    tallies = {
+        session_id: counts
+        for session_id, *counts in db.execute(
+            select(
+                ResponseReview.session_id,
+                func.count(),
+                func.count(ResponseReview.verdict),  # skips NULL, i.e. unlabeled reviews
+                func.count().filter(ResponseReview.verdict == "pass"),
+            ).group_by(ResponseReview.session_id)
+        )
+    }
     out = []
-    for s in sessions:
-        total = len(s.reviews)
-        labeled = sum(1 for r in s.reviews if r.verdict is not None)
-        passed = sum(1 for r in s.reviews if r.verdict == "pass")
+    for s in q:
+        total, labeled, passed = tallies.get(s.id, (0, 0, 0))
         out.append({
             "id": s.id,
             "benchmark_id": s.benchmark_id,
@@ -160,7 +170,7 @@ def list_sessions(benchmark_id: int | None = Query(default=None), db: Session = 
             "total_traces": total,
             "labeled_traces": labeled,
             "human_pass_count": passed,
-            "created_at": s.created_at.isoformat(),
+            "created_at": utc_iso(s.created_at),
         })
     return out
 
@@ -186,31 +196,28 @@ def create_review_session(req: ReviewSessionCreate, db: Session = Depends(get_db
     db.add(session)
     db.flush()
 
-    # Deterministic per-position independent randomization of model aliases!
-    items = (
-        db.query(BenchmarkItem)
-        .filter(BenchmarkItem.benchmark_id == req.benchmark_id)
-        .order_by(BenchmarkItem.id.asc())
-        .all()
+    # Only the ids: the responses hold full texts and thinking traces.
+    responses = (
+        select(LLMResponse.benchmark_item_id, LLMResponse.id)
+        .join(BenchmarkItem, LLMResponse.benchmark_item_id == BenchmarkItem.id)
+        .where(BenchmarkItem.benchmark_id == req.benchmark_id)
+        .order_by(LLMResponse.benchmark_item_id, LLMResponse.id)
     )
+    if run_id_filter is not None:
+        responses = responses.where(LLMResponse.run_id.in_(run_id_filter))
+    ids_by_item: dict[int, list[int]] = {}
+    for item_id, response_id in db.execute(responses):
+        ids_by_item.setdefault(item_id, []).append(response_id)
+
+    # Deterministic per-position independent randomization of model aliases!
     total_created = 0
-    for item in items:
-        resp_q = db.query(LLMResponse).filter(LLMResponse.benchmark_item_id == item.id)
-        if run_id_filter is not None:
-            resp_q = resp_q.filter(LLMResponse.run_id.in_(run_id_filter))
-        responses = resp_q.order_by(LLMResponse.id.asc()).all()
-        rng = random.Random(seed * 10007 + item.id * 97)
-        shuffled = list(responses)
-        rng.shuffle(shuffled)
-        for idx, resp in enumerate(shuffled):
-            db.add(
-                ResponseReview(
-                    session_id=session.id,
-                    response_id=resp.id,
-                    blind_alias=_alias_label(idx),
-                )
-            )
-            total_created += 1
+    for item_id, response_ids in ids_by_item.items():
+        random.Random(seed * 10007 + item_id * 97).shuffle(response_ids)
+        db.add_all(
+            ResponseReview(session_id=session.id, response_id=response_id, blind_alias=_alias_label(idx))
+            for idx, response_id in enumerate(response_ids)
+        )
+        total_created += len(response_ids)
 
     if run_id_filter is not None and total_created == 0:
         db.rollback()

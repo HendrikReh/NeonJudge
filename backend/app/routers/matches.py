@@ -10,11 +10,11 @@ from sqlalchemy.orm import Session
 from ..config import settings
 from ..db.database import get_db
 from ..db.models import Match, Position
-from ..db.queries import get_or_404
+from ..db.queries import count_by, get_or_404
 from ..db.rows import imported_position_row
 from ..db.schemas import ValidateMoveRequest
-from ..db.serializers import serialize_position, top_equity_gap
-from ..engine.analysis import compact_candidates
+from ..db.serializers import serialize_position, top_equity_gap, utc_iso
+from ..engine.analysis import CandidateMoveData, compact_candidates, played_equity_loss
 from ..engine.gnubg_cli import analyze_position_with_gnubg, is_gnubg_available
 from ..engine.moves import apply_move_notation, validate_move_step
 from ..parsers.registry import parse_match_file
@@ -67,6 +67,7 @@ def import_match(file: UploadFile = File(...), db: Session = Depends(get_db)):
 @router.get("")
 def list_matches(db: Session = Depends(get_db)):
     rows = db.query(Match).order_by(Match.imported_at.desc()).all()
+    positions = count_by(db, Position.match_id)
     return [
         {
             "id": m.id,
@@ -75,8 +76,8 @@ def list_matches(db: Session = Depends(get_db)):
             "player_a": m.player_a,
             "player_b": m.player_b,
             "match_length": m.match_length,
-            "imported_at": m.imported_at.isoformat(),
-            "position_count": len(m.positions),
+            "imported_at": utc_iso(m.imported_at),
+            "position_count": positions.get(m.id, 0),
         }
         for m in rows
     ]
@@ -127,19 +128,10 @@ def analyze_position_gnubg(
     pos.analysis_source = f"gnubg_{ply}ply"
     if candidates:
         pos.best_move = candidates[0]["move"]
-        matched = next((c for c in candidates if c["move"] == pos.recorded_move), None)
-        if matched is None and pos.recorded_move:
-            rec_board, _ = apply_move_notation(board, pos.recorded_move)
-            matched = next(
-                (
-                    c
-                    for c in candidates
-                    if c.get("resulting_board", {}).get("points") == rec_board.points
-                ),
-                None,
-            )
-        if matched and matched.get("diff") is not None:
-            pos.equity_loss = round(abs(float(matched["diff"])), 3)
+        # None when gnubg does not list the played move: a loss from the previous engine must not stay.
+        played_board, _ = apply_move_notation(board, pos.recorded_move or "")
+        ranked = [CandidateMoveData(**c) for c in candidates]
+        pos.equity_loss = played_equity_loss(ranked, pos.recorded_move or "", played_board)
     db.commit()
     db.refresh(pos)
     return serialize_position(pos)

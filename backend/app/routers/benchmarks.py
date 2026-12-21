@@ -8,11 +8,11 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
 from ..db.database import get_db
-from ..db.models import Benchmark, BenchmarkItem, Position
-from ..db.queries import get_or_404
+from ..db.models import Benchmark, BenchmarkItem, ExperimentRun, FailureMode, Position, ReviewSession
+from ..db.queries import count_by, get_or_404
 from ..db.rows import benchmark_item_row
 from ..db.schemas import BenchmarkCreate, BenchmarkItemCreate, BenchmarkItemUpdate
-from ..db.serializers import serialize_position
+from ..db.serializers import serialize_position, utc_iso
 from ..seed_stratified import seed_stratified_benchmark, seed_xg_v2_benchmark
 
 router = APIRouter(prefix="/api/benchmarks", tags=["benchmarks"])
@@ -71,16 +71,19 @@ def _serialize_export_input(item: BenchmarkItem) -> dict:
 @router.get("")
 def list_benchmarks(db: Session = Depends(get_db)):
     rows = db.query(Benchmark).order_by(Benchmark.created_at.desc()).all()
+    items, runs, sessions, modes = (
+        count_by(db, model.benchmark_id) for model in (BenchmarkItem, ExperimentRun, ReviewSession, FailureMode)
+    )
     return [
         {
             "id": b.id,
             "name": b.name,
             "description": b.description,
-            "created_at": b.created_at.isoformat(),
-            "item_count": len(b.items),
-            "run_count": len(b.runs),
-            "session_count": len(b.sessions),
-            "failure_mode_count": len(b.failure_modes),
+            "created_at": utc_iso(b.created_at),
+            "item_count": items.get(b.id, 0),
+            "run_count": runs.get(b.id, 0),
+            "session_count": sessions.get(b.id, 0),
+            "failure_mode_count": modes.get(b.id, 0),
         }
         for b in rows
     ]
@@ -112,7 +115,7 @@ def get_benchmark(benchmark_id: int, db: Session = Depends(get_db)):
         "id": bm.id,
         "name": bm.name,
         "description": bm.description,
-        "created_at": bm.created_at.isoformat(),
+        "created_at": utc_iso(bm.created_at),
         "items": [serialize_item(it) for it in bm.items],
     }
 

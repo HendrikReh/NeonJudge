@@ -114,6 +114,3 @@ class ConfusionMatrices:
                 "disagreements": cm["disagreements"][:MAX_DISAGREEMENTS],
             }
         return out
-
-
-__all__: list[str] = ["ConfusionMatrices", "MAX_DISAGREEMENTS", "SPLITS", "normalize_split", "pct"]

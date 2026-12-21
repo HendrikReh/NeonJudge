@@ -5,7 +5,8 @@ from __future__ import annotations
 from typing import TypeVar
 
 from fastapi import HTTPException
-from sqlalchemy.orm import Query, Session, selectinload
+from sqlalchemy import func, select
+from sqlalchemy.orm import InstrumentedAttribute, Query, Session, selectinload
 
 from .models import BenchmarkItem, LLMResponse, ResponseReview, ReviewSession
 
@@ -27,6 +28,11 @@ def get_or_404(db: Session, model: type[T], obj_id: int, label: str) -> T:
     if obj is None:
         raise HTTPException(status_code=404, detail=f"{label} not found")
     return obj
+
+
+def count_by(db: Session, column: InstrumentedAttribute[int]) -> dict[int, int]:
+    """Rows per value of a foreign key, e.g. positions per match, counted by SQLite."""
+    return {key: n for key, n in db.execute(select(column, func.count()).group_by(column))}
 
 
 def session_with_traces(db: Session, session_id: int) -> ReviewSession | None:
