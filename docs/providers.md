@@ -58,7 +58,7 @@ Use the **Prompts** tab (`GET/POST/DELETE /api/prompts`) to iterate on checkerpl
 
 ## External System Traces (`NeonDojo` → `NeonJudge`)
 
-To evaluate production prompts owned by an external app (such as `NeonDojo`'s `BASE_SYSTEM_PROMPT` + `position_facts.rs` pipeline) without duplicating them inside NeonJudge, use the **External System Traces (NeonDojo → NeonJudge)** card (**Export Inputs (.json)** / **Import Traces (.json)**) in **2. Experiment Runner** or the REST endpoints `GET /api/benchmarks/{id}/export-inputs` and `POST /api/experiments/import-traces`. Imported runs are badged **`imported`**, group by `prompt_label`, and run through all 6 deterministic code checks identically to native runs — see [ML Engineer Guide — Evaluating External Production Systems](ml-engineer-guide.md#6-evaluating-external-production-systems-neondojo--neonjudge).
+To evaluate production prompts owned by an external app (such as `NeonDojo`'s `BASE_SYSTEM_PROMPT` + `position_facts.rs` pipeline) without duplicating them inside NeonJudge, use the **External System Traces (NeonDojo → NeonJudge)** card (**Export Inputs (.json)** / **Import Traces (.json)**) in **2. Experiment Runner** or the REST endpoints `GET /api/benchmarks/{id}/export-inputs` and `POST /api/experiments/import-traces`. Imported runs are badged **`imported`**, group by `prompt_label`, and run through all 9 deterministic code checks identically to native runs — see [ML Engineer Guide — Evaluating External Production Systems](ml-engineer-guide.md#6-evaluating-external-production-systems-neondojo--neonjudge).
 
 ---
 

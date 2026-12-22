@@ -33,6 +33,15 @@ Before spending time aligning an LLM-as-a-Judge, objective backgammon rules are 
 | `CODE_TARGET_MENTIONED` | The explanation explicitly addresses the target checkerplay (token-level check). |
 | `CODE_PIP_MATH_OK` | Any explicit whole-board pip count claim matches canonical before/after pip values. |
 | `CODE_PIP_DIRECTION_OK` | Catches `PIP_RACE_FLIP` inversions (e.g., claiming you are behind/in a deficit when canonical pips are strictly lower both before and after the move, with opponent-subject and conditional guards). |
+| `CODE_BAR_ENTRY_OK` | Opponent rolls entering at least one checker, or two when explicitly claimed. Only points 1–6 can block entry. |
+| `CODE_HIT_ROLLS_OK` | Rolls with at least one legal hit, or hits on both blots when explicitly claimed. |
+| `CODE_DANCE_ROLLS_OK` | Rolls with no entry when the opponent has checkers on the bar. |
+
+The reply checks in `backend/app/evals/reply_rolls.py` inspect explicit counts such as “the opponent dances on 25 of 36 rolls” or “the opponent has 11/36 hitting rolls”. They recognize selected English and German wording. On a five-point board with no blots, 11 rolls allow entry, 25 leave the opponent on the bar, and zero can hit. A checker on the bar behind an outer-board prime can still enter.
+
+For each legal target or alternative, NeonJudge flips the board to the opponent’s perspective and tests full legal replies. The 21 dice pairs count as 36 outcomes. Each double has weight one and each other pair has weight two. A roll counts once per event even if several plays hit. Entry uses the number of open faces. With two checkers on the bar, both enter only when both dice are open.
+
+A number that can refer to either play fails only if it contradicts every applicable count. The checks skip uncertain wording such as hypothetical rolls and odds for a specific blot. The details distinguish verified counts from cases with no recognized claim. A pass means no detected contradiction. Historical traces retain their stored checks. For comparisons, re-evaluate archived text separately with the same check version and inspect the original input facts before attributing an error to a model.
 
 Failed code checks automatically float likely-failing traces to the top of the review queue (**Sort: Code-Eval Failed First**).
 

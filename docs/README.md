@@ -76,7 +76,7 @@ zensical build --clean --strict
 
 ## Evaluation Reference
 
-- [Methodology (Hamel Evals FAQ)](methodology.md) — binary Pass/Fail, 6 code checks, `choose_move`, Axial Coding, and LLM-as-Judge TPR/TNR.
+- [Methodology (Hamel Evals FAQ)](methodology.md) — binary Pass/Fail, 9 code checks, `choose_move`, Axial Coding, and LLM-as-Judge TPR/TNR.
 - [Expert Review &amp; Axial Coding](review-guide.md) — interactive SVG board, cross-highlighting, blinding rules, and shortcuts.
 - [Case Study: Session #6 (Qwen4 vs. Sonnet 5.5)](case-study-session6.md) — real blinded 54-trace evaluation exposing code-check false positives, 7 axial failure modes, NeonDojo `facts v1.1 + explainer v3`, and local Qwen4 vs. Sonnet lessons.
 - [Providers, oMLX &amp; Prompts](providers.md) — oMLX discovery, Claude 4.7+/5.x effort, versioned prompts, and 5 board reps.

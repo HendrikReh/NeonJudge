@@ -163,6 +163,8 @@ def test_import_traces_code_checks_blinding_and_analytics(env):
         assert resps[0].thinking_trace == f"Internal reasoning about {item0['target_move']}."
         assert "<think>" not in resps[0].response_text
         assert resps[0].code_eval_passed is True
+        check_ids = {c["id"] for c in json.loads(resps[0].code_eval_json)["checks"]}
+        assert {"CODE_BAR_ENTRY_OK", "CODE_HIT_ROLLS_OK", "CODE_DANCE_ROLLS_OK"} <= check_ids
         assert resps[1].code_eval_passed is False
         failed_ids = [c["id"] for c in json.loads(resps[1].code_eval_json)["checks"] if not c["passed"]]
         assert "CODE_NO_GHOST_CHECKER" in failed_ids

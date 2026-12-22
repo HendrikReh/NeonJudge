@@ -77,7 +77,7 @@ Following the [Hamel Husain & Shreya Shankar Evals FAQ](methodology.md), stack e
 
 ### Tier 1 — Deterministic Code-Based Evaluators (`$0`, Instant)
 
-Every trace automatically runs 6 checks in `backend/app/evals/code_checks.py`:
+Every trace automatically runs 9 checks in `backend/app/evals/code_checks.py`:
 
 | Check ID | Failure Class Caught |
 | :--- | :--- |
@@ -87,6 +87,9 @@ Every trace automatically runs 6 checks in `backend/app/evals/code_checks.py`:
 | `CODE_TARGET_MENTIONED` | Failing to reference the target checkerplay (token-level check, not naive substring) |
 | `CODE_PIP_MATH_OK` | Stated whole-board pip counts inconsistent with canonical before/after pip totals |
 | `CODE_PIP_DIRECTION_OK` | `PIP_RACE_FLIP` — claiming behind/deficit when canonical pips are strictly lower both before and after the move (or vice versa), with opponent-subject and conditional guards |
+| `CODE_BAR_ENTRY_OK` | Opponent rolls entering at least one checker, or two when explicitly claimed. Only points 1–6 can block entry. |
+| `CODE_HIT_ROLLS_OK` | Rolls with at least one legal hit, or hits on both blots when explicitly claimed. |
+| `CODE_DANCE_ROLLS_OK` | Rolls with no entry when the opponent has checkers on the bar. |
 
 For blind **`choose_move`** runs, `backend/app/evals/move_choice.py` additionally parses the `MOVE: <notation>` line, matches it by resulting board state against engine candidates, and computes **Best Play %**, **mean equity loss**, **blunder rate (`≥ 0.080` or illegal/missing)**, and **illegal/missing rates**.
 
@@ -159,7 +162,7 @@ curl -sS http://127.0.0.1:8001/api/export/session/4/narrative.md -o session_4_re
 
 ## 6. Evaluating External Production Systems (`NeonDojo` → `NeonJudge`)
 
-Following the **single source of truth** principle, production prompt templates and deterministic position-facts builders (`position_facts.rs`, `BASE_SYSTEM_PROMPT` — exact pip counts, race deltas, blot/prime/anchor/bearing-off flags) belong in the **application under test** (`NeonDojo`), while **NeonJudge** owns benchmarks, all 6 deterministic code evaluators, blinded Open → Axial Coding, Pass-All analytics, and Binary LLM-as-Judge.
+Following the **single source of truth** principle, production prompt templates and deterministic position-facts builders (`position_facts.rs`, `BASE_SYSTEM_PROMPT` — exact pip counts, race deltas, blot/prime/anchor/bearing-off flags) belong in the **application under test** (`NeonDojo`), while **NeonJudge** owns benchmarks, all 9 deterministic code evaluators, blinded Open → Axial Coding, Pass-All analytics, and Binary LLM-as-Judge.
 
 ### Round-Trip Workflow (CLI, API, or Experiment Runner UI)
 
@@ -225,7 +228,7 @@ Following the **single source of truth** principle, production prompt templates 
 ### Contract Guarantees
 
 - **Flexible matching:** Each trace matches a `BenchmarkItem` by `benchmark_item_id` (recommended) or by `xgid` (including automatic canonicalization of `turn=-1` XGIDs). Unmatched items or duplicate `(benchmark_item_id, sample_index)` entries fail fast with `HTTP 422`.
-- **Identical scoring pipeline:** Every imported trace runs through `run_code_checks` (`CODE_NON_EMPTY`, `CODE_NO_ILLEGAL_MOVE`, `CODE_NO_GHOST_CHECKER`, `CODE_TARGET_MENTIONED`, `CODE_PIP_MATH_OK`, `CODE_PIP_DIRECTION_OK`), `<think>` tag extraction, and — for `framing_mode: "choose_move"` — `score_move_choice` equity-loss scoring (enforcing `prompt_mode: "position_only"` and excluding `before_after_diff`).
+- **Identical scoring pipeline:** Every imported trace runs through `run_code_checks` (`CODE_NON_EMPTY`, `CODE_NO_ILLEGAL_MOVE`, `CODE_NO_GHOST_CHECKER`, `CODE_TARGET_MENTIONED`, `CODE_PIP_MATH_OK`, `CODE_PIP_DIRECTION_OK`, `CODE_BAR_ENTRY_OK`, `CODE_HIT_ROLLS_OK`, `CODE_DANCE_ROLLS_OK`), `<think>` tag extraction, and — for `framing_mode: "choose_move"` — `score_move_choice` equity-loss scoring (enforcing `prompt_mode: "position_only"` and excluding `before_after_diff`).
 - **Full Studio integration:** `prompt_label` (e.g., `neondojo-checker-explainer-v1+facts-v1` vs. a v2/v3 prompt) and `effort` (omit or `null` for oMLX so server-side `model_settings.json` governs reasoning) group natively in Experiment Runs, Blinded Open Coding Review (with strict server-side blinding), Pass-All Leaderboards, Prompt Version Ablation, LLM-as-Judge, and Narrative/CSV/JSON exports.
 
 For a complete empirical walkthrough of this NeonDojo ↔ NeonJudge loop—including how a 54-trace blinded review drove `FACTS_SCHEMA v1.1`, `explainer v3`, `100%` code-check TNR, and our local Qwen4 vs. Claude Sonnet 5.5 findings—see [Case Study: Session #6 (Qwen4 vs. Sonnet 5.5)](case-study-session6.md).

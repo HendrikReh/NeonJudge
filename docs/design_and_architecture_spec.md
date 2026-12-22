@@ -14,7 +14,7 @@
    - Likert scales blur 3 vs. 4, hide uncertainty in middle values, and produce performative composite scores.
    - Every trace receives a forced binary verdict (**PASS / FAIL**). Gradual progress is tracked through concrete **binary sub-checks** (deterministic code assertions, emergent taxonomy failure flags, and per-position binary Key Concept checks) aggregated into **Blocker Pass-All %** and **Full Pass-All %** with instant drilldown to every individual check.
 3. **Code-Based Evaluators First, Validated with TPR / TNR:**
-   - Every objective backgammon rule failure is checked deterministically in Python (`CODE_NON_EMPTY`, `CODE_NO_ILLEGAL_MOVE`, `CODE_NO_GHOST_CHECKER`, `CODE_TARGET_MENTIONED`, `CODE_PIP_MATH_OK`, `CODE_PIP_DIRECTION_OK`) at zero cost.
+   - Every objective backgammon rule failure is checked deterministically in Python (`CODE_NON_EMPTY`, `CODE_NO_ILLEGAL_MOVE`, `CODE_NO_GHOST_CHECKER`, `CODE_TARGET_MENTIONED`, `CODE_PIP_MATH_OK`, `CODE_PIP_DIRECTION_OK`, `CODE_BAR_ENTRY_OK`, `CODE_HIT_ROLLS_OK`, `CODE_DANCE_ROLLS_OK`) at zero cost.
    - These code checks immediately **prioritize problematic traces** in the review queue and are validated against the expert's human labels via **True Positive Rate (TPR)** (recall on failures) and **True Negative Rate (TNR)** (specificity on passes) across `train` / `dev` / `test` splits.
 4. **Separate Board Perception from Coaching & Keep Brand Bias Out:**
    - Vary **Prompt Mode** (`Position-Only` vs. `Engine-Grounded`) and **Board Representation** (`structured_points`, `structured_xgid`, `ascii_board`, `before_after_diff`, `vision_png`) as controlled axes across **local oMLX (Apple Silicon)** and hyperscaler models.
@@ -59,6 +59,9 @@ Run automatically on every generated or externally imported LLM response immedia
 4. **`CODE_TARGET_MENTIONED`**: Verifies the explanation actually references the target checkerplay being explained (token-level match).
 5. **`CODE_PIP_MATH_OK`**: When the LLM explicitly states a pip count (e.g., `"160 pips"` or `"pip count of 155"`), verifies it matches canonical before/after pip counts for player or opponent.
 6. **`CODE_PIP_DIRECTION_OK`**: Flags `PIP_RACE_FLIP` inversions (claiming ahead when strictly behind both before and after the move, or vice versa, with opponent-subject and conditional guards).
+7. **`CODE_BAR_ENTRY_OK`** checks explicit opponent entry counts and claims about points blocking entry.
+8. **`CODE_HIT_ROLLS_OK`** counts legal replies with a hit, distinguishing single and double hits.
+9. **`CODE_DANCE_ROLLS_OK`** checks the number of rolls on which no checker can enter from the bar.
 
 These checks serve two Hamel-recommended goals simultaneously:
 - **Deterministic pass/fail gates** (part of `Pass-All` metrics)

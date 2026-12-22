@@ -16,6 +16,7 @@ from ..engine.moves import (
     parse_move_notation,
     validate_move_step,
 )
+from .reply_rolls import REPLY_CHECKS, reply_checks
 
 # Every deterministic check, in report order: (id, display name).
 CODE_CHECKS: tuple[tuple[str, str], ...] = (
@@ -25,6 +26,7 @@ CODE_CHECKS: tuple[tuple[str, str], ...] = (
     ("CODE_TARGET_MENTIONED", "Addresses the target checkerplay"),
     ("CODE_PIP_MATH_OK", "Explicit pip counts match canonical board"),
     ("CODE_PIP_DIRECTION_OK", "Pip-race lead/deficit direction matches board"),
+    *REPLY_CHECKS,
 )
 _CHECK_NAMES = dict(CODE_CHECKS)
 
@@ -453,6 +455,8 @@ def run_code_checks(
     3. CODE_TARGET_MENTIONED: Verifies the response actually addresses `target_move`.
     4. CODE_PIP_MATH_OK: Any explicit `NNN pips` claim must match canonical before/after pip counts.
 
+    Explicit opponent entry, hit and dance counts are checked against legal reply rolls.
+
     A move token that fails the player-side checks is not flagged when its sentence explains it:
     a move given to the opponent that is plausible for them (in either numbering), or a move for
     a different named roll ("with a 6-1 you'd play 8/2 6/5") that is legal with that roll.
@@ -556,4 +560,9 @@ def run_code_checks(
             pip_flips,
         ),
     ]
+    replies = reply_checks(board, dice, target_move, contrast_move, text)
+    for cid, _ in REPLY_CHECKS:
+        errors = replies.get(cid, [])
+        detail = "Explicit reply counts verified." if cid in replies else "No unambiguous count to verify."
+        checks.append(_check(cid, not errors, "; ".join(errors[:3]) or detail, errors))
     return _summary(checks)
