@@ -22,6 +22,7 @@ from ..db.schemas import (
     ExternalTraceImportRequest,
     ProviderSettingsUpdate,
 )
+from ..db.serializers import utc_iso
 from ..engine.xgid import canonical_xgid
 from ..evals.scoring import score_response
 from ..prompts.templates import CHOOSE_MOVE, check_choose_move
@@ -135,7 +136,7 @@ def _serialize_run(r: ExperimentRun, total_items: int, stats: dict) -> dict:
         "imported": bool(params.get("imported", False)),
         "status": r.status,
         "run_error": r.run_error,
-        "created_at": r.created_at.isoformat(),
+        "created_at": utc_iso(r.created_at),
         "total_items": total_items,
         "n_samples": n_samples,
         "expected_responses": total_items * n_samples,

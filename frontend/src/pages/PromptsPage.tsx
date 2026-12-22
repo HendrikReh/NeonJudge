@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { api } from '../api/client';
 import type { PromptTemplateData, PromptTextFields } from '../types';
+import { errorText } from '../utils/errors';
 import { BUTTON_PRIMARY, BUTTON_SECONDARY, CARD, FIELD, INSET, cx } from '../components/ui/primitives';
 
 const EMPTY_FIELDS: PromptTextFields = {
@@ -135,7 +136,7 @@ export const PromptsPage: React.FC = () => {
   };
 
   useEffect(() => {
-    refresh().catch(err => setErrorMsg(err instanceof Error ? err.message : String(err)));
+    refresh().catch(err => setErrorMsg(errorText(err)));
     // eslint-disable-next-line react-hooks/exhaustive-deps -- load once; `refresh` changes with every selection
   }, []);
 
@@ -161,7 +162,7 @@ export const PromptsPage: React.FC = () => {
         setStatusMsg(`Saved new immutable version "${created.label}". Past runs keep their own snapshots.`);
       }
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : String(err));
+      setErrorMsg(errorText(err));
     } finally {
       setSaving(false);
     }
@@ -190,7 +191,7 @@ export const PromptsPage: React.FC = () => {
           : `Deleted "${t.label}".`
       );
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : String(err));
+      setErrorMsg(errorText(err));
     }
   };
 

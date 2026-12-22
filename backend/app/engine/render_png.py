@@ -20,11 +20,10 @@ def render_board_png(
     dice: tuple[int, int] = (0, 0),
     match_label: str = "",
     arrows: list[MoveStep] | None = None,
-    home_right: bool = True,
 ) -> Path:
     """Render a crisp 720x500 PNG backgammon board with optional trajectory arrows."""
     output_dir.mkdir(parents=True, exist_ok=True)
-    sig = f"{board.points}:{dice}:{cube_label}:{match_label}:{arrows}:{home_right}"
+    sig = f"{board.points}:{dice}:{cube_label}:{match_label}:{arrows}"
     fname = f"board_{hashlib.sha256(sig.encode()).hexdigest()[:14]}.png"
     out_path = output_dir / fname
     if out_path.exists():
@@ -62,10 +61,7 @@ def render_board_png(
 
     def slot_coords(pt: int) -> tuple[float, float, bool]:
         is_top = pt >= 13
-        if home_right:
-            col = (pt - 13) if is_top else (12 - pt)
-        else:
-            col = (24 - pt) if is_top else (pt - 1)
+        col = (pt - 13) if is_top else (12 - pt)
         x = frame_l + col * point_w + (bar_w if col >= 6 else 0)
         return x, x + point_w / 2, is_top
 

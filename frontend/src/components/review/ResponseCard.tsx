@@ -1,8 +1,8 @@
 import React from 'react';
 import type { FailureModeData, HoverInspect, MoveChoice, ResponseReviewData } from '../../types';
-import { tokenizeBackgammonProse } from '../board/moveTokenParser';
 import { LOCKED_HINT } from './BoardPanel';
 import { MarkdownResponse } from './MarkdownResponse';
+import { ProseTokens } from './ProseTokens';
 import type { ProseRenderMode } from './ReviewToolbars';
 
 interface Props {
@@ -124,20 +124,7 @@ export const ResponseCard: React.FC<Props> = ({
             <MarkdownResponse text={rev.response_text} moveSpans={rev.move_spans || []} onHover={onHover} />
           ) : (
             <div className="text-sm leading-relaxed whitespace-pre-wrap font-mono text-slate-200">
-              {tokenizeBackgammonProse(rev.response_text, rev.move_spans).map((seg, i) =>
-                seg.kind === 'token' && seg.inspect ? (
-                  <span
-                    key={i}
-                    onMouseEnter={() => onHover(seg.inspect!)}
-                    onMouseLeave={() => onHover(null)}
-                    className={`bg-token-chip ${seg.inspect.type === 'illegal' ? 'illegal' : ''}`}
-                  >
-                    {seg.text}
-                  </span>
-                ) : (
-                  <React.Fragment key={i}>{seg.text}</React.Fragment>
-                )
-              )}
+              <ProseTokens text={rev.response_text} moveSpans={rev.move_spans} onHover={onHover} />
             </div>
           )}
         </div>

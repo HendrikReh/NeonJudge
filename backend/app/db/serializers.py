@@ -3,10 +3,21 @@
 from __future__ import annotations
 
 import json
+from datetime import UTC, datetime
 
 from ..engine.analysis import candidates_without_boards, expand_candidates
 from ..engine.board import BoardState
 from .models import Position
+
+
+def utc_iso(when: datetime | None) -> str | None:
+    """
+    ISO timestamp with its UTC offset. SQLite drops the timezone of the UTC times the models store, and
+    JavaScript reads a timestamp without an offset as local time.
+    """
+    if when is None:
+        return None
+    return (when.replace(tzinfo=UTC) if when.tzinfo is None else when.astimezone(UTC)).isoformat()
 
 
 def top_equity_gap(candidates: list[dict]) -> float | None:

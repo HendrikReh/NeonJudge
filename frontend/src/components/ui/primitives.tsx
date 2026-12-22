@@ -23,10 +23,6 @@ export const Button: React.FC<React.ButtonHTMLAttributes<HTMLButtonElement> & { 
   ...rest
 }) => <button className={cx(variant === 'primary' ? BUTTON_PRIMARY : BUTTON_SECONDARY, className)} {...rest} />;
 
-export const TextInput: React.FC<React.InputHTMLAttributes<HTMLInputElement>> = ({ className, ...rest }) => (
-  <input className={cx(FIELD, className)} {...rest} />
-);
-
 export const Select: React.FC<React.SelectHTMLAttributes<HTMLSelectElement>> = ({ className, ...rest }) => (
   <select className={cx(FIELD, className)} {...rest} />
 );

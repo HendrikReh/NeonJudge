@@ -3,6 +3,7 @@ import { api } from '../api/client';
 import { BackgammonBoardSVG } from '../components/board/BackgammonBoardSVG';
 import { useDebounced, useLatest } from '../hooks/useLatest';
 import type { BenchmarkSummary, DatasetSplit, ItemFraming, MatchSummary, PositionData } from '../types';
+import { errorText } from '../utils/errors';
 import { BUTTON_PRIMARY, CARD, FIELD, cx } from '../components/ui/primitives';
 
 const ARCHETYPES = [
@@ -93,7 +94,7 @@ export const ImportPickerPage: React.FC<Props> = ({
       setSelectedMatchId(m.id);
       setStatusMsg(`Imported ${m.filename} (${m.format.toUpperCase()}) — ${m.position_count} positions extracted.${skippedNotice(m.skipped_records)}`);
     } catch (err) {
-      setStatusMsg(`Import error: ${err instanceof Error ? err.message : String(err)}`);
+      setStatusMsg(`Import error: ${errorText(err)}`);
     } finally {
       setUploading(false);
       e.target.value = '';
@@ -140,7 +141,7 @@ export const ImportPickerPage: React.FC<Props> = ({
       setPositions(prev => prev.map(p => (p.id === updated.id ? updated : p)));
       setStatusMsg(`Analyzed with local gnubg (${updated.candidates.length} candidates).`);
     } catch (err) {
-      setStatusMsg(err instanceof Error ? err.message : String(err));
+      setStatusMsg(errorText(err));
     }
   };
 
@@ -160,7 +161,7 @@ export const ImportPickerPage: React.FC<Props> = ({
         `Loaded "${res.name}" (${res.item_count} positions: ${res.splits.train} train / ${res.splits.dev} dev / ${res.splits.test} test).`
       );
     } catch (err) {
-      setStatusMsg(`Load error: ${err instanceof Error ? err.message : String(err)}`);
+      setStatusMsg(`Load error: ${errorText(err)}`);
     } finally {
       setSeedingStratified(false);
     }

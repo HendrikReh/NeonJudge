@@ -10,6 +10,7 @@ from ..db.database import get_db
 from ..db.models import PromptTemplate
 from ..db.queries import get_or_404
 from ..db.schemas import PromptTemplateCreate, PromptTextFields, PromptVersionCreate
+from ..db.serializers import utc_iso
 from ..prompts.templates import DEFAULT_PROMPT, PromptText, validate_prompt_text
 
 router = APIRouter(prefix="/api/prompts", tags=["prompts"])
@@ -22,7 +23,7 @@ def serialize_prompt(t: PromptTemplate) -> dict:
         "version": t.version,
         "label": t.label,
         "notes": t.notes,
-        "created_at": t.created_at.isoformat(),
+        "created_at": utc_iso(t.created_at),
         **prompt_text(t).to_dict(),
     }
 
