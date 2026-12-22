@@ -6,109 +6,110 @@ This walkthrough traces a full **NeonJudge** evaluation cycle from raw eXtreme G
 
 ## Flow at a Glance
 
-1. **Import & Curate (`1. Import & Picker`):** Ingest `.xg`/`.sgf`/`.mat`/`.bgf` matches, filter for real blunders, and build a leak-free `train` / `dev` / `test` Eval Set.
-2. **Version Prompts (`Prompts`):** Iterate on system prompts and task wording as immutable versions (`v1`, `v2`, …) with code-enforced blinding.
-3. **Run Controlled Matrix (`2. Experiment Runner`):** Queue background runs across Models (oMLX + Hyperscalers) × Effort × Prompt Versions × Prompt Modes × Board Representations × Samples.
-4. **Blinded Open Coding (`3. Open Coding Review`):** Grade shuffled traces (`PASS`/`FAIL`), catch hallucinated moves instantly via live SVG cross-highlighting, and journal the primary failure.
-5. **Axial Coding (`4. Axial Coding Studio`):** Cluster Open Coding journals into an emergent `Blocker` vs. `Tolerable` failure taxonomy.
-6. **Pass-All Analytics & Code-Eval Validation (`5. Pass-All & TPR/TNR`):** Finalize blinding, inspect **Blocker Pass-All %** and **Full Pass-All %** with 95% confidence intervals, and validate deterministic code checks.
-7. **Binary LLM-as-Judge & Close the Loop (`5. Pass-All & TPR/TNR`):** Calibrate a binary judge strictly on `train` examples, audit FP/FN disagreements, graduate repeatable errors into deterministic code checks, and export your report.
+1. **Import & Curate (`1 Positions`):** Ingest `.xg`/`.sgf`/`.mat`/`.bgf` matches, filter for real blunders, and build a leak-free `train` / `dev` / `test` Eval Set.
+2. **Version Prompts (`2 Prompts`):** Iterate on system prompts and task wording as immutable versions (`v1`, `v2`, …) with code-enforced blinding.
+3. **Run Controlled Matrix (`3 Experiments`):** Queue background runs across Models (oMLX + Hyperscalers) × Effort × Prompt Versions × Prompt Modes × Board Representations × Samples.
+4. **Blinded Open Coding (`4 Review`):** Grade shuffled traces (`PASS`/`FAIL`), catch hallucinated moves instantly via live SVG cross-highlighting, and journal the primary failure.
+5. **Axial Coding (`5 Failure modes`):** Cluster Open Coding journals into an emergent `Blocker` vs. `Tolerable` failure taxonomy.
+6. **Pass-All Analytics & Code-Eval Validation (`6 Results`):** Finalize blinding, inspect **Blocker Pass-All %** and **Full Pass-All %** with 95% confidence intervals, and validate deterministic code checks.
+7. **Binary LLM-as-Judge & Close the Loop (`6 Results`):** Calibrate a binary judge strictly on `train` examples, audit FP/FN disagreements, graduate repeatable errors into deterministic code checks, and export your report.
 
 ---
 
 ## Stage 1 — Import Real Matches & Curate an Eval Set
 
-Open **1. Import & Picker** to bring real backgammon positions into NeonJudge:
+Open **Positions** to bring real backgammon positions into NeonJudge:
 
-- Click **Upload Match (`.xg` / `.sgf` / `.mat` / `.bgf`)** to ingest your own match files, **or** click **Load Real XG Blunders v2 (18)** / **Load Stratified v1 (GNUbg)** to seed a balanced 18-position (`6 train / 6 dev / 6 test`) Eval Set in one click.
-- Use **Hide forced moves**, **Contact only**, and **Min blunder (`0.05`)** to surface only instructive positions. Here, filtering `golgitok - Schiemann 13pt Backgammon Studio ...xg` (`336` XG-analyzed positions) immediately isolates 23 blunders (`-0.182`, `-0.173`, `-0.142`, …).
-- Inspect the live canonical SVG board (`24 → 1`, with numbered trajectory arrows), select a **Question Framing** (`Contrast: Why Best Move beats Alternative` or `Single Best`), assign a `train` / `dev` / `test` split, tag archetypes, and bookmark the position into your Eval Set.
+- Click **Import match** to read your own `.xg`, `.sgf`, `.mat` or `.bgf` file, **or** open **Sample sets…** and load **Real tournament blunders** (Real XG Blunders v2) or **Mixed game phases** (Stratified v1) to get a balanced 18-position (`6 train / 6 dev / 6 test`) Eval Set in one click.
+- Use **Hide forced moves**, **Contact only**, and **Error of at least** (`0.05`) to surface only instructive positions. For example, filtering `golgitok - Schiemann 13pt Backgammon Studio ...xg` (`336` XG-analyzed positions) immediately isolates 23 blunders (`-0.182`, `-0.173`, `-0.142`, …).
+- Inspect the live canonical SVG board (`24 → 1`, with numbered trajectory arrows), then use **Add to eval set** below it: choose the question for the model (why the best play beats the alternative, or why it is best) and a `train` / `dev` / `test` split, and optionally position types and key concepts.
 
-![1. Import & Picker showing real .xg blunders, SVG board arrows, and Bookmark panel](assets/screenshots/01-import-picker.png)
+![Positions page showing real .xg blunders and the board with move arrows](assets/screenshots/01-import-picker.png)
 
 ---
 
 ## Stage 2 — Version Prompt Hypotheses (`Prompts`)
 
-Before launching an ablation, open the **Prompts** tab to manage your prompt wording cleanly:
+Before launching an ablation, open the **Prompts** page to manage your prompt wording cleanly:
 
-- **Default v1** stores the built-in wording on initial startup. Click **+ New Prompt (from Built-in)** or **Fork as New Prompt** to test a new hypothesis (for example, `Pip-First Coach v1` instructing the model to state the canonical pip race before strategy, then refined to `v2` requiring concise bullets and shot counts).
+- **Default v1** stores the built-in wording on initial startup. Click **New prompt** or **Copy as new prompt** to test a new hypothesis (for example, `Pip-First Coach v1` instructing the model to state the canonical pip race before strategy, then refined to `v2` requiring concise bullets and shot counts).
 - **Versions are immutable:** Editing `Pip-First Coach v2` saves `Pip-First Coach v3`. Every experiment run snapshots the exact prompt text it executed, so deleting older versions never breaks historical analytics.
 - **Guardrails are code-enforced:** Board state, match context, and engine equities are assembled in Python; `task_single` requires `{target_move}`, `task_contrast` requires `{target_move}` and `{contrast_move}`, and blind `task_choose` forbids both placeholders.
 
-![Prompts Library showing grouped Default v1 and Pip-First Coach v1/v2 versions with the 5-field editor](assets/screenshots/02-prompts-library.png)
+![Prompts page showing the saved versions and the editor](assets/screenshots/02-prompts-library.png)
 
 ---
 
 ## Stage 3 — Configure & Run the Experiment Matrix
 
-Switch to **2. Experiment Runner** and select your target Eval Set (e.g. `NeonJudge Real XG Blunders Benchmark v2 (18 positions)`):
+Switch to **Experiments** and select your target Eval Set (e.g. `NeonJudge Real XG Blunders Benchmark v2 (18 positions)`):
 
-1. **Connect providers:** Set your local Apple Silicon **oMLX** URL (`http://127.0.0.1:8000/v1` for oMLX+Splash+DFlash2+Qwen4, overriding the `:8080/v1` fallback default), click **Discover** (`$0.000` cost), and/or configure hyperscaler keys (`Anthropic`, `OpenAI`, `Gemini`, `OpenRouter`) in `backend/.env` or the left panel.
-2. **Choose Task (or Import External System Traces):**
-   - **Explain the engine's play** — tests explanation fidelity (in `position_only` or `engine_grounded` mode).
-   - **Find the move (blind)** — hides candidate moves and equities (`position_only` enforced, `before_after_diff` blocked) and scores the model's `MOVE:` line directly by engine equity loss.
-   - **External System Traces (`NeonDojo` → `NeonJudge`):** Use **Export Inputs (.json)** and **Import Traces (.json)** on the left card to score production traces generated by `NeonDojo` (displayed with an **`imported`** badge in **Experiment Runs**).
-3. **Select matrix dimensions:** Check **Prompt Modes**, **Board Representation Axis** (`Structured Point List (No Raw XGID)` is recommended for reasoning models), **Prompt Versions** (e.g. `Default v1` + `Pip-First Coach v2`), **Max Tokens** (`4096` for oMLX thinking caps; `8192` for high-effort adaptive-thinking Claude models), and **Samples / position** (`1`, `3`, `5`, or `10`).
-4. Click **Run Experiment(s)**. Runs execute asynchronously in the background with per-provider concurrency limits, automatic transient retries, live progress bars, **Cancel**, and **Resume**.
+1. **Connect models:** Under **Model connections**, set your local Apple Silicon **oMLX** URL (`http://127.0.0.1:8000/v1` for oMLX+Splash+DFlash2+Qwen4, overriding the `:8080/v1` fallback default), click **Find local models** (`$0.000` cost), and/or configure hyperscaler keys (`Anthropic`, `OpenAI`, `Gemini`, `OpenRouter`) in `backend/.env` or under **Add or change API keys**.
+2. **Choose the task (or import responses from another app):**
+   - **Explain the best play** — tests explanation fidelity (in `position_only` or `engine_grounded` mode).
+   - **Find the best play** — hides candidate moves and equities (`position_only` enforced, `before_after_diff` blocked) and scores the model's `MOVE:` line directly by engine equity loss.
+   - **Responses from another app:** Use **Export positions (.json)** and **Import responses (.json)** to score production traces generated by `NeonDojo` (marked **imported** in the **Runs** table).
+3. **Choose what to compare:** Tick **What the model sees**, **Board format** (`Structured Point List (No Raw XGID)` is recommended for reasoning models), **Prompt version** (e.g. `Default v1` + `Pip-First Coach v2`) and, under **Advanced**, **Max tokens** (`4096` for oMLX thinking caps; `8192` for high-effort adaptive-thinking Claude models), and **Samples per position** (`1`, `3`, `5`, or `10`).
+4. Check the number of responses and the estimated cost, then click **Start N runs** (paid APIs ask for confirmation). Runs execute asynchronously in the background with per-provider concurrency limits, automatic transient retries, live progress bars, **Cancel**, and **Resume**.
 
-In the **Experiment Runs** table below, you immediately see deterministic code-eval pass rates, throughput (`tok/s`), and USD cost side-by-side — for example, on Real XG Blunders v2 (`engine_grounded` · `structured_points`), `claude-sonnet-5-5 · effort high` passed `12/18` (`117 tok/s`, `$1.156`), `claude-opus-5-5 · effort medium` passed `11/18` (`$1.336`), `claude-opus-5-5 · effort high` passed `7/18` (`$2.065`), and local `Qwen4-35B-A3B-4bit` passed `6/18` (`123.6 tok/s`, `$0.000`).
+In the **Runs** table below, you immediately see deterministic code-eval pass rates, throughput (`tok/s`), and USD cost side-by-side — for example, on Real XG Blunders v2 (`engine_grounded` · `structured_points`), `claude-sonnet-5-5 · effort high` passed `12/18` (`117 tok/s`, `$1.156`), `claude-opus-5-5 · effort medium` passed `11/18` (`$1.336`), `claude-opus-5-5 · effort high` passed `7/18` (`$2.065`), and local `Qwen4-35B-A3B-4bit` passed `6/18` (`123.6 tok/s`, `$0.000`).
 
-5. Click **Launch Blinded Trace Review →** to create a shuffled blinded review session (`per_position` or `strict_blind`).
+5. Tick the runs to grade and click **Start blind review** to create a shuffled blinded review session (`per_position` or `strict_blind`).
 
-![2. Experiment Runner showing oMLX/Anthropic providers, Prompt Versions picker, and completed Claude 5.5 vs Qwen4 runs](assets/screenshots/03-experiment-runner.png)
+![Experiments page showing the new-run form with its cost line, model connections and the import card](assets/screenshots/03-experiment-runner.png)
 
 ---
 
 ## Stage 4 — Blinded Open Coding Review
 
-Open **3. Open Coding Review**. While a blind session is open, model identities, providers, prompt modes, thinking traces, and speed/cost are stripped server-side so you grade purely on coaching quality. The per-run pass and error counts in **2. Experiment Runner** are hidden for the runs under review until you finalize:
+**Review** opens on the first position that still needs a grade. While a blind session is open, model identities, providers, prompt modes, thinking traces, and speed/cost are stripped server-side so you grade purely on coaching quality. The per-run pass and error counts on **Experiments** are hidden for the runs under review until you finalize:
 
-- **Sort by `Code-Eval Failed First`** to surface broken traces immediately, and use the header **`Rendered` | `Raw .md`** toggle to read formatted Markdown explanations (with all hover chips intact) or inspect raw Markdown syntax.
-- **Hover any move chip (`13/10`, `24/21`, `19/17`)** to inspect it directly on the sticky SVG board. In the screenshot below, hovering the red chip `19/17` draws a red dashed ghost arrow (`✕`) on the board and raises **`ILLEGAL MOVE (19/17): No checker on the 19-point (hallucinated checker).`** — driven by the exact same server-side classifier as `CODE_NO_ILLEGAL_MOVE` / `CODE_NO_GHOST_CHECKER`.
-- **Click any row in the Candidate Moves table** to preview its resulting board, toggle **Before (`B`) / After (`A`) / Arrows (`V`) / Home (`O`)**, and tick the binary **Gold Key Concepts** checklist.
-- **Grade rapidly with the keyboard:** Press **`P`** (PASS) or **`F`** (FAIL), press **`E`** to write your concise Open Coding journal note describing the *first/primary failure*, highlight offending prose spans to attach structured evidence tags, and press **`R`** to rank responses and reveal identities once ready.
+- **Responses that failed a code check come first** and say what the check found. Under **Sort, filter and text format** you can change the order or switch between **Rendered** and **Raw .md** to read formatted Markdown explanations (with all hover chips intact) or inspect raw Markdown syntax.
+- **Hover any move chip (`13/10`, `24/21`, `19/17`)** to inspect it directly on the sticky SVG board. In the screenshot below (from the demo workspace), hovering the red chip `22/19` marks the missing checker on the board and explains it underneath: **No checker on the 22-point (hallucinated checker).** This is driven by the exact same server-side classifier as `CODE_NO_ILLEGAL_MOVE` / `CODE_NO_GHOST_CHECKER`.
+- **Click any row under Engine's candidate plays** to preview its resulting board, and toggle **Before (`B`) / After (`A`) / Arrows (`V`) / Flip board (`O`)**. The key concepts checklist, notes and failure modes are below the response.
+- **Grade rapidly with the keyboard:** Press **`P`** (PASS) or **`F`** (FAIL), press **`E`** to write a short note describing the *first/primary failure*, highlight offending prose spans to attach structured evidence tags, press **`U`** for the next ungraded response, and press **`R`** to rank responses and reveal identities once ready.
 
-![3. Open Coding Review showing live SVG board cross-highlighting on red illegal move chip 19/17 with Candidate Moves and Binary Sub-Checks](assets/screenshots/04-open-coding-review.png)
+![Review page: hovering the red illegal move chip 22/19 shows the missing checker on the board](assets/screenshots/04-open-coding-review.png)
 
 ---
 
-## Stage 5 — Axial Coding Studio (Emergent Failure Taxonomy)
+## Stage 5 — Axial Coding (Emergent Failure Taxonomy)
 
-After open-coding 20–30+ traces, switch to **4. Axial Coding Studio** to turn free-text journals into a crisp, measurable failure taxonomy:
+After open-coding 20–30+ traces, switch to **Failure modes** to turn free-text journals into a crisp, measurable failure taxonomy:
 
-1. Click **Suggest Clusters from Notes** to propose candidate failure categories grouped from your Open Coding journals.
-2. Review each proposal in **Proposed Clusters (Human-in-the-Loop Review)** and click **Accept & Tag** or **Reject**.
-3. Refine your **Emergent Failure Modes** on the left, marking each as either:
+1. Click **Suggest from my notes** to propose failure modes grouped from your notes.
+2. Review each suggestion and accept or dismiss it. Nothing changes until you accept one.
+3. Refine your **failure modes** on the left (create, edit, delete), marking each as either:
    - **`blocker`** — unacceptable coaching errors (`ILLEGAL_MOVE`, `BOARD_HALLUC`, `PIP_RACE_FLIP`, `PERSPECTIVE_CONFUSION`) that fail **Blocker Pass-All %**, or
    - **`tolerable`** — minor omissions (`SCORE_BLIND`) tracked separately in **Full Pass-All %**.
-4. Toggle tags directly on **Open Coding Journals & Trace Tagging** on the right until your unclustered failure count reaches zero.
+4. Tag the **review notes** on the right until no failed response is left without a failure mode. Click a failure mode to see only its responses.
 
-![4. Axial Coding Studio showing Suggested Clusters, Emergent Failure Modes (Blocker vs Tolerable), and Open Coding Journal tagging](assets/screenshots/05-axial-coding.png)
+![Failure modes page with counts per failure mode (blocker or tolerable) and the tagged review notes](assets/screenshots/05-axial-coding.png)
 
 ---
 
 ## Stage 6 — Pass-All Leaderboard, 95% CIs & Code-Eval Validation
 
-Once your review pass is complete, finalize the blind session (unlocking per-model analytics and exports) and open **5. Pass-All & TPR/TNR**:
+Once your review pass is complete, finalize the blind session (unlocking per-model analytics and exports) and open **Results**:
 
-- **Pass-All Leaderboard (Binary Outcomes):** Compares each `(model_label, prompt_label, prompt_mode, board_rep, framing_mode)` configuration on **Human Pass %**, **Blocker Pass-All %**, **Full Pass-All %**, **Code Evals %**, **Concepts Hit %**, and **Speed / Cost per 100**. Every pass rate displays a **95% Wilson/Kish confidence interval** in brackets (e.g., `57.1% [25–84.2]` vs. `20% [3.6–62.4]`) so small-sample uncertainty stays visible.
-- **Emergent Failure Mode Pareto & Code-Check Drilldown:** Pinpoints which exact failure modes (`Suggests illegal or blocked move`, `Reverses pip-race lead/deficit`, …) and which deterministic checks (`CODE_NO_ILLEGAL_MOVE`, `CODE_NO_GHOST_CHECKER`, `CODE_PIP_DIRECTION_OK`, `CODE_BAR_ENTRY_OK`, `CODE_HIT_ROLLS_OK`, `CODE_DANCE_ROLLS_OK`) drive failures.
-- **Automated Evaluator Validation (TPR & TNR):** Filter across `ALL`, `TRAIN`, `DEV`, and `TEST` splits to measure **TPR** (failure recall) and **TNR** (pass specificity) of deterministic code checks against your human verdicts, plus **False Negatives** (candidates for an LLM judge) and **False Positives** (code rules to refine).
+- **Overview:** Compares each `(model_label, prompt_label, prompt_mode, board_rep, framing_mode)` configuration on **Blocker pass-all**, **Full pass-all**, **Your pass rate**, **Code checks passed**, **Key concepts**, **Speed** and **Cost per 100**. Every pass rate shows its **95% Wilson/Kish confidence interval** (e.g., `57.1%`, `25–84.2%` vs. `20%`, `3.6–62.4%`) so small-sample uncertainty stays visible.
+- **What goes wrong:** Pinpoints which exact failure modes (`Suggests illegal or blocked move`, `Reverses pip-race lead/deficit`, …) and which deterministic checks (`CODE_NO_ILLEGAL_MOVE`, `CODE_NO_GHOST_CHECKER`, `CODE_PIP_DIRECTION_OK`, `CODE_BAR_ENTRY_OK`, `CODE_HIT_ROLLS_OK`, `CODE_DANCE_ROLLS_OK`) drive failures.
+- **Evaluators and judges:** Filter across **All**, **Train**, **Dev**, and **Test** splits to measure **TPR** (failure recall) and **TNR** (pass specificity) of deterministic code checks against your human verdicts, plus **missed failures** (candidates for an LLM judge) and **false alarms** (code rules to refine).
+- **Prompts, boards, position types:** The same rates per prompt mode, board format, prompt version and position type.
 
-![5. Pass-All Analytics showing Pass-All Leaderboard with 95% CIs, Failure Pareto, Code-Check Drilldown, and TPR/TNR Validation](assets/screenshots/06-analytics-leaderboard.png)
+![Results overview comparing configurations with 95% confidence intervals](assets/screenshots/06-analytics-leaderboard.png)
 
 ---
 
-## Stage 7 — Binary LLM-as-Judge Lab & Closing the Eval Loop
+## Stage 7 — Binary LLM-as-Judge & Closing the Eval Loop
 
-Scroll down on **5. Pass-All & TPR/TNR** to the **Binary LLM-as-Judge Lab — TPR & TNR Validation (Train-Only Few-Shot)** panel:
+Open **Evaluators and judges** on **Results** and go to **LLM judge**:
 
-1. Select a **Target Failure Mode** (or `Overall Coaching Quality`), pick a **Judge Provider** & **Model ID** (e.g., local `omlx: Qwen4-35B-A3B-4bit` at `$0.0000` or a cloud judge), set **Train Few-Shot** (e.g., `4` balanced FAIL/PASS examples drawn **strictly from `train`**), choose target splits (`train` + `dev`, keeping `test` held out), and refine the strictly binary JSON rubric prompt.
-2. Click **Run Binary Judge**. Every judge prompt is grounded in the canonical point-by-point board state, pips, match score, Gold Key Concepts, and code-check output.
-3. Inspect **Judge TPR / TNR**, **Combined (Code + Judge) TPR / TNR**, and **Judge vs. Human Disagreements**:
-   - In the real run below, inspecting the 5 `FP` disagreements revealed genuine semantic bugs that had slipped past early code checks — including `PIP_RACE_FLIP` (*"claims 'you are 7 pips behind' when canonical pips are 145 vs 152 (7 pips AHEAD)"* and *"claims 'you're 19 pips behind' when canonical pips are 168 vs 187"*).
+1. Under **What to judge**, select a failure mode (or **Overall coaching quality**), pick a **Judge provider** and **Judge model** (e.g., local `omlx: Qwen4-35B-A3B-4bit` at `$0.0000` or a cloud judge), set **Examples from train** (e.g., `4` balanced FAIL/PASS examples drawn **strictly from `train`**), choose target splits (`train` + `dev`, keeping `test` held out), and refine the strictly binary JSON rubric prompt.
+2. Check the cost line and click **Run judge**. Every judge prompt is grounded in the canonical point-by-point board state, pips, match score, Gold Key Concepts, and code-check output.
+3. Inspect the judge's **TPR / TNR**, the same numbers combined with the code checks, and the responses where the judge disagrees with you:
+   - In one real run, inspecting the 5 `FP` disagreements revealed genuine semantic bugs that had slipped past early code checks — including `PIP_RACE_FLIP` (*"claims 'you are 7 pips behind' when canonical pips are 145 vs 152 (7 pips AHEAD)"* and *"claims 'you're 19 pips behind' when canonical pips are 168 vs 187"*).
    - That disagreement audit directly motivated graduating pip-race direction flips into the zero-cost deterministic check **`CODE_PIP_DIRECTION_OK`**, which immediately caught 5 more `PIP_RACE_FLIP` errors on Real XG Blunders v2!
-4. Finally, click **Export Narrative Report (`.md`)**, **JSON Bundle**, or **CSV Traces** at the top right to archive and share your full error-analysis findings (including leaderboard, failure Pareto, code-eval TPR/TNR, LLM-as-Judge validation, disagreements, and representative Open Coding notes).
+4. Finally, click **Export report (.md)**, **CSV**, or **JSON** at the top right to archive and share your full error-analysis findings (including leaderboard, failure Pareto, code-eval TPR/TNR, LLM-as-Judge validation, disagreements, and representative Open Coding notes).
 
-![Binary LLM-as-Judge Lab showing Train-Only Few-Shot Rubric, Judge & Combined TPR/TNR cards, and FP/FN Disagreements](assets/screenshots/07-llm-judge-lab.png)
+![LLM judge with TPR/TNR, alone and combined with the code checks, and its disagreements with the expert](assets/screenshots/07-llm-judge-lab.png)

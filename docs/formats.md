@@ -18,7 +18,7 @@ NeonJudge normalizes every imported checkerplay into a canonical 26-slot `BoardS
 - **Real XG Blunders Benchmark v2 (`POST /api/benchmarks/seed-xg-v2`):** 18 authentic 13-point tournament checkerplay blunders extracted from **9 real eXtreme Gammon `.xg` matches** in `sample_data/` (2,884 XG-analyzed positions, 148 blunders `≥ 0.050`, 205 Crawford positions), balanced with 1 position per split across `Crawford`, `Bar Entry`, `Bear-off`, `Cubed`, `Doubles`, and `Midgame Contact`.
 - **Stratified Benchmark v1 (`POST /api/benchmarks/seed-stratified`):** 18 GNU Backgammon 2-ply positions spanning `Opening`, `Blitz`, `Prime`, `Holding`, `Bear-off`, `Gammon-Go`, `Gammon-Save`, `Crawford`, and `DMP`.
 
-Both can be loaded with one click in **1. Import & Picker**.
+Both can be loaded with one click under **Sample sets…** on the **Positions** page.
 
 ## Curated Move Picker Filters
 
@@ -26,7 +26,7 @@ When importing full matches, use the Move Picker filters to build high-signal Ev
 
 - **Hide forced moves:** Automatically skips positions with `legal_move_count <= 1`.
 - **Contact only:** Focuses on complex contact/priming/blitz positions.
-- **Min blunder (`equity_loss`):** Isolates costly errors (e.g. `≥ 0.050`) from analyzed `.xg`/`.sgf`/`.bgf` matches.
+- **Error of at least (`equity_loss`):** Isolates costly errors (e.g. `≥ 0.050`) from analyzed `.xg`/`.sgf`/`.bgf` matches.
 
 ## Optional Local `gnubg -t` Auto-Analysis
 

@@ -1,127 +1,208 @@
 import React from 'react';
-import type { DatasetSplit, Interval, PassRateRow } from '../../types';
-import { CARD, INSET, cx } from '../ui/primitives';
+import type { ConfusionMatrix, DatasetSplit, Interval, PassRateRow, SplitKey } from '../../types';
+import { humanize, promptModeLabel } from '../../utils/labels';
+import { Badge, Disclosure, INSET, Section, SegmentedControl, cx } from '../ui/primitives';
 
-/** A 95% confidence interval in muted text, e.g. "[41–80]". */
-const CI: React.FC<{ ci: Interval }> = ({ ci }) =>
-  ci ? (
-    <span className="text-slate-500 font-normal" title="95% confidence interval">
-      [{ci[0]}–{ci[1]}]
-    </span>
-  ) : null;
+export const TH = 'py-2 px-2 font-medium align-bottom';
+export const TD = 'py-2.5 px-2 align-top';
+export const ROW = 'border-b border-line last:border-0';
+export const HEAD_ROW = 'border-b border-line text-muted';
 
-/** A pass rate with its 95% interval underneath. */
-export const Rate: React.FC<{ value: number; ci: Interval; strong?: boolean }> = ({ value, ci, strong }) => (
-  <>
-    <div className={strong ? 'font-bold text-emerald-400' : undefined}>{value}%</div>
-    <div className="text-[11px]">
-      <CI ci={ci} />
-    </div>
-  </>
+const ciText = (ci: Interval) => (ci ? `${ci[0]}–${ci[1]}%` : '');
+
+/** Shown where a rate has nothing to be a share of, so that "no data" never looks like 0%. */
+export const NoData: React.FC<{ why?: string }> = ({ why = 'Nothing graded yet' }) => (
+  <span className="text-muted" title={why}>
+    —<span className="sr-only"> {why}</span>
+  </span>
 );
 
-/** Prompt mode, board format and prompt version of a configuration; `children` adds a line. */
+/** The value as a mark on a 0–100% track, with its 95% interval as a band around it. */
+const IntervalTrack: React.FC<{ value: number; ci: Interval }> = ({ value, ci }) => (
+  <span aria-hidden className="relative block h-2 my-1 w-24 ml-auto">
+    <span className="absolute inset-x-0 top-[3px] h-0.5 rounded bg-raised" />
+    {ci && <span className="absolute top-[2px] h-1 rounded bg-accent-hover/60" style={{ left: `${ci[0]}%`, width: `${Math.max(1, ci[1] - ci[0])}%` }} />}
+    <span className="absolute top-0 w-1 h-2 -ml-0.5 rounded-sm bg-ink" style={{ left: `${value}%` }} />
+  </span>
+);
+
+/** A pass rate over `n` responses with its 95% interval underneath; a dash when `n` is 0. */
+export const Rate: React.FC<{ value: number; ci: Interval; n: number; strong?: boolean; track?: boolean; noData?: string }> = ({
+  value,
+  ci,
+  n,
+  strong,
+  track,
+  noData,
+}) => {
+  if (n === 0) return <NoData why={noData} />;
+  return (
+    <div className="tabular-nums" title={ci ? `95% confidence interval: ${ciText(ci)}` : undefined}>
+      <div className={strong ? 'font-semibold' : undefined}>{value}%</div>
+      {track && <IntervalTrack value={value} ci={ci} />}
+      {ci && <div className="text-muted whitespace-nowrap">{ciText(ci)}</div>}
+    </div>
+  );
+};
+
+/** Model, provider and what was varied: the row label of every per-configuration table. */
 export const ConfigCell: React.FC<{
-  row: { prompt_mode: string; board_rep: string; prompt_label: string };
+  row: { model_id: string; provider: string; prompt_mode: string; board_rep: string; prompt_label: string };
   children?: React.ReactNode;
 }> = ({ row, children }) => (
-  <td className="py-2.5 px-2 font-mono text-slate-300">
-    <div>{row.prompt_mode}</div>
-    <div className="text-slate-500">{row.board_rep}</div>
-    {row.prompt_label && row.prompt_label !== 'built-in' && <div className="text-violet-300">prompt {row.prompt_label}</div>}
+  <td className={cx(TD, 'pl-4 min-w-52')}>
+    <div className="font-semibold break-words">{row.model_id}</div>
+    <div className="text-soft">
+      {promptModeLabel(row.prompt_mode)} · {humanize(row.board_rep)}
+    </div>
+    <div className="text-muted">
+      {row.provider}
+      {row.prompt_label && row.prompt_label !== 'built-in' && ` · prompt ${row.prompt_label}`}
+    </div>
     {children}
   </td>
 );
 
-export const StatTile: React.FC<{
-  label: string;
-  value: React.ReactNode;
-  valueClass: string;
-  hint: string;
-  mono?: boolean;
-}> = ({ label, value, valueClass, hint, mono }) => (
+export const StatTile: React.FC<{ label: string; value: React.ReactNode; hint: string }> = ({ label, value, hint }) => (
   <div className={INSET}>
-    <div className="text-slate-400">{label}</div>
-    <div className={cx('text-lg font-mono font-bold', valueClass)}>{value}</div>
-    <div className={cx('text-slate-500', mono && 'font-mono')}>{hint}</div>
+    <dt className="text-soft font-medium">{label}</dt>
+    <dd>
+      <div className="mt-0.5 text-xl font-semibold tabular-nums">{value}</div>
+      <div className="text-muted">{hint}</div>
+    </dd>
   </div>
 );
 
 type Counts = { tp: number; fp: number; tn: number; fn: number; tpr: number | null; tnr: number | null };
-const percent = (rate: number | null) => (rate === null ? 'N/A' : `${rate}%`);
 
 /** Share of human FAILs the evaluator caught. */
-export const TprTile: React.FC<{ label: string; m: Counts; valueClass: string }> = ({ label, m, valueClass }) => (
-  <StatTile label={label} value={percent(m.tpr)} valueClass={valueClass} hint={`TP=${m.tp} / FN=${m.fn}`} mono />
+export const TprTile: React.FC<{ label: string; m: Counts }> = ({ label, m }) => (
+  <StatTile
+    label={label}
+    value={m.tpr === null ? '—' : `${m.tpr}%`}
+    hint={m.tpr === null ? 'You failed no response in this split' : `Caught ${m.tp} of your ${m.tp + m.fn} fails`}
+  />
 );
 
 /** Share of human PASSes the evaluator let through. */
-export const TnrTile: React.FC<{ label: string; m: Counts; valueClass: string }> = ({ label, m, valueClass }) => (
-  <StatTile label={label} value={percent(m.tnr)} valueClass={valueClass} hint={`TN=${m.tn} / FP=${m.fp}`} mono />
+export const TnrTile: React.FC<{ label: string; m: Counts }> = ({ label, m }) => (
+  <StatTile
+    label={label}
+    value={m.tnr === null ? '—' : `${m.tnr}%`}
+    hint={m.tnr === null ? 'You passed no response in this split' : `Agreed with ${m.tn} of your ${m.tn + m.fp} passes`}
+  />
 );
 
-/** Blocker Pass-All and one more pass rate for each value of an experiment axis. */
+/** Which dataset split the evaluator numbers are for. */
+export const SplitPicker: React.FC<{ split: SplitKey; onSplit: (split: SplitKey) => void }> = ({ split, onSplit }) => (
+  <SegmentedControl
+    label="Dataset split"
+    value={split}
+    onChange={onSplit}
+    options={[
+      { value: 'all', label: 'All' },
+      { value: 'train', label: 'Train' },
+      { value: 'dev', label: 'Dev' },
+      { value: 'test', label: 'Test' },
+    ]}
+  />
+);
+
+/** Pass rates for each value of one experiment axis. */
 export function AblationPanel<Row extends PassRateRow>({
   title,
+  description,
   rows,
   name,
-  second,
 }: {
   title: string;
+  description: string;
   rows: Row[];
   name: (row: Row) => string;
-  second: { label: string; metric: 'code_eval_pass_rate' | 'human_pass_rate' };
 }) {
   return (
-    <div className={cx(CARD, 'p-4 space-y-2')}>
-      <h3 className="text-sm font-semibold">{title}</h3>
-      {rows.map(row => (
-        <div key={name(row)} className="p-2.5 rounded-lg bg-slate-950 border border-slate-800 flex justify-between gap-3 font-mono">
-          <span className="shrink-0">{name(row)}</span>
-          <span className="text-right">
-            Blocker Pass-All: <strong className="text-emerald-400">{row.blocker_pass_all_rate}%</strong> <CI ci={row.ci.blocker_pass_all_rate} /> · {second.label}:{' '}
-            {row[second.metric]}% <CI ci={row.ci[second.metric]} />
-          </span>
-        </div>
-      ))}
-    </div>
+    <Section flush title={title} description={description}>
+      <div className="overflow-x-auto">
+        <table className="w-full text-left border-collapse">
+          <thead>
+            <tr className={HEAD_ROW}>
+              <th className={cx(TH, 'pl-4')}>Variant</th>
+              <th className={cx(TH, 'text-right')}>Blocker pass-all</th>
+              <th className={cx(TH, 'text-right')}>Your pass rate</th>
+              <th className={cx(TH, 'pr-4 text-right')}>Code checks passed</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map(row => (
+              <tr key={name(row)} className={ROW}>
+                <td className={cx(TD, 'pl-4')}>
+                  <div className="font-medium">{name(row)}</div>
+                  <div className="text-muted tabular-nums">
+                    {row.labeled} of {row.total} graded
+                  </div>
+                </td>
+                <td className={cx(TD, 'text-right')}>
+                  <Rate value={row.blocker_pass_all_rate} ci={row.ci.blocker_pass_all_rate} n={row.labeled} strong track />
+                </td>
+                <td className={cx(TD, 'text-right')}>
+                  <Rate value={row.human_pass_rate} ci={row.ci.human_pass_rate} n={row.labeled} />
+                </td>
+                <td className={cx(TD, 'pr-4 text-right')}>
+                  <Rate value={row.code_eval_pass_rate} ci={row.ci.code_eval_pass_rate} n={row.total} noData="No responses" />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </Section>
   );
 }
 
-/** Traces where an evaluator and the human disagree. `model_id` is absent while a blind session is open. */
-export function DisagreementList<Row extends { type: 'FP' | 'FN'; review_id: number; model_id?: string; dataset_split: DatasetSplit }>({
-  title,
-  rows,
-  note,
-  verdicts,
+/**
+ * Responses where an evaluator and the human disagree. `model_id` is absent while a blind session is open.
+ * The API sends a capped sample, so `matrix` supplies the real totals.
+ */
+export function DisagreementList<Row extends { type: 'FP' | 'FN'; review_id: number; model_id?: string; dataset_split: DatasetSplit; open_coding_note: string }>({
+  matrix,
+  evaluator,
   details,
 }: {
-  title: string;
-  rows: Row[];
-  note?: (row: Row) => React.ReactNode;
-  verdicts: (row: Row) => string;
+  matrix: ConfusionMatrix<Row>;
+  /** "the code checks", "the judge": completes the sentences below. */
+  evaluator: string;
   details?: (row: Row) => React.ReactNode;
 }) {
+  const rows = matrix.disagreements;
   if (rows.length === 0) return null;
+  const groups = [
+    { type: 'FN' as const, total: matrix.fn, title: `Missed: you failed it, ${evaluator} passed it` },
+    { type: 'FP' as const, total: matrix.fp, title: `False alarm: you passed it, ${evaluator} failed it` },
+  ];
   return (
-    <div className="space-y-1.5 pt-2 border-t border-slate-800">
-      <div className="font-semibold text-slate-300">
-        {title} ({rows.length})
-      </div>
-      {rows.map(row => (
-        <div key={row.review_id} className="p-2.5 rounded bg-slate-950 border border-slate-800 space-y-1">
-          <div className="flex flex-wrap justify-between gap-2">
-            <span>
-              <span className={`px-1.5 py-0.5 rounded font-mono font-bold mr-2 ${row.type === 'FN' ? 'bg-amber-950 text-amber-300' : 'bg-rose-950 text-rose-300'}`}>
-                {row.type}
-              </span>
-              <span className="font-mono">{row.model_id}</span> [{row.dataset_split}]{note?.(row)}
-            </span>
-            <span className="font-mono text-slate-400">{verdicts(row)}</span>
-          </div>
-          {details?.(row)}
-        </div>
-      ))}
+    <div className="space-y-3 pt-3 border-t border-line">
+      {groups.map(g => {
+        const list = rows.filter(r => r.type === g.type);
+        if (list.length === 0) return null;
+        return (
+          <Disclosure key={g.type} summary={`${g.title} (${list.length < g.total ? `showing ${list.length} of ${g.total}` : g.total})`} defaultOpen={list.length <= 5}>
+            <ul className="divide-y divide-line border-y border-line">
+              {list.map(row => (
+                <li key={row.review_id} className="py-2.5 space-y-1 max-w-[95ch]">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {row.model_id && <span className="font-medium">{row.model_id}</span>}
+                    <Badge>{row.dataset_split}</Badge>
+                  </div>
+                  <p className="text-soft">
+                    <span className="text-muted">Your note:</span> {row.open_coding_note || 'none'}
+                  </p>
+                  {details?.(row)}
+                </li>
+              ))}
+            </ul>
+          </Disclosure>
+        );
+      })}
     </div>
   );
 }

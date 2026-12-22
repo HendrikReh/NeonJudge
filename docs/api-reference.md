@@ -67,7 +67,7 @@ Exports a canonical benchmark manifest (`schema_version: "1.0"`) with `benchmark
 
 ### `POST /api/experiments/import-traces`
 
-Ingests finished external traces as a native `ExperimentRun` (tagged `imported: true` with an `imported` badge in `2. Experiment Runner`), runs all 9 deterministic code checks + `<think>` extraction + blind `choose_move` scoring, and stores them for blinded Open → Axial Coding and analytics:
+Ingests finished external traces as a native `ExperimentRun` (tagged `imported: true` and marked **imported** in the Runs table), runs all 9 deterministic code checks + `<think>` extraction + blind `choose_move` scoring, and stores them for blinded Open → Axial Coding and analytics:
 
 - Top-level fields: `benchmark_id`, `source_app` (default `"neondojo"`), `model_provider` (optional, defaults to `source_app`), `model_id`, `effort` (`low` | `medium` | `high` | `xhigh` | `max` | `null`), `prompt_label` (stored in `params_json` as fallback when no prompt template snapshot exists), `prompt_mode` (default `"engine_grounded"`), `board_rep` (default `"external_custom"`), `framing_mode` (default `"item_default"`), `metadata` (free-form dict), and `traces[]`.
 - Per-trace fields: `benchmark_item_id` or `xgid` (auto-canonicalizes `turn=-1` XGIDs), `sample_index` (0-based), `rendered_prompt_text`, `response_text`, `thinking_trace`, `latency_ms`, `tokens_per_sec`, `input_tokens`, `output_tokens`, `thinking_tokens`, `cost_usd`, and `error_message`. Unmatched items, duplicates, or `choose_move` isolation violations return `HTTP 422`.

@@ -14,9 +14,9 @@ Rating an explanation `3` vs. `4` on a Likert scale wastes reviewer time, hides 
 
 ### Sampling Noise: Repeated Samples & 95% Intervals
 
-An Eval Set of 18 positions moves a pass rate by ~5.5 points per verdict, so most leaderboard and ablation gaps sit inside sampling noise. NeonJudge therefore reports every pass rate (Human Pass, Blocker/Full Pass-All, Code Evals) with a **95% confidence interval**, shown in brackets under the estimate.
+An Eval Set of 18 positions moves a pass rate by ~5.5 points per verdict, so most leaderboard and ablation gaps sit inside sampling noise. NeonJudge therefore reports every pass rate (Human Pass, Blocker/Full Pass-All, Code Evals) with a **95% confidence interval**, shown under the estimate.
 
-- **Samples / position** in the Experiment Runner (1, 3, 5 or 10) repeats each position per configuration; each response stores its `sample_index`.
+- **Samples per position** on the Experiments page (1, 3, 5 or 10) repeats each position per configuration; each response stores its `sample_index`.
 - With one response per position the interval is the **Wilson score interval**, which stays sensible at small n and at 0% / 100%.
 - Repeated samples of one position are correlated, so pooling them as independent would overstate precision. The Wilson interval then uses the **effective sample size** n / deff (Kish design effect from the per-position spread): if every repeat agrees, the interval is as wide as counting positions only; the more repeats vary, the closer it narrows towards the pooled interval.
 - Treat two configurations as different only when their intervals clearly separate; more positions narrow intervals far more than more samples of the same positions.
@@ -43,11 +43,11 @@ For each legal target or alternative, NeonJudge flips the board to the opponent�
 
 A number that can refer to either play fails only if it contradicts every applicable count. The checks skip uncertain wording such as hypothetical rolls and odds for a specific blot. The details distinguish verified counts from cases with no recognized claim. A pass means no detected contradiction. Historical traces retain their stored checks. For comparisons, re-evaluate archived text separately with the same check version and inspect the original input facts before attributing an error to a model.
 
-Failed code checks automatically float likely-failing traces to the top of the review queue (**Sort: Code-Eval Failed First**).
+Failed code checks automatically float likely-failing traces to the top of the review queue (order: **Failed code checks first**, the default).
 
 ### Blind Move Selection (Find the Move)
 
-Every other prompt hands the model the engine's best play ("Explain why X is best"), so it measures explanation quality only. The **Find the move (blind)** task in the Experiment Runner (`framing_mode: choose_move`) asks the model to choose the play itself, starting its answer with `MOVE: <notation>`:
+Every other prompt hands the model the engine's best play ("Explain why X is best"), so it measures explanation quality only. The **Find the best play** task on the Experiments page (`framing_mode: choose_move`) asks the model to choose the play itself, starting its answer with `MOVE: <notation>`:
 
 - **No answer leaks:** the prompt shows the position only — no target, contrast or candidate list, no engine data (`position_only` is enforced) and no board format that draws the play (`before_after_diff` is excluded; `vision_png` renders without arrows).
 - **Scored deterministically at zero cost:** the chosen play is matched to the stored XG/GNUbg candidates by its resulting board, so any notation of the same play counts. Equity loss = difference to the best play; a legal play outside the analysed list scores at least the worst listed loss; an illegal play or a missing `MOVE:` line is a failure.
@@ -56,8 +56,8 @@ Every other prompt hands the model the engine's best play ("Explain why X is bes
 
 ## 3. Open Coding → Axial Coding
 
-1. **Open Coding (Trace Journaling):** Review at least **30+ blinded traces** first without locking a rigid rubric. Record the **first/primary failure** observed in the Open Coding journal, highlight exact offending text spans, and check **Non-model / prompt issue** when the problem comes from missing context or board formatting.
-2. **Axial Coding (Emergent Failure Taxonomy):** Open the **Axial Coding Studio** to review open-coding journals, run **Suggest Clusters from Notes**, and accept/edit/merge emergent `FailureMode` definitions (`blocker` vs. `tolerable`) until new traces reach theoretical saturation.
+1. **Open Coding (Trace Journaling):** Review at least **30+ blinded traces** first without locking a rigid rubric. Record the **first/primary failure** observed in the notes, highlight exact offending text spans, and tick **Not the model's fault** when the problem comes from missing context or board formatting.
+2. **Axial Coding (Emergent Failure Taxonomy):** Open **Failure modes** to go through your notes, run **Suggest from my notes**, and accept or edit emergent `FailureMode` definitions (`blocker` vs. `tolerable`) until new traces reach theoretical saturation.
 
 ## 4. Evaluator Validation (TPR / TNR) & Dataset Splits
 
@@ -69,7 +69,7 @@ Every curated position in an Eval Set is assigned to a `train`, `dev`, or `test`
 
 ## 5. Binary LLM-as-Judge (Train-Only Few-Shot Calibration)
 
-For semantic or coaching failure modes that deterministic code checks cannot detect (such as perspective confusion, fabricated primes, or score blindness), NeonJudge provides a **Binary LLM-as-Judge Lab** (`backend/app/evals/llm_judge.py`):
+For semantic or coaching failure modes that deterministic code checks cannot detect (such as perspective confusion, fabricated primes, or score blindness), NeonJudge provides a binary **LLM judge** on the Results page (`backend/app/evals/llm_judge.py`):
 
 - **Strictly binary JSON verdicts (`PASS` / `FAIL`)** targeting either a specific emergent `FailureMode` or overall coaching quality — never 1–5 Likert scores.
 - **Anti-leakage calibration:** Few-shot examples are drawn exclusively from human-labeled `train` traces so `dev` and `test` TPR/TNR measurements remain unbiased. The example reviews themselves are left out of the judged set, so `train` and `all` exclude them too.

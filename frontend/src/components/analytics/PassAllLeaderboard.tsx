@@ -1,62 +1,62 @@
 import React from 'react';
 import type { LeaderboardRow } from '../../types';
-import { CARD, cx } from '../ui/primitives';
-import { ConfigCell, Rate } from './stats';
+import { Section, cx } from '../ui/primitives';
+import { ConfigCell, HEAD_ROW, NoData, ROW, Rate, TD, TH } from './stats';
 
 export const PassAllLeaderboard: React.FC<{ rows: LeaderboardRow[] }> = ({ rows }) => (
-  <div className={cx(CARD, 'overflow-hidden')}>
-    <div className="px-4 py-2.5 border-b border-slate-800 flex justify-between items-center">
-      <h3 className="text-sm font-semibold">Pass-All Leaderboard (Binary Outcomes — No Likert Composites)</h3>
-      <span className="text-slate-400">Blocker Pass-All = Human PASS + All Code Evals PASS + 0 Blocker Failure Modes</span>
-    </div>
+  <Section
+    flush
+    title="Configurations compared"
+    description="Blocker pass-all is the number to go by: you graded it pass, all code checks passed, and it has no blocker failure mode. The bands are 95% confidence intervals; if two overlap a lot, the difference may be chance."
+  >
     <div className="overflow-x-auto">
       <table className="w-full text-left border-collapse">
         <thead>
-          <tr className="bg-slate-950/70 border-b border-slate-800 text-slate-400">
-            <th className="py-2 px-3">Model / Provider</th>
-            <th className="py-2 px-2">Prompt / Rep</th>
-            <th className="py-2 px-2 text-right" title="Point estimate with its 95% confidence interval underneath">Human Pass %</th>
-            <th className="py-2 px-2 text-right">Blocker Pass-All %</th>
-            <th className="py-2 px-2 text-right">Full Pass-All %</th>
-            <th className="py-2 px-2 text-right">Code Evals %</th>
-            <th className="py-2 px-2 text-right">Concepts Hit %</th>
-            <th className="py-2 px-3 text-right">Speed / Cost per 100</th>
+          <tr className={HEAD_ROW}>
+            <th className={cx(TH, 'pl-4')}>Configuration</th>
+            <th className={cx(TH, 'text-right')}>Graded</th>
+            <th className={cx(TH, 'text-right')}>Blocker pass-all</th>
+            <th className={cx(TH, 'text-right')} title="Blocker pass-all, and no tolerable failure mode either">Full pass-all</th>
+            <th className={cx(TH, 'text-right')}>Your pass rate</th>
+            <th className={cx(TH, 'text-right')}>Code checks passed</th>
+            <th className={cx(TH, 'text-right')} title="Share of the key concepts you ticked as covered">Key concepts</th>
+            <th className={cx(TH, 'text-right')}>Speed</th>
+            <th className={cx(TH, 'pr-4 text-right')}>Cost per 100</th>
           </tr>
         </thead>
         <tbody>
           {rows.map((row, i) => (
-            <tr key={i} className="border-b border-slate-800/70">
-              <td className="py-2.5 px-3">
-                <div className="font-mono font-semibold text-slate-100">{row.model_id}</div>
-                <div className="text-slate-400">
-                  {row.provider} · {row.labeled}/{row.total} labeled
-                  {row.samples_per_item > 1 && ` · ${row.items} pos × ${row.samples_per_item} samples`}
-                </div>
-              </td>
+            <tr key={i} className={ROW}>
               <ConfigCell row={row}>
-                {row.framing_mode === 'choose_move' && <div className="text-amber-300">find the move (blind)</div>}
+                {row.framing_mode === 'choose_move' && <div className="text-muted">Find the best play</div>}
               </ConfigCell>
-              <td className="py-2.5 px-2 text-right font-mono">
-                <Rate value={row.human_pass_rate} ci={row.ci.human_pass_rate} />
+              <td className={cx(TD, 'text-right tabular-nums')}>
+                {row.labeled}/{row.total}
+                {row.samples_per_item > 1 && (
+                  <div className="text-muted whitespace-nowrap">
+                    {row.items} pos × {row.samples_per_item}
+                  </div>
+                )}
               </td>
-              <td className="py-2.5 px-2 text-right font-mono">
-                <Rate value={row.blocker_pass_all_rate} ci={row.ci.blocker_pass_all_rate} strong />
+              <td className={cx(TD, 'text-right')}>
+                <Rate value={row.blocker_pass_all_rate} ci={row.ci.blocker_pass_all_rate} n={row.labeled} strong track />
               </td>
-              <td className="py-2.5 px-2 text-right font-mono">
-                <Rate value={row.full_pass_all_rate} ci={row.ci.full_pass_all_rate} />
+              <td className={cx(TD, 'text-right')}>
+                <Rate value={row.full_pass_all_rate} ci={row.ci.full_pass_all_rate} n={row.labeled} />
               </td>
-              <td className="py-2.5 px-2 text-right font-mono">
-                <Rate value={row.code_eval_pass_rate} ci={row.ci.code_eval_pass_rate} />
+              <td className={cx(TD, 'text-right')}>
+                <Rate value={row.human_pass_rate} ci={row.ci.human_pass_rate} n={row.labeled} />
               </td>
-              <td className="py-2.5 px-2 text-right font-mono">{row.concepts_hit_pct}%</td>
-              <td className="py-2.5 px-3 text-right font-mono text-slate-300">
-                {row.avg_tps} tok/s
-                <div className="text-slate-500">${row.cost_per_100_usd.toFixed(2)} / 100</div>
+              <td className={cx(TD, 'text-right')}>
+                <Rate value={row.code_eval_pass_rate} ci={row.ci.code_eval_pass_rate} n={row.total} noData="No responses" />
               </td>
+              <td className={cx(TD, 'text-right tabular-nums')}>{row.labeled === 0 ? <NoData /> : `${row.concepts_hit_pct}%`}</td>
+              <td className={cx(TD, 'text-right tabular-nums text-soft whitespace-nowrap')}>{row.avg_tps} tok/s</td>
+              <td className={cx(TD, 'pr-4 text-right tabular-nums text-soft')}>${row.cost_per_100_usd.toFixed(2)}</td>
             </tr>
           ))}
         </tbody>
       </table>
     </div>
-  </div>
+  </Section>
 );

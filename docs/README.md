@@ -51,7 +51,7 @@ npm install
 npm run dev
 ```
 
-Open `http://localhost:5173` and click **Seed Demo Workspace** — or load **Real XG Blunders v2 (18)** in **1. Import & Picker** — to walk through the complete blinded **Open Coding → Axial Coding → Pass-All & TPR/TNR** loop.
+Open `http://localhost:5173` and click **Load demo workspace** — or load **Real tournament blunders** under **Sample sets…** on the **Positions** page — to walk through the complete blinded **Open Coding → Axial Coding → Pass-All & TPR/TNR** loop.
 
 ## Run automated verification
 

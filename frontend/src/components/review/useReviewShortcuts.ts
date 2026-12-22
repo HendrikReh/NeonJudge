@@ -6,6 +6,8 @@ interface Handlers {
   queue: ResponseReviewData[];
   onVerdict: (rev: ResponseReviewData, verdict: 'pass' | 'fail') => void;
   onActivate: (reviewId: number) => void;
+  onNextUngraded: () => void;
+  onPositionStep: (delta: 1 | -1) => void;
   onBoardView: (view: 'before' | 'after') => void;
   onToggleArrows: () => void;
   onToggleHome: () => void;
@@ -22,8 +24,9 @@ export function isShortcutEvent(e: Pick<KeyboardEvent, 'target' | 'metaKey' | 'c
 }
 
 /**
- * Keyboard-first grading flow (Hamel: P/F/N/E keep the reviewer in flow).
- * P/F verdict · N/→ next · ← previous · E journal · B/A board view · V arrows · O orientation · R rank · Esc close.
+ * Keyboard-first grading flow (Hamel: P/F/N/E keep the reviewer in flow). HelpDialog lists the keys for the user.
+ * P/F verdict · U next ungraded · N/→ next · ← previous · J/K position · E note · B/A board view · V arrows ·
+ * O orientation · R rank · Esc close.
  */
 export function useReviewShortcuts(handlers: Handlers) {
   // The listeners are attached once and read the handlers of the latest render, so none can be stale.
@@ -41,11 +44,16 @@ export function useReviewShortcuts(handlers: Handlers) {
       h.onActivate(h.queue[(idx + delta + h.queue.length) % h.queue.length].review_id);
     };
     const onKey = (e: KeyboardEvent) => {
-      if (!isShortcutEvent(e)) return;
+      // An open dialog covers the response, so a key press there must not grade it.
+      if (!isShortcutEvent(e) || document.querySelector('dialog[open]')) return;
       const h = latest.current;
       const k = e.key.toLowerCase();
-      if (k === 'p' && h.activeReview) h.onVerdict(h.activeReview, 'pass');
-      else if (k === 'f' && h.activeReview) h.onVerdict(h.activeReview, 'fail');
+      if (k === 'p' || k === 'f') {
+        // A held key repeats, which would switch the verdict on and off.
+        if (h.activeReview && !e.repeat) h.onVerdict(h.activeReview, k === 'p' ? 'pass' : 'fail');
+      } else if (k === 'u') h.onNextUngraded();
+      else if (k === 'j') h.onPositionStep(1);
+      else if (k === 'k') h.onPositionStep(-1);
       else if (k === 'b') h.onBoardView('before');
       else if (k === 'a') h.onBoardView('after');
       else if (k === 'v') h.onToggleArrows();

@@ -29,12 +29,16 @@ NeonJudge/
 │   └── src/
 │       ├── api/client.ts       # Typed fetch client for /api/*
 │       ├── types/index.ts      # Shared API & domain TypeScript interfaces
-│       ├── components/ui/      # Shared Tailwind primitives (Card, Button, Modal, SegmentedControl)
+│       ├── components/ui/      # Shared Tailwind primitives (Card, Button, Modal, useConfirm) + toast.tsx (useNotify)
+│       ├── components/shell/   # App header, eval set / session bar, Help dialog
+│       ├── components/positions/ # Sample sets dialog, add-to-eval-set form
 │       ├── components/board/   # BackgammonBoardSVG.tsx, boardGeometry.ts, moveTokenParser.ts + Vitest
 │       ├── components/review/  # MarkdownResponse.tsx, markdownParser.ts (Rendered | Raw .md) + Vitest, ResponseCard, BoardPanel
-│       ├── components/analytics/ # Sections of the Analytics page + shared stats.tsx (StatTile, AblationPanel, DisagreementList)
-│       ├── components/runner/  # Sections of the Experiment Runner page (providers, matrix, sessions, runs table)
-│       └── pages/              # ImportPicker, Prompts, ExperimentRunner, ExpertReview, AxialCoding, Analytics
+│       ├── components/analytics/ # Sections of the Results page + shared stats.tsx (StatTile, AblationPanel, DisagreementList)
+│       ├── components/runner/  # Sections of the Experiments page (providers, matrix, cost estimate, sessions, runs table)
+│       ├── components/taxonomy/ # Failure mode create / edit form
+│       ├── route.ts            # Hash routes: page, eval set, session, position, results view
+│       └── pages/              # Positions (ImportPicker), Prompts, Experiments, Review, Failure modes (AxialCoding), Results (Analytics)
 ├── docs/                       # Zensical GitHub Pages handbook sources
 ├── docs-theme/                 # Shared Neon handbook cover & layout theme
 ├── zensical.toml               # Strict docs site configuration

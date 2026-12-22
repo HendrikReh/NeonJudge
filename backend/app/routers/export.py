@@ -191,7 +191,7 @@ def export_narrative_report(session_id: int, db: Session = Depends(get_db)):
         for fm in data["failure_pareto"]:
             lines.append(f"- **{fm['name']}** (`{fm['code']}`, *{fm['severity']}*): **{fm['count']} trace(s)**")
     else:
-        lines.append("- No axial failure modes defined yet. Cluster your Open Coding notes in the Axial Coding Studio.")
+        lines.append("- No axial failure modes defined yet. Cluster your Open Coding notes on the Failure modes page.")
 
     lines.extend(["", "## 3. Deterministic Code-Based Evaluator Validation (TPR / TNR)", ""])
     all_val = data["evaluator_validation"]["all"]

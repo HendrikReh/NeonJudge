@@ -8,7 +8,7 @@ Part of the **Apple Silicon Backgammon Suite** alongside `HendrikReh/neondojo`, 
 
 ## 1. Platform Scope & Core Architectural Invariants
 
-- **Local-first on Apple Silicon (oMLX + hyperscalers):** Designed to run locally right alongside **oMLX** (`backend/neonjudge.toml` & `backend/app/config.py` default `OMLX_BASE_URL` to `http://127.0.0.1:8080/v1`, configurable via `backend/neonjudge.toml`, `backend/.env`, or Experiment Runner — e.g., `http://127.0.0.1:8000/v1` for the Apple Silicon oMLX+Splash+DFlash2+Qwen4 setup, while NeonJudge's FastAPI backend defaults to `:8001` to avoid port collisions) and optional local `gnubg -t` on macOS, while remaining pure Python + TypeScript so CI tests and Zensical docs build cleanly on Linux `ubuntu-latest`.
+- **Local-first on Apple Silicon (oMLX + hyperscalers):** Designed to run locally right alongside **oMLX** (`backend/neonjudge.toml` & `backend/app/config.py` default `OMLX_BASE_URL` to `http://127.0.0.1:8080/v1`, configurable via `backend/neonjudge.toml`, `backend/.env`, or the Experiments page — e.g., `http://127.0.0.1:8000/v1` for the Apple Silicon oMLX+Splash+DFlash2+Qwen4 setup, while NeonJudge's FastAPI backend defaults to `:8001` to avoid port collisions) and optional local `gnubg -t` on macOS, while remaining pure Python + TypeScript so CI tests and Zensical docs build cleanly on Linux `ubuntu-latest`.
 - **Provider Focus & OpenAI Budget:** Evaluate, tune and recommend local oMLX models and OpenAI models first; bring in other generation providers when the user asks. Scoring stays with the calibrated Binary LLM-as-Judge. OpenAI usage draws on the user's fixed monthly budget: estimate the cost of every paid run up front (rates in `[pricing.models]` of `backend/neonjudge.toml`), and get the user's approval before batch jobs such as Benchmark sweeps or LoRA teacher-trace generation. Check current per-model results in [the Session #6 case study](docs/case-study-session6.md) before choosing a model.
 - **Optional Local Backgammon Engines:** When running local evaluation workflows or parser/ground-truth verification on macOS, agents may detect and utilize locally installed backgammon engines if present (**GNU Backgammon** `gnubg -t`, **BGBlitz**, **eXtremeGammon**) without hardcoding workstation-specific paths. Unit tests, CI (`ubuntu-latest`), and docs builds MUST remain completely independent of local engine binaries.
 - **Hamel Husain & Shreya Shankar Evals FAQ Invariants (Do Not Regress):**
@@ -45,12 +45,16 @@ NeonJudge/
 │   ├── public/                 # favicon.svg & neonjudge-logo.svg
 │   └── src/
 │       ├── api/client.ts       # Typed fetch client for /api/*
-│       ├── components/ui/      # Shared Tailwind primitives (Card, Button, Modal, SegmentedControl)
+│       ├── components/ui/      # Shared Tailwind primitives (Card, Button, Modal, useConfirm) + toast.tsx (useNotify)
+│       ├── components/shell/   # App header, eval set / session bar, Help dialog
+│       ├── components/positions/ # Sample sets dialog, add-to-eval-set form
 │       ├── components/board/   # BackgammonBoardSVG.tsx, boardGeometry.ts, moveTokenParser.ts + Vitest
 │       ├── components/review/  # MarkdownResponse.tsx, markdownParser.ts (Rendered | Raw .md) + Vitest, ResponseCard, BoardPanel
-│       ├── components/analytics/ # Sections of the Analytics page + shared stats.tsx (StatTile, AblationPanel, DisagreementList)
-│       ├── components/runner/  # Sections of the Experiment Runner page (providers, matrix, sessions, runs table)
-│       └── pages/              # ImportPicker, Prompts, ExperimentRunner, ExpertReview, AxialCoding, Analytics
+│       ├── components/analytics/ # Sections of the Results page + shared stats.tsx (StatTile, AblationPanel, DisagreementList)
+│       ├── components/runner/  # Sections of the Experiments page (providers, matrix, cost estimate, sessions, runs table)
+│       ├── components/taxonomy/ # Failure mode create / edit form
+│       ├── route.ts            # Hash routes: page, eval set, session, position, results view
+│       └── pages/              # Positions (ImportPicker), Prompts, Experiments, Review, Failure modes (AxialCoding), Results (Analytics)
 ├── docs/                       # Zensical GitHub Pages handbook sources + assets
 ├── docs-theme/                 # Zensical custom cover & shared Neon manual theme (main.html, landing.html)
 ├── zensical.toml               # GitHub Pages site configuration

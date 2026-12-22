@@ -1,22 +1,19 @@
 import React, { useRef, useState } from 'react';
 import { api } from '../../api/client';
-import { errorText } from '../../utils/errors';
-import { BUTTON_SECONDARY, CARD, cx } from '../ui/primitives';
+import { plural } from '../../utils/labels';
+import { Button } from '../ui/primitives';
+import { useNotify } from '../ui/toast';
 
 /** Export benchmark inputs for an external system (NeonDojo) and import its finished traces. */
 export const ExternalTracesCard: React.FC<{
-  benchmarkId: number | null;
+  benchmarkId: number;
   onImported: () => Promise<void>;
-  onMessage: (msg: string) => void;
-}> = ({ benchmarkId, onImported, onMessage }) => {
+}> = ({ benchmarkId, onImported }) => {
+  const notify = useNotify();
   const [importing, setImporting] = useState(false);
   const fileInput = useRef<HTMLInputElement | null>(null);
 
   const handleExportBenchmarkInputs = async () => {
-    if (!benchmarkId) {
-      onMessage('Select an Eval Set first.');
-      return;
-    }
     try {
       const manifest = await api.exportBenchmarkInputs(benchmarkId);
       const blob = new Blob([JSON.stringify(manifest, null, 2)], { type: 'application/json' });
@@ -28,9 +25,9 @@ export const ExternalTracesCard: React.FC<{
       a.click();
       a.remove();
       URL.revokeObjectURL(url);
-      onMessage(`Exported benchmark #${benchmarkId} inputs (${manifest.item_count ?? 0} positions) for external runs.`);
+      notify(`Exported ${plural(Number(manifest.item_count ?? 0), 'position')} of eval set #${benchmarkId}.`);
     } catch (err) {
-      onMessage(`Export error: ${errorText(err)}`);
+      notify.error(err, 'Export failed');
     }
   };
 
@@ -45,23 +42,18 @@ export const ExternalTracesCard: React.FC<{
         throw new Error('Expected a JSON object with model_id and traces[].');
       }
       const payload: Record<string, unknown> = { ...parsed };
-      if (payload.benchmark_id == null) {
-        if (!benchmarkId) {
-          throw new Error('Select an Eval Set first or include benchmark_id in the JSON file.');
-        }
-        payload.benchmark_id = benchmarkId;
-      }
+      if (payload.benchmark_id == null) payload.benchmark_id = benchmarkId;
       const res = await api.importExternalTraces(payload);
       await onImported();
       const label = res.run.prompt_label && res.run.prompt_label !== 'built-in' ? ` (${res.run.prompt_label})` : '';
-      onMessage(
-        `Imported ${res.imported_traces} external trace(s) from ${res.run.source_app || res.run.model_provider}${label}: ` +
+      notify(
+        `Imported ${plural(res.imported_traces, 'response')} from ${res.run.source_app || res.run.model_provider}${label}. ` +
           (res.run.aggregates_hidden
-            ? 'code-check results are hidden while a blind review session that includes this run is open.'
-            : `${res.run.code_eval_pass_count}/${res.run.response_count} passed deterministic code checks.`)
+            ? 'Code-check results stay hidden while a blind review session that includes this run is open.'
+            : `${res.run.code_eval_pass_count} of ${res.run.response_count} passed the code checks.`)
       );
     } catch (err) {
-      onMessage(`Trace import error: ${errorText(err)}`);
+      notify.error(err, 'Import failed');
     } finally {
       setImporting(false);
       if (fileInput.current) fileInput.current.value = '';
@@ -69,32 +61,22 @@ export const ExternalTracesCard: React.FC<{
   };
 
   return (
-    <div className={cx(CARD, 'p-4 space-y-2.5')}>
-      <h3 className="text-sm font-semibold">External System Traces (NeonDojo → NeonJudge)</h3>
-      <p className="text-slate-400">
-        Export canonical benchmark positions for <span className="font-mono text-slate-300">NeonDojo</span> (or any external pipeline), then import its finished traces so NeonJudge runs all deterministic code checks and blinded reviews.
+    <div className="space-y-2.5">
+      <p className="text-muted">
+        Export this eval set, answer it in NeonDojo or any other tool, then import the responses to check and grade them here.
       </p>
       <div className="flex flex-wrap gap-2">
-        <button
-          type="button"
-          disabled={!benchmarkId}
-          onClick={handleExportBenchmarkInputs}
-          className={cx(BUTTON_SECONDARY, 'flex-1 font-medium disabled:opacity-45')}
-        >
-          Export Inputs (.json)
-        </button>
-        <button
-          type="button"
-          disabled={importing || !benchmarkId}
-          onClick={() => fileInput.current?.click()}
-          className="flex-1 px-3 py-1.5 rounded-lg bg-violet-700 hover:bg-violet-600 disabled:opacity-45 text-white font-medium"
-        >
-          {importing ? 'Importing...' : 'Import Traces (.json)'}
-        </button>
+        <Button variant="secondary" onClick={handleExportBenchmarkInputs}>
+          Export positions (.json)
+        </Button>
+        <Button variant="secondary" disabled={importing} onClick={() => fileInput.current?.click()}>
+          {importing ? 'Importing…' : 'Import responses (.json)'}
+        </Button>
         <input
           ref={fileInput}
           type="file"
           accept="application/json,.json"
+          aria-label="Responses file"
           onChange={handleImportExternalTraces}
           className="hidden"
         />

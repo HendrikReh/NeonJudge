@@ -6,49 +6,44 @@ import { ProviderPanel } from '../components/runner/ProviderPanel';
 import { ReviewSessionCard } from '../components/runner/ReviewSessionCard';
 import { RunsTable } from '../components/runner/RunsTable';
 import { isActive } from '../components/runner/runStatus';
-import { CARD, cx } from '../components/ui/primitives';
+import { PageHeader, Section } from '../components/ui/primitives';
+import { useNotify } from '../components/ui/toast';
 import { useLatest } from '../hooks/useLatest';
-import type { AppMeta, BenchmarkSummary, ExperimentRunSummary } from '../types';
-import { errorText } from '../utils/errors';
+import type { AppMeta, ExperimentRunSummary } from '../types';
 
 interface Props {
-  benchmarks: BenchmarkSummary[];
-  activeBenchmarkId: number | null;
-  onSelectBenchmark: (id: number) => void;
-  onSessionCreated: (sessionId: number) => void;
+  benchmarkId: number;
+  itemCount: number;
+  onSessionCreated: (sessionId: number) => Promise<void>;
 }
 
-export const ExperimentRunnerPage: React.FC<Props> = ({
-  benchmarks,
-  activeBenchmarkId,
-  onSelectBenchmark,
-  onSessionCreated,
-}) => {
+export const ExperimentRunnerPage: React.FC<Props> = ({ benchmarkId, itemCount, onSessionCreated }) => {
+  const notify = useNotify();
   const [meta, setMeta] = useState<AppMeta | null>(null);
   const [runs, setRuns] = useState<ExperimentRunSummary[]>([]);
-  const [msg, setMsg] = useState('');
+  const [selectedRuns, setSelectedRuns] = useState<Set<number>>(new Set());
 
   // The offline demo models until a model is added or removed.
   const [chosenModels, setChosenModels] = useState<ModelChoice[] | null>(null);
   const models = chosenModels ?? meta?.defaults.mock_models.map(model_id => ({ provider: 'mock', model_id })) ?? [];
   const addModel = (provider: string, modelId: string) => {
     const model_id = modelId.trim();
-    if (!model_id || models.some(m => m.provider === provider && m.model_id === model_id)) return;
-    setChosenModels([...models, { provider, model_id }]);
+    if (!model_id) return;
+    // The first own model replaces the demo ones, which nobody wants mixed into a real run.
+    const kept = chosenModels ?? (provider === 'mock' ? models : []);
+    if (!kept.some(m => m.provider === provider && m.model_id === model_id)) setChosenModels([...kept, { provider, model_id }]);
   };
 
-  const latest = useLatest(activeBenchmarkId);
-  const loadRuns = useCallback(async () => {
-    if (activeBenchmarkId) await latest(api.listRuns(activeBenchmarkId), setRuns);
-  }, [activeBenchmarkId, latest]);
+  const latest = useLatest(benchmarkId);
+  const loadRuns = useCallback(() => latest(api.listRuns(benchmarkId), setRuns), [benchmarkId, latest]);
 
   useEffect(() => {
-    api.getMeta().then(setMeta).catch(() => {});
-  }, []);
+    api.getMeta().then(setMeta).catch(err => notify.error(err, 'Could not load the run options'));
+  }, [notify]);
 
   useEffect(() => {
-    loadRuns().catch(() => {});
-  }, [loadRuns]);
+    loadRuns().catch(err => notify.error(err, 'Could not load the runs'));
+  }, [loadRuns, notify]);
 
   // Runs execute in the background: poll while any is queued or running.
   const hasActiveRuns = runs.some(isActive);
@@ -62,54 +57,45 @@ export const ExperimentRunnerPage: React.FC<Props> = ({
     try {
       await action();
     } catch (err) {
-      setMsg(errorText(err));
+      notify.error(err);
     }
     await loadRuns().catch(() => {});
   };
 
   return (
-    <div className="space-y-4 text-xs">
-      <div className={cx(CARD, 'p-4 flex flex-wrap items-center justify-between gap-3')}>
-        <div>
-          <h2 className="text-sm font-semibold">2. Experiment Matrix Runner (oMLX + Hyperscalers + Code Evals)</h2>
-          <p className="text-slate-400">
-            Test Models × Prompt Modes (Position-Only vs. Engine-Grounded) × Board Representations. Deterministic code checks run automatically on every output.
-          </p>
-        </div>
-        <select
-          value={activeBenchmarkId ?? ''}
-          onChange={e => onSelectBenchmark(Number(e.target.value))}
-          className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5"
-        >
-          {benchmarks.map(b => (
-            <option key={b.id} value={b.id}>
-              {b.name} ({b.item_count} pos)
-            </option>
-          ))}
-        </select>
-      </div>
+    <div className="space-y-4">
+      <PageHeader title="Experiments">
+        Run models on the eval set. Every response goes through the code checks automatically; then you grade the runs blind.
+      </PageHeader>
 
-      {msg && <div className="px-3.5 py-2 rounded-lg border border-sky-800 bg-sky-950/50 text-sky-200">{msg}</div>}
-
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        <div className="lg:col-span-5 space-y-3">
-          <ProviderPanel defaultOmlxUrl={meta?.defaults.omlx_base_url ?? ''} onAddModel={addModel} onMessage={setMsg} />
-          <ExternalTracesCard benchmarkId={activeBenchmarkId} onImported={loadRuns} onMessage={setMsg} />
-          <ReviewSessionCard benchmarkId={activeBenchmarkId} runs={runs} onCreated={onSessionCreated} onMessage={setMsg} />
-        </div>
-        <div className="lg:col-span-7 space-y-3">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+        <div className="lg:col-span-8 min-w-0">
           <MatrixBuilder
-            benchmarkId={activeBenchmarkId}
+            benchmarkId={benchmarkId}
+            itemCount={itemCount}
             meta={meta}
+            runs={runs}
             models={models}
             onModels={setChosenModels}
             onAddModel={addModel}
             onLaunched={loadRuns}
-            onMessage={setMsg}
           />
-          <RunsTable runs={runs} onAction={handleRunAction} />
+        </div>
+        <div className="lg:col-span-4 min-w-0 space-y-4">
+          <Section title="Model connections">
+            <ProviderPanel defaultOmlxUrl={meta?.defaults.omlx_base_url ?? ''} onAddModel={addModel} />
+          </Section>
+          <Section title="Responses from another app">
+            <ExternalTracesCard benchmarkId={benchmarkId} onImported={loadRuns} />
+          </Section>
         </div>
       </div>
+
+      <RunsTable runs={runs} selected={selectedRuns} onSelected={setSelectedRuns} onAction={handleRunAction}>
+        {selectedRuns.size > 0 && (
+          <ReviewSessionCard benchmarkId={benchmarkId} runs={runs} selected={selectedRuns} onCreated={onSessionCreated} />
+        )}
+      </RunsTable>
     </div>
   );
 };

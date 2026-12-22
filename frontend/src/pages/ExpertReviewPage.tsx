@@ -9,32 +9,37 @@ import {
   RankRevealModal,
 } from '../components/review/ReviewDialogs';
 import { ResponseCard } from '../components/review/ResponseCard';
-import {
-  type ProseRenderMode,
-  ReviewHeader,
-  type ReviewLayout,
-  ReviewQueueBar,
-  type Triage,
-} from '../components/review/ReviewToolbars';
+import { type ProseRenderMode, ReviewHeader, type ReviewLayout, ReviewQueueBar } from '../components/review/ReviewToolbars';
+import { firstOpenPosition, nextUngraded, type ReviewSort, sortReviews } from '../components/review/reviewState';
 import { useReviewSession } from '../components/review/useReviewSession';
 import { useReviewShortcuts } from '../components/review/useReviewShortcuts';
+import { Button, Card, EmptyState, Notice, useConfirm } from '../components/ui/primitives';
+import { useNotify } from '../components/ui/toast';
+import type { Page } from '../route';
 import type { HoverInspect, ResponseReviewData } from '../types';
+import { plural } from '../utils/labels';
 
 interface Props {
-  sessionId: number | null;
-  onOpenAnalytics: () => void;
+  sessionId: number;
+  /** From 1; null opens the first position that still needs grading. */
+  position: number | null;
+  onPosition: (position: number) => void;
+  onOpenPage: (page: Page) => void;
   onLabeledChange?: (sessionId: number, labeledTraces: number) => void;
+  onFinalized: () => Promise<void>;
 }
 
-export const ExpertReviewPage: React.FC<Props> = ({ sessionId, onOpenAnalytics, onLabeledChange }) => {
+export const ExpertReviewPage: React.FC<Props> = ({ sessionId, position, onPosition, onOpenPage, onLabeledChange, onFinalized }) => {
   const review = useReviewSession(sessionId, onLabeledChange);
-  const { session, flash, runAndPatch, runAndReload } = review;
+  const { session, runAndPatch, runAndReload } = review;
+  const notify = useNotify();
+  const { confirm, dialog: confirmDialog } = useConfirm();
 
-  const [itemIdx, setItemIdx] = useState(0);
   const [activeReviewId, setActiveReviewId] = useState<number | null>(null);
   const [layout, setLayout] = useState<ReviewLayout>('focus');
   const [renderMode, setRenderMode] = useState<ProseRenderMode>('rendered');
-  const [triage, setTriage] = useState<Triage>('code_failed_first');
+  const [sort, setSort] = useState<ReviewSort>('failed_checks_first');
+  const [ungradedOnly, setUngradedOnly] = useState(false);
   const [searchQ, setSearchQ] = useState('');
 
   // Board controls
@@ -44,69 +49,97 @@ export const ExpertReviewPage: React.FC<Props> = ({ sessionId, onOpenAnalytics, 
   const [selectedCandIdx, setSelectedCandIdx] = useState(0);
   const [hoverInspect, setHoverInspect] = useState<HoverInspect | null>(null);
 
-  // Collapsible drawers, popover & modals
-  const [openDetails, setOpenDetails] = useState<Record<number, boolean>>({});
+  // Popover & dialogs
   const [promptInspectReview, setPromptInspectReview] = useState<ResponseReviewData | null>(null);
   const [showRankModal, setShowRankModal] = useState(false);
   const [pendingAnno, setPendingAnno] = useState<PendingAnnotation | null>(null);
   const lastAnnoCategory = useRef(ANNO_CATEGORIES[0]);
   const noteRefs = useRef<Record<number, HTMLTextAreaElement | null>>({});
 
+  const lastIdx = (session?.items.length ?? 1) - 1;
+  const itemIdx = session ? Math.min(lastIdx, position !== null ? position - 1 : firstOpenPosition(session.items)) : 0;
+  // Pin the starting position, so grading its last response does not move the reviewer on.
   useEffect(() => {
-    setItemIdx(0);
-    setSelectedCandIdx(0);
-  }, [sessionId]);
+    if (session && position === null) onPosition(itemIdx + 1);
+  }, [session, position, itemIdx, onPosition]);
 
   const currentBlock = session?.items[itemIdx] ?? null;
   // Blind sessions freeze verdicts, concept checks and rankings once a position is revealed (server returns 409).
   const gradingLocked = !!session?.blind_mode && !!currentBlock?.revealed;
 
-  const filteredReviews = useMemo(() => {
-    if (!currentBlock) return [];
-    let list = [...currentBlock.reviews];
-    if (triage === 'code_failed_first') {
-      list.sort((a, b) => Number(a.code_eval_passed) - Number(b.code_eval_passed));
-    } else if (triage === 'unreviewed') {
-      list = list.filter(r => r.verdict === null);
-    }
-    if (searchQ.trim()) {
-      const q = searchQ.toLowerCase();
-      list = list.filter(r => r.response_text.toLowerCase().includes(q) || r.open_coding_note.toLowerCase().includes(q));
-    }
-    return list;
-  }, [currentBlock, triage, searchQ]);
-
-  useEffect(() => {
-    if (filteredReviews.length && !filteredReviews.some(r => r.review_id === activeReviewId)) {
-      setActiveReviewId(filteredReviews[0].review_id);
-    }
-  }, [filteredReviews, activeReviewId]);
-
-  const activeReview = filteredReviews.find(r => r.review_id === activeReviewId) || filteredReviews[0] || null;
-
-  const handleReveal = () => {
-    if (!session || !currentBlock) return;
-    const unlabeled = currentBlock.reviews.filter(r => r.verdict === null).length;
-    const warn = unlabeled > 0 ? `${unlabeled} response(s) here have no verdict yet. ` : '';
-    if (!window.confirm(`${warn}Revealing locks verdicts, concept checks and rankings for this position. Reveal now?`)) return;
-    runAndReload(() => api.revealItem(session.id, currentBlock.item.id), 'Model identities revealed for this position.');
+  const goTo = (idx: number, reviewId: number | null = null) => {
+    if (idx < 0 || idx > lastIdx) return;
+    setSelectedCandIdx(0);
+    setHoverInspect(null);
+    setPendingAnno(null);
+    setActiveReviewId(reviewId);
+    if (idx !== itemIdx) onPosition(idx + 1);
   };
 
-  const handleFinalize = () => {
+  const filteredReviews = useMemo(() => {
+    let list = sortReviews(currentBlock?.reviews ?? [], sort);
+    // The response being graded stays until the reviewer moves on, instead of vanishing on the verdict.
+    if (ungradedOnly) list = list.filter(r => r.verdict === null || r.review_id === activeReviewId);
+    const q = searchQ.trim().toLowerCase();
+    if (q) list = list.filter(r => r.response_text.toLowerCase().includes(q) || r.open_coding_note.toLowerCase().includes(q));
+    return list;
+  }, [currentBlock, sort, ungradedOnly, searchQ, activeReviewId]);
+
+  const activeReview = filteredReviews.find(r => r.review_id === activeReviewId) ?? filteredReviews[0] ?? null;
+  // Remember the default choice too, so a re-sort or filter keeps showing the same response.
+  useEffect(() => {
+    if (activeReview && activeReview.review_id !== activeReviewId) setActiveReviewId(activeReview.review_id);
+  }, [activeReview, activeReviewId]);
+
+  const next = session ? nextUngraded(session.items, itemIdx, activeReview?.review_id, sort) : null;
+  const goToNextUngraded = () => {
+    if (next) goTo(next.itemIdx, next.reviewId);
+    else if (session?.labeled_traces === session?.total_traces) notify('Every response in this session is graded.');
+  };
+
+  const handleReveal = async () => {
+    if (!session || !currentBlock) return;
+    const ungraded = currentBlock.reviews.filter(r => r.verdict === null).length;
+    const ok = await confirm({
+      title: 'Reveal the models for this position?',
+      body: (
+        <>
+          {ungraded > 0 && <strong>{plural(ungraded, 'response')} here not graded yet. </strong>}
+          Verdicts, concept checks and rankings for this position are locked afterwards. Notes and failure modes stay editable.
+        </>
+      ),
+      action: 'Reveal position',
+    });
+    if (ok) await runAndReload(() => api.revealItem(session.id, currentBlock.item.id), 'Models revealed for this position.');
+  };
+
+  const handleFinalize = async () => {
     if (!session) return;
-    const unlabeled = session.total_traces - session.labeled_traces;
-    const warn = unlabeled > 0 ? `${unlabeled} trace(s) have no verdict yet. ` : '';
-    if (session.blind_mode && !window.confirm(`${warn}Finalizing unblinds every position and locks verdicts, concept checks and rankings. Finalize now?`)) return;
-    runAndReload(() => api.finalizeSession(session.id), 'Session finalized — all model identities unblinded.');
+    const ungraded = session.total_traces - session.labeled_traces;
+    const ok = await confirm({
+      title: 'Finalize this session?',
+      body: (
+        <>
+          {ungraded > 0 && <strong>{plural(ungraded, 'response')} not graded yet. </strong>}
+          {session.blind_mode
+            ? 'This reveals every model and locks all verdicts, concept checks and rankings. It cannot be undone.'
+            : 'This marks the session as finished. It cannot be undone.'}
+        </>
+      ),
+      action: 'Finalize session',
+      danger: ungraded > 0,
+    });
+    if (ok && (await runAndReload(() => api.finalizeSession(session.id), 'Session finalized. All models are visible.'))) {
+      await onFinalized().catch(notify.error);
+    }
   };
 
   const handleSaveAnno = (category: string, comment: string) => {
     if (!pendingAnno) return;
-    const reviewId = pendingAnno.reviewId;
-    const selected = pendingAnno.text;
+    const { reviewId, text } = pendingAnno;
     setPendingAnno(null);
     window.getSelection()?.removeAllRanges();
-    runAndPatch(async () => [await api.addAnnotation(reviewId, { selected_text: selected, category, comment })], `Tagged span as "${category}"`);
+    void runAndPatch(async () => [await api.addAnnotation(reviewId, { selected_text: text, category, comment })], `Tagged as ${category}`);
   };
 
   useReviewShortcuts({
@@ -114,48 +147,47 @@ export const ExpertReviewPage: React.FC<Props> = ({ sessionId, onOpenAnalytics, 
     queue: filteredReviews,
     onVerdict: review.setVerdict,
     onActivate: setActiveReviewId,
+    onNextUngraded: goToNextUngraded,
+    onPositionStep: delta => goTo(itemIdx + delta),
     onBoardView: setBoardView,
     onToggleArrows: () => setShowArrows(s => !s),
     onToggleHome: () => setHomeRight(s => !s),
     onOpenRank: () => setShowRankModal(true),
-    onEscape: () => {
-      setPendingAnno(null);
-      setPromptInspectReview(null);
-      setShowRankModal(false);
-    },
+    onEscape: () => setPendingAnno(null),
     focusNote: id => noteRefs.current[id]?.focus(),
   });
 
-  if (!sessionId || !session || !currentBlock) {
+  if (review.loadError && !session) {
     return (
-      <div className="bg-slate-900 border border-slate-800 rounded-xl p-10 text-center text-xs text-slate-400">
-        No active review session. Seed the Demo Workspace or launch a Blinded Review Session from the Experiment Runner.
-      </div>
+      <Notice tone="fail" title="Could not load this review session" action={<Button variant="secondary" onClick={review.retryLoad}>Try again</Button>}>
+        {review.loadError}
+      </Notice>
+    );
+  }
+  if (!session) return <p className="py-10 text-center text-muted">Loading session…</p>;
+  if (!currentBlock) {
+    return (
+      <Card>
+        <EmptyState title="This session has no positions" action={<Button onClick={() => onOpenPage('experiments')}>Go to Experiments</Button>}>
+          Start a new review session from finished runs.
+        </EmptyState>
+      </Card>
     );
   }
 
+  const activeIdx = Math.max(0, filteredReviews.findIndex(r => r.review_id === activeReview?.review_id));
+  const pairStart = activeIdx - (activeIdx % 2);
   const shownReviews =
-    layout === 'focus' ? (activeReview ? [activeReview] : []) : layout === 'two-up' ? filteredReviews.slice(0, 2) : filteredReviews;
+    layout === 'focus'
+      ? filteredReviews.slice(activeIdx, activeIdx + 1)
+      : layout === 'two-up'
+      ? filteredReviews.slice(pairStart, pairStart + 2)
+      : filteredReviews;
 
   return (
-    <div className="space-y-3 text-xs">
-      <ReviewHeader
-        session={session}
-        block={currentBlock}
-        itemIdx={itemIdx}
-        gradingLocked={gradingLocked}
-        onPosition={idx => {
-          setItemIdx(Math.max(0, Math.min(session.items.length - 1, idx)));
-          setSelectedCandIdx(0);
-        }}
-        layout={layout}
-        onLayout={setLayout}
-        renderMode={renderMode}
-        onRenderMode={setRenderMode}
-        onOpenRank={() => setShowRankModal(true)}
-      />
+    <div className="space-y-4">
+      <ReviewHeader session={session} itemIdx={itemIdx} onPosition={idx => goTo(idx)} onOpenRank={() => setShowRankModal(true)} />
 
-      {/* Main Split Workspace */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
         <BoardPanel
           item={currentBlock.item}
@@ -171,28 +203,64 @@ export const ExpertReviewPage: React.FC<Props> = ({ sessionId, onOpenAnalytics, 
             setBoardView('after');
           }}
           hoverInspect={hoverInspect}
-          activeReview={activeReview}
-          gradingLocked={gradingLocked}
-          onToggleConcept={review.toggleConcept}
-          onCopyXgid={xgid => {
-            navigator.clipboard?.writeText(xgid);
-            flash(`Copied ${xgid}`);
+          onCopyXgid={async xgid => {
+            try {
+              await navigator.clipboard.writeText(xgid);
+              notify('XGID copied');
+            } catch {
+              notify(`Could not reach the clipboard. The XGID is ${xgid}`, 'warn');
+            }
           }}
         />
 
-        {/* RIGHT: TRIAGE QUEUE + BLINDED BINARY TRACE CARDS */}
-        <section className="lg:col-span-7 space-y-3">
-          <ReviewQueueBar
-            reviews={filteredReviews}
-            activeReviewId={activeReview?.review_id}
-            onActivate={setActiveReviewId}
-            triage={triage}
-            onTriage={setTriage}
-            searchQ={searchQ}
-            onSearch={setSearchQ}
-          />
+        <section aria-label="Responses" className="lg:col-span-7 min-w-0 space-y-3">
+          {currentBlock.reviews.length === 0 ? (
+            <Card>
+              <EmptyState
+                title="No responses for this position"
+                action={next && <Button onClick={goToNextUngraded}>Go to the next ungraded response</Button>}
+              >
+                The runs in this session did not cover position {itemIdx + 1}.
+              </EmptyState>
+            </Card>
+          ) : (
+            <ReviewQueueBar
+              reviews={filteredReviews}
+              total={currentBlock.reviews.length}
+              activeReviewId={activeReview?.review_id}
+              onActivate={setActiveReviewId}
+              layout={layout}
+              onLayout={setLayout}
+              renderMode={renderMode}
+              onRenderMode={setRenderMode}
+              sort={sort}
+              onSort={setSort}
+              ungradedOnly={ungradedOnly}
+              onUngradedOnly={setUngradedOnly}
+              searchQ={searchQ}
+              onSearch={setSearchQ}
+            />
+          )}
+          {currentBlock.reviews.length > 0 && filteredReviews.length === 0 && (
+            <Card>
+              <EmptyState
+                title="No response matches the filter"
+                action={
+                  <Button
+                    variant="secondary"
+                    onClick={() => {
+                      setUngradedOnly(false);
+                      setSearchQ('');
+                    }}
+                  >
+                    Clear filter
+                  </Button>
+                }
+              />
+            </Card>
+          )}
 
-          <div className={layout === 'two-up' ? 'grid grid-cols-1 xl:grid-cols-2 gap-3' : 'space-y-4'}>
+          <div className={layout === 'two-up' ? 'grid grid-cols-1 xl:grid-cols-2 gap-3 items-start' : 'space-y-4'}>
             {shownReviews.map(rev => (
               <ResponseCard
                 key={rev.review_id}
@@ -201,8 +269,7 @@ export const ExpertReviewPage: React.FC<Props> = ({ sessionId, onOpenAnalytics, 
                 highlighted={activeReview?.review_id === rev.review_id && layout !== 'focus'}
                 gradingLocked={gradingLocked}
                 failureModes={session.failure_modes}
-                detailsExpanded={!!openDetails[rev.review_id]}
-                onToggleDetails={() => setOpenDetails(prev => ({ ...prev, [rev.review_id]: !prev[rev.review_id] }))}
+                concepts={currentBlock.item.gold_checklist}
                 onActivate={() => setActiveReviewId(rev.review_id)}
                 onVerdict={verdict => review.setVerdict(rev, verdict)}
                 onHover={setHoverInspect}
@@ -211,7 +278,7 @@ export const ExpertReviewPage: React.FC<Props> = ({ sessionId, onOpenAnalytics, 
                     reviewId: rev.review_id,
                     text,
                     x: Math.min(window.innerWidth - 310, Math.max(16, clientX - 100)),
-                    y: Math.min(window.innerHeight - 250, Math.max(16, clientY + 12)),
+                    y: Math.min(window.innerHeight - 300, Math.max(16, clientY + 12)),
                   })
                 }
                 onDeleteAnnotation={id => runAndPatch(async () => [await api.deleteAnnotation(id)])}
@@ -219,6 +286,9 @@ export const ExpertReviewPage: React.FC<Props> = ({ sessionId, onOpenAnalytics, 
                 onNoteBlur={note => review.saveNote(rev, note)}
                 onNonModelIssue={value => review.setNonModelIssue(rev, value)}
                 onToggleFailureMode={fmId => review.toggleFailureMode(rev, fmId)}
+                onToggleConcept={conceptId => review.toggleConcept(rev, conceptId)}
+                onOpenFailureModes={() => onOpenPage('failure-modes')}
+                onNextUngraded={next && !gradingLocked ? goToNextUngraded : undefined}
                 noteRef={el => {
                   noteRefs.current[rev.review_id] = el;
                 }}
@@ -230,6 +300,7 @@ export const ExpertReviewPage: React.FC<Props> = ({ sessionId, onOpenAnalytics, 
 
       {pendingAnno && (
         <AnnotationPopover
+          key={`${pendingAnno.reviewId}-${pendingAnno.text}`}
           pending={pendingAnno}
           initialCategory={lastAnnoCategory.current}
           onCategoryChange={c => {
@@ -255,20 +326,12 @@ export const ExpertReviewPage: React.FC<Props> = ({ sessionId, onOpenAnalytics, 
               return (await api.saveRankings(session.id, currentBlock.item.id, ranking)).reviews;
             })
           }
-          onOpenAnalytics={() => {
-            setShowRankModal(false);
-            onOpenAnalytics();
-          }}
+          onOpenResults={() => onOpenPage('results')}
           onReveal={handleReveal}
           onFinalize={handleFinalize}
         />
       )}
-
-      {review.toast && (
-        <div className="fixed bottom-4 right-4 z-50 px-3.5 py-2 rounded-lg bg-sky-600 text-white text-xs font-medium shadow-xl">
-          {review.toast}
-        </div>
-      )}
+      {confirmDialog}
     </div>
   );
 };
