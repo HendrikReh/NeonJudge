@@ -3,7 +3,7 @@
 </h1>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-v0.4.0-7c3aed?style=flat" alt="Version: v0.4.0">
+  <img src="https://img.shields.io/badge/version-v0.4.1-7c3aed?style=flat" alt="Version: v0.4.1">
   <img src="https://img.shields.io/badge/status-experimental-f59e0b?style=flat" alt="Status: Experimental">
   <a href="https://github.com/HendrikReh/NeonJudge/actions/workflows/ci.yml"><img src="https://github.com/HendrikReh/NeonJudge/actions/workflows/ci.yml/badge.svg" alt="CI Tests"></a>
   <a href="https://github.com/HendrikReh/NeonJudge/actions/workflows/docs.yml"><img src="https://github.com/HendrikReh/NeonJudge/actions/workflows/docs.yml/badge.svg" alt="Documentation"></a>

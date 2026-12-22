@@ -6,7 +6,7 @@ hide:
 
 <div class="handbook-hero" id="neonjudge-documentation" markdown="1">
 
-Evaluation handbook · v0.4.0
+Evaluation handbook · v0.4.1
 
 # NeonJudge
 
