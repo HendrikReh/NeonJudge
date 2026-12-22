@@ -10,7 +10,6 @@ from typing import List, Optional, Tuple
 from ..config import settings
 from .analysis import candidate_from_notation, make_candidate, normalize_zero
 from .board import BoardState
-from .moves import format_steps_notation, generate_legal_moves
 from .xgid import decode_xgid, encode_xgid
 
 
@@ -175,9 +174,9 @@ def parse_gnubg_hint_output(
     if not candidates and "there are no legal moves" in stdout.lower():
         return [make_candidate(1, "Cannot move", board, []).to_dict()]
 
-    # Fallback: if gnubg returned unparseable output, generate legal moves without equities
+    # Never substitute unranked legal moves here: callers store the first candidate as gnubg's best move
     if not candidates:
-        legal = generate_legal_moves(board, dice)[:max_candidates]
-        for idx, (steps, after_board) in enumerate(legal, start=1):
-            candidates.append(make_candidate(idx, format_steps_notation(steps), after_board, steps).to_dict())
+        last_line = next((line.strip() for line in reversed(lines) if line.strip()), "")
+        detail = f"last line: {last_line[:200]!r}" if last_line else "the output was empty"
+        raise RuntimeError(f"Could not read any moves from gnubg's output for dice {dice[0]}-{dice[1]} ({detail})")
     return candidates
