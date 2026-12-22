@@ -92,6 +92,7 @@ def test_pricing_prefers_the_most_specific_model_rate():
     assert estimate_cost_usd("anthropic", "claude-opus-4-5-20251101", 10**6, 10**6) == pytest.approx(30.0)
     assert estimate_cost_usd("anthropic", "claude-fable-5-1", 10**6, 10**6) == pytest.approx(60.0)
     assert estimate_cost_usd("anthropic", "claude-mythos-5-2", 10**6, 10**6) == pytest.approx(48.0)
+    assert estimate_cost_usd("anthropic", "claude-opus-5-6", 10**6, 10**6) == pytest.approx(24.0)
     assert estimate_cost_usd("anthropic", "claude-sonnet-5-5", 10**6, 10**6) == pytest.approx(12.0)
     assert estimate_cost_usd("anthropic", "claude-haiku-5-5", 10**6, 10**6) == pytest.approx(0.6)
 
