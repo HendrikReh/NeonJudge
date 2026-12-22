@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Awaitable, Callable, Dict, Optional, Tuple
+from collections.abc import Awaitable, Callable
 
 from ..config import settings
 from .base import LLMCallResult
@@ -10,12 +10,12 @@ from .hyperscalers import call_anthropic, call_gemini
 from .omlx import call_openai_compatible
 
 # Settings are read at call time: POST /api/experiments/providers changes them while the app runs.
-_OPENAI_COMPATIBLE: Dict[str, Callable[[], Tuple[str, str]]] = {
+_OPENAI_COMPATIBLE: dict[str, Callable[[], tuple[str, str]]] = {
     "omlx": lambda: (settings.omlx_base_url, settings.omlx_api_key),
     "openai": lambda: (settings.openai_base_url, settings.openai_api_key),
     "openrouter": lambda: (settings.openrouter_base_url, settings.openrouter_api_key),
 }
-_NATIVE: Dict[str, Tuple[Callable[..., Awaitable[LLMCallResult]], Callable[[], str]]] = {
+_NATIVE: dict[str, tuple[Callable[..., Awaitable[LLMCallResult]], Callable[[], str]]] = {
     "anthropic": (call_anthropic, lambda: settings.anthropic_api_key),
     "gemini": (call_gemini, lambda: settings.gemini_api_key),
 }
@@ -31,9 +31,9 @@ async def call_provider(
     *,
     temperature: float,
     max_tokens: int,
-    image_path: Optional[str] = None,
-    enable_thinking: Optional[bool] = None,
-    effort: Optional[str] = None,
+    image_path: str | None = None,
+    enable_thinking: bool | None = None,
+    effort: str | None = None,
 ) -> LLMCallResult:
     """
     Call a real LLM provider by name (case-insensitive). `mock` is not handled here:

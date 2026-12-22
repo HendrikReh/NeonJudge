@@ -16,6 +16,7 @@ from .prompts.templates import BOARD_REPS, CHOOSE_MOVE_EXCLUDED_REPS
 from .routers import analytics, benchmarks, experiments, export, judges, matches, prompts, reviews, taxonomy
 from .runners.http import close_client
 from .runners.orchestrator import mark_interrupted_runs
+from .runners.registry import SUPPORTED_PROVIDERS
 from .seed_demo import seed_demo_workspace
 
 
@@ -86,9 +87,15 @@ def meta():
         "board_reps": [{"id": rep_id, "label": label} for rep_id, label in BOARD_REPS.items()],
         # Blind move selection must not see the answer: no engine data, no format that draws the target play.
         "choose_move_blocked": sorted({"engine_grounded", *CHOOSE_MOVE_EXCLUDED_REPS}),
+        "providers": [*SUPPORTED_PROVIDERS, "mock"],
         "defaults": {
             "model": settings.defaults.model.model_dump(),
             "judge": settings.defaults.judge.model_dump(),
+            "judge_run": {
+                "provider": settings.judge.default_provider,
+                "model_id": settings.judge.default_model_id,
+                "few_shot_count": settings.judge.few_shot_count,
+            },
             "omlx_base_url": settings.omlx_base_url,
             "mock_models": settings.ui.default_mock_models,
         },

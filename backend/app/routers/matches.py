@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-from typing import Optional
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from sqlalchemy.orm import Session
@@ -12,45 +11,15 @@ from ..config import settings
 from ..db.database import get_db
 from ..db.models import Match, Position
 from ..db.queries import get_or_404
+from ..db.rows import imported_position_row
 from ..db.schemas import ValidateMoveRequest
-from ..engine.analysis import compact_candidates, expand_candidates
-from ..engine.board import BoardState
+from ..db.serializers import serialize_position, top_equity_gap
+from ..engine.analysis import compact_candidates
 from ..engine.gnubg_cli import analyze_position_with_gnubg, is_gnubg_available
 from ..engine.moves import apply_move_notation, validate_move_step
 from ..parsers.registry import parse_match_file
 
 router = APIRouter(prefix="/api/matches", tags=["matches"])
-
-
-def _serialize_position(p: Position) -> dict:
-    board_dict = json.loads(p.board_json)
-    candidates = expand_candidates(BoardState.from_dict(board_dict), json.loads(p.candidates_json or "[]"))
-    top_gap = None
-    if len(candidates) >= 2 and candidates[0].get("equity") is not None and candidates[1].get("equity") is not None:
-        top_gap = round(abs(float(candidates[0]["equity"]) - float(candidates[1]["equity"])), 3)
-    return {
-        "id": p.id,
-        "match_id": p.match_id,
-        "game_num": p.game_num,
-        "move_num": p.move_num,
-        "player_name": p.player_name,
-        "xgid": p.xgid,
-        "board": board_dict,
-        "dice": p.dice,
-        "match_length": p.match_length,
-        "away_player": p.away_player,
-        "away_opp": p.away_opp,
-        "crawford": p.crawford,
-        "cube_value": p.cube_value,
-        "cube_owner": p.cube_owner,
-        "recorded_move": p.recorded_move,
-        "best_move": p.best_move,
-        "equity_loss": p.equity_loss,
-        "top_equity_gap": top_gap,
-        "legal_move_count": p.legal_move_count,
-        "candidates": candidates,
-        "analysis_source": p.analysis_source,
-    }
 
 
 @router.get("/gnubg-status")
@@ -66,7 +35,7 @@ def import_match(file: UploadFile = File(...), db: Session = Depends(get_db)):
     try:
         parsed = parse_match_file(data, filename)
     except Exception as exc:
-        raise HTTPException(status_code=400, detail=f"Failed to parse {filename}: {exc}")
+        raise HTTPException(status_code=400, detail=f"Failed to parse {filename}: {exc}") from exc
 
     match_row = Match(
         filename=parsed.filename,
@@ -79,31 +48,7 @@ def import_match(file: UploadFile = File(...), db: Session = Depends(get_db)):
     db.add(match_row)
     db.flush()
 
-    for pos in parsed.positions:
-        db.add(
-            Position(
-                match_id=match_row.id,
-                game_num=pos.game_num,
-                move_num=pos.move_num,
-                player_name=pos.player_name,
-                xgid=pos.xgid,
-                board_json=json.dumps(pos.board.to_dict()),
-                dice=f"{pos.dice[0]}-{pos.dice[1]}",
-                match_length=pos.match_length,
-                away_player=pos.away_player,
-                away_opp=pos.away_opp,
-                crawford=pos.crawford,
-                cube_value=pos.cube_value,
-                cube_owner=pos.cube_owner,
-                recorded_move=pos.recorded_move,
-                best_move=pos.best_move,
-                equity_loss=pos.equity_loss,
-                legal_move_count=pos.legal_move_count,
-                candidates_json=json.dumps(compact_candidates(pos.board, [c.to_dict() for c in pos.candidates])),
-                analysis_source=pos.analysis_source,
-            )
-        )
-
+    db.add_all(imported_position_row(match_row.id, pos) for pos in parsed.positions)
     db.commit()
     db.refresh(match_row)
     return {
@@ -114,6 +59,8 @@ def import_match(file: UploadFile = File(...), db: Session = Depends(get_db)):
         "player_b": match_row.player_b,
         "match_length": match_row.match_length,
         "position_count": len(parsed.positions),
+        # Records the .xg parser could not read, by type (e.g. {"move": 2}); empty when everything was read.
+        "skipped_records": parsed.raw_metadata.get("skipped_records", {}),
     }
 
 
@@ -139,38 +86,33 @@ def list_matches(db: Session = Depends(get_db)):
 def list_match_positions(
     match_id: int,
     hide_forced: bool = Query(default=True),
-    min_equity_loss: Optional[float] = Query(default=None),
-    max_equity_gap: Optional[float] = Query(default=None),
+    min_equity_loss: float | None = Query(default=None),
+    max_equity_gap: float | None = Query(default=None),
     contact_only: bool = Query(default=False),
     db: Session = Depends(get_db),
 ):
-    positions = (
-        db.query(Position)
-        .filter(Position.match_id == match_id)
-        .order_by(Position.game_num.asc(), Position.move_num.asc())
-        .all()
-    )
-    out = []
-    for p in positions:
-        if hide_forced and p.legal_move_count <= 1:
-            continue
-        ser = _serialize_position(p)
-        if contact_only and not ser["board"].get("is_contact", True):
-            continue
-        if min_equity_loss is not None:
-            if p.equity_loss is None or p.equity_loss < min_equity_loss:
-                continue
+    q = db.query(Position).filter(Position.match_id == match_id)
+    if hide_forced:
+        q = q.filter(Position.legal_move_count > 1)
+    if min_equity_loss is not None:
+        q = q.filter(Position.equity_loss >= min_equity_loss)  # unknown (NULL) losses never match
+
+    def wanted(p: Position) -> bool:
+        if contact_only and not json.loads(p.board_json).get("is_contact", True):
+            return False
         if max_equity_gap is not None:
-            gap = ser["top_equity_gap"]
-            if gap is None or gap > max_equity_gap:
-                continue
-        out.append(ser)
-    return out
+            gap = top_equity_gap(json.loads(p.candidates_json or "[]"))
+            return gap is not None and gap <= max_equity_gap
+        return True
+
+    rows = q.order_by(Position.game_num.asc(), Position.move_num.asc()).all()
+    # The picker draws only the position itself, so the board after each candidate is left out.
+    return [serialize_position(p, candidate_boards=False) for p in rows if wanted(p)]
 
 
 @router.post("/positions/{position_id}/analyze-gnubg")
 def analyze_position_gnubg(
-    position_id: int, ply: Optional[int] = Query(default=None, ge=0, le=3), db: Session = Depends(get_db)
+    position_id: int, ply: int | None = Query(default=None, ge=0, le=3), db: Session = Depends(get_db)
 ):
     pos = get_or_404(db, Position, position_id, "Position")
     ply = settings.gnubg.ply if ply is None else ply
@@ -179,7 +121,7 @@ def analyze_position_gnubg(
     try:
         candidates = analyze_position_with_gnubg(pos.xgid, board, dice, ply=ply)
     except RuntimeError as exc:
-        raise HTTPException(status_code=503, detail=str(exc))
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
 
     pos.candidates_json = json.dumps(compact_candidates(board, candidates))
     pos.analysis_source = f"gnubg_{ply}ply"
@@ -200,7 +142,7 @@ def analyze_position_gnubg(
             pos.equity_loss = round(abs(float(matched["diff"])), 3)
     db.commit()
     db.refresh(pos)
-    return _serialize_position(pos)
+    return serialize_position(pos)
 
 
 @router.post("/positions/{position_id}/validate-move")

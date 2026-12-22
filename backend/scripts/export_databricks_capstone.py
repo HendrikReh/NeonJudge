@@ -26,7 +26,7 @@ import re
 import shutil
 import sqlite3
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -234,7 +234,7 @@ def _write_jsonl(path: Path, rows: list[dict[str, Any]]) -> int:
 def _fetch_all(conn: sqlite3.Connection, sql: str) -> list[dict[str, Any]]:
     cur = conn.execute(sql)
     cols = [d[0] for d in cur.description]
-    return [dict(zip(cols, row)) for row in cur.fetchall()]
+    return [dict(zip(cols, row, strict=True)) for row in cur.fetchall()]
 
 
 def _render_benchmark_boards(
@@ -438,7 +438,7 @@ def export_databricks_capstone(
     if copy_sample_xg is None:
         copy_sample_xg = not anonymize_players
 
-    exported_at = datetime.now(timezone.utc).isoformat()
+    exported_at = datetime.now(UTC).isoformat()
     anonymizer = PlayerAnonymizer(enabled=anonymize_players)
 
     conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)

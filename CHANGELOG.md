@@ -8,8 +8,22 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 - **Choose Runs for a Review Session (`#43`):** `POST /api/reviews/sessions` accepts `run_ids` (added in `#35`) to review only those runs' responses; it is now documented (API reference and review guide, including both `HTTP 422` cases), and **Start Blinded Open Coding Session** has a **Runs to review** list with completed runs ticked by default. Failed session creation now shows its error instead of doing nothing.
+- **Reason for Failed Runs (`NeonJudge-azw.12`):** A run that stopped on an internal error only said `failed`. The error is now logged and shown in the Experiment Runs table with API keys redacted. It is hidden while a blind session covers the run, and cleared on resume.
+- **Linters in CI (`NeonJudge-azw.27`):** `ruff check` for the backend and ESLint with the React hook rules for the frontend run in CI.
+
+### Changed & Improved
+- **Faster Axial Coding and Match Lists (`NeonJudge-azw.16`, `.17`):** Axial Coding runs a fixed handful of queries instead of several per review, and the match position list filters in SQL and leaves out boards it does not show (about half the payload).
+- **No Full Reload After Annotating or Ranking (`NeonJudge-azw.15`):** Annotation and ranking endpoints return the updated reviews, and leaving an unchanged journal note no longer saves it.
+- **Judge Defaults and Provider List From the Backend (`NeonJudge-azw.23`):** The Analytics and Runner pages read them from `GET /api/meta` instead of repeating them.
+- **Shared Code and Typed API (`NeonJudge-azw.19`, `.20`, `.21`, `.24`):** One implementation each for scoring a response, building database rows and canonical XGIDs, and typed analytics, judge and taxonomy responses in the frontend.
 
 ### Fixed
+- **Half-Written Board Images (`NeonJudge-azw.6`):** Parallel calls could read a vision PNG while it was still being written. Images now appear only when complete.
+- **Duplicate Failure-Mode Suggestions (`NeonJudge-azw.10`):** Cluster suggestions used other codes than the seeded taxonomy for the same error. They now point at the benchmark's existing mode; shot-counting errors became their own suggestion, `SHOT_MATH`. Stored codes are unchanged.
+- **Wrong Crawford and Match Length in `.bgf` Imports (`NeonJudge-azw.11`):** Both now come from the move's XGID when it has one.
+- **Silently Skipped `.xg` Records (`NeonJudge-azw.13`):** Unreadable records are counted and reported after the import. Any other parser error now fails the import instead of dropping moves.
+- **Older Responses Overwriting Newer Ones (`NeonJudge-azw.18`):** Changing filters, benchmarks or sessions quickly could show the previous selection's data. Late responses are now dropped, and the blunder filter waits until typing pauses.
+- **Wrong Price for Some Model Names (`NeonJudge-azw.28`):** Prices matched anywhere in a model name, so `turbo3` was billed as `o3`, and OpenRouter ids such as `anthropic/claude-opus-4.8` missed their price. Stored costs are unchanged.
 - **Slow Review Session Loading (`NeonJudge-azw.14`):** Loading a session worked out the position's legal moves again for every response. They are now computed once per position and roll, and the move generator no longer explores the same board twice, which was slowest on doubles. A 144-response session loads more than four times faster, with identical output.
 - **Deleted Failure Modes Coming Back on Reviews (`NeonJudge-azw.3`):** Deleting a failure mode left its id on the reviews it tagged, and SQLite gave that id to the next new mode, which then started with the old tags and lowered Pass-All. Deleting now untags the reviews, analytics ignore unknown ids, and a mode from another benchmark is refused (`HTTP 422`, or skipped by bulk assign).
 - **Match Page Failing on Old `.xg` Imports (`NeonJudge-azw.4`):** Matches imported by the first `.xg` parser could hold `NaN` percentages, which made `GET /api/matches/{id}/positions` return `HTTP 500`. Unreadable engine numbers are now stored as unknown, and existing rows are repaired once at startup. Re-import the match to get its real percentages.

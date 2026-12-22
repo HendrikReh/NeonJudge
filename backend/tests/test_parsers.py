@@ -14,7 +14,6 @@ from app.engine.moves import apply_move_notation, generate_legal_moves
 from app.engine.xgid import encode_xgid
 from app.parsers.registry import parse_match_file
 
-
 # Sanitized real GNU Backgammon 1.08.003 analyzed SGF + matching MAT export
 # (opening, hits, bar entries, and real `A[idx][mv E ver 3 ...]` analysis nodes)
 REAL_GNUBG_SGF = b"""\
@@ -80,7 +79,7 @@ def test_real_gnubg_sgf_and_mat_bit_for_bit_parity():
     assert mat.format == "mat"
     assert len(sgf.positions) == len(mat.positions) == 5
 
-    for sp, mp in zip(sgf.positions, mat.positions):
+    for sp, mp in zip(sgf.positions, mat.positions, strict=True):
         assert sp.board.points == mp.board.points
         assert sp.dice == mp.dice
         assert sp.xgid == mp.xgid
@@ -248,6 +247,7 @@ def test_parse_bgf_gzip_xml_json_and_smile_detection():
 def test_parse_all_real_sample_data_xg_matches_and_api_import(tmp_path):
     """Verify every real eXtremeGammon .xg file in sample_data/ parses with full XG analysis, legal moves, and API import."""
     from pathlib import Path
+
     from fastapi.testclient import TestClient
     from sqlalchemy import create_engine
     from sqlalchemy.orm import sessionmaker

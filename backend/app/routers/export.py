@@ -13,10 +13,11 @@ from sqlalchemy.orm import Session
 
 from ..blinding import require_identities_visible
 from ..db.database import get_db
-from ..db.models import Benchmark, BenchmarkItem, FailureMode, Match, Position
+from ..db.models import Benchmark, FailureMode, Match
 from ..db.queries import session_with_traces_or_404
+from ..db.rows import benchmark_item_row, position_row
 from ..db.schemas import BundleImportRequest, DatasetSplit, ItemFraming, Severity
-from ..engine.analysis import compact_candidates, expand_candidates
+from ..engine.analysis import expand_candidates
 from ..engine.board import BoardState
 from ..evals.llm_judge import summarize_session_judge_runs
 from .analytics import compute_session_analytics
@@ -294,13 +295,15 @@ def import_benchmark_bundle(req: BundleImportRequest, db: Session = Depends(get_
         )
 
     for idx, it in enumerate(b_data.get("items", []), start=1):
-        pos = Position(
-            match_id=m.id,
+        dice = [int(x) for x in str(it["dice"]).split("-") if x.isdigit()]
+        pos = position_row(
+            m.id,
+            board=BoardState.from_dict(it["board"]),
+            dice=(dice[0], dice[1]) if len(dice) == 2 else (0, 0),
+            candidates=it.get("candidates", []),
             game_num=1,
             move_num=idx,
             xgid=it["xgid"],
-            board_json=json.dumps(it["board"]),
-            dice=it["dice"],
             match_length=int(it.get("match_length", 0)),
             away_player=int(it.get("away_player", 0)),
             away_opp=int(it.get("away_opp", 0)),
@@ -309,23 +312,18 @@ def import_benchmark_bundle(req: BundleImportRequest, db: Session = Depends(get_
             cube_owner=int(it.get("cube_owner", 0)),
             recorded_move=it.get("recorded_move", "Cannot move"),
             best_move=it.get("best_move"),
-            candidates_json=json.dumps(
-                compact_candidates(BoardState.from_dict(it["board"]), it.get("candidates", []))
-            ),
             analysis_source="bundle",
         )
-        db.add(pos)
-        db.flush()
         db.add(
-            BenchmarkItem(
-                benchmark_id=bm.id,
-                position_id=pos.id,
+            benchmark_item_row(
+                bm.id,
+                pos,
                 framing_mode=it.get("framing_mode", "contrast"),
                 dataset_split=it.get("dataset_split", "dev"),
                 target_move=it.get("target_move"),
                 contrast_move=it.get("contrast_move"),
-                archetype_tags_json=json.dumps(it.get("archetype_tags", [])),
-                gold_checklist_json=json.dumps(it.get("gold_checklist", [])),
+                archetype_tags=it.get("archetype_tags", []),
+                gold_checklist=it.get("gold_checklist", []),
                 expert_reference_note=it.get("expert_reference_note", ""),
             )
         )

@@ -2,8 +2,8 @@
 
 import hashlib
 import json
+from collections.abc import Sequence
 from pathlib import Path
-from typing import Sequence
 
 from ..engine.board import BoardState
 from ..engine.moves import generate_legal_moves

@@ -36,7 +36,7 @@ class GenerationDefaults(BaseModel):
 
 class DefaultsConfig(BaseModel):
     model: GenerationDefaults = GenerationDefaults(temperature=0.2, max_tokens=4096)
-    judge: GenerationDefaults = GenerationDefaults(temperature=0.0, max_tokens=1024)
+    judge: GenerationDefaults = GenerationDefaults(temperature=0.0, max_tokens=4096)
 
 
 class JudgeConfig(BaseModel):
@@ -109,6 +109,10 @@ class Settings(BaseSettings):
     gnubg: GnubgConfig = GnubgConfig()
     pricing: PricingConfig = PricingConfig()
     ui: UiConfig = UiConfig()
+
+    def api_keys(self) -> tuple[str, ...]:
+        """Every configured provider key, for redaction: a new `*_api_key` setting is covered automatically."""
+        return tuple(getattr(self, name) for name in type(self).model_fields if name.endswith("_api_key"))
 
     @classmethod
     def settings_customise_sources(

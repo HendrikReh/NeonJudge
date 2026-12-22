@@ -14,30 +14,34 @@ from __future__ import annotations
 import asyncio
 import itertools
 import json
+import logging
 import re
+import traceback
 import weakref
 from collections import deque
+from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass
-from typing import Awaitable, Callable, Dict, Iterable, List
 
 from sqlalchemy.orm import Session, sessionmaker
 
 from ..config import settings
 from ..db.models import BenchmarkItem, ExperimentRun, LLMResponse, PromptTemplate
+from ..db.rows import response_row
 from ..db.schemas import ExperimentLaunchRequest, ModelSpec
 from ..engine.board import BoardState
-from ..evals.code_checks import run_code_checks
-from ..evals.move_choice import score_move_choice
+from ..evals.scoring import score_response
 from ..prompts.templates import (
     CHOOSE_MOVE,
-    CHOOSE_MOVE_EXCLUDED_REPS,
     PromptText,
     RenderedPrompt,
     build_checkerplay_prompt,
+    check_choose_move,
 )
-from .base import LLMCallResult
+from .base import LLMCallResult, redact_secrets
 from .mock_provider import call_mock_model
 from .registry import call_provider
+
+logger = logging.getLogger(__name__)
 
 SessionFactory = Callable[[], Session]
 
@@ -48,7 +52,7 @@ RESUMABLE_STATUSES = ("cancelled", "interrupted", "failed")
 _TRANSIENT_RE = re.compile(r"(?i)\b(429|5\d\d|rate.?limit|overloaded|timed? ?out|timeout|connection|temporarily)\b")
 
 # Semaphores per event loop (an asyncio.Semaphore binds to the loop it is first awaited on).
-_semaphores: "weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, Dict[str, asyncio.Semaphore]]" = (
+_semaphores: weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, dict[str, asyncio.Semaphore]] = (
     weakref.WeakKeyDictionary()
 )
 # Runs this process is working on; a cancelled run stays here until its in-flight calls return.
@@ -154,16 +158,11 @@ def _model_spec(run: ExperimentRun) -> ModelSpec:
 
 def validate_launch(req: ExperimentLaunchRequest) -> None:
     """Blind move selection must not leak the answer: position-only prompts, no target-drawing board format."""
-    if req.framing_mode != CHOOSE_MOVE:
-        return
-    if set(req.prompt_modes) != {"position_only"}:
-        raise ValueError("choose_move runs are position_only: engine analysis would reveal the best play")
-    leaking = sorted(set(req.board_reps) & set(CHOOSE_MOVE_EXCLUDED_REPS))
-    if leaking:
-        raise ValueError(f"choose_move cannot use {', '.join(leaking)}: that board format shows the target play")
+    if req.framing_mode == CHOOSE_MOVE:
+        check_choose_move(req.prompt_modes, req.board_reps)
 
 
-def _prompt_snapshots(db: Session, ids: List[int]) -> List[dict | None]:
+def _prompt_snapshots(db: Session, ids: list[int]) -> list[dict | None]:
     """Copies of the chosen prompt versions, stored on each run; [None] = built-in wording."""
     if not ids:
         return [None]
@@ -183,11 +182,11 @@ def run_prompt(run: ExperimentRun) -> PromptText | None:
     return PromptText.from_dict(snap) if snap else None
 
 
-def create_runs(db: Session, req: ExperimentLaunchRequest) -> List[ExperimentRun]:
+def create_runs(db: Session, req: ExperimentLaunchRequest) -> list[ExperimentRun]:
     """One `queued` run per (model, prompt_mode, board_rep, prompt version)."""
     validate_launch(req)
     prompts = _prompt_snapshots(db, req.prompt_template_ids)
-    runs: List[ExperimentRun] = []
+    runs: list[ExperimentRun] = []
     for model, prompt_mode, board_rep, prompt in itertools.product(
         req.models, req.prompt_modes, req.board_reps, prompts
     ):
@@ -234,6 +233,20 @@ def _set_status(session_factory: SessionFactory, run_id: int, status: str, only_
         run = db.get(ExperimentRun, run_id)
         if run and (only_if is None or run.status in only_if):
             run.status = status
+            db.commit()
+
+
+def _record_failure(session_factory: SessionFactory, run_id: int, exc: Exception) -> None:
+    """Log why a run stopped and store it on the run, both with API keys masked."""
+    keys = settings.api_keys()
+    trace = "".join(traceback.format_exception(exc))
+    logger.error("Experiment run %s failed\n%s", run_id, redact_secrets(trace, *keys))
+    with session_factory() as db:
+        run = db.get(ExperimentRun, run_id)
+        if run and run.status in ACTIVE_STATUSES:
+            run.status = "failed"
+            message = redact_secrets(f"{type(exc).__name__}: {exc}", *keys) or ""
+            run.run_error = message[: settings.http.error_detail_chars]
             db.commit()
 
 
@@ -311,39 +324,25 @@ def _store_response(
     result: LLMCallResult,
 ) -> None:
     """Code-check and save one response. Sync: runs in a worker thread."""
-    move_choice = None
-    checked_target: str | None = prep.target_move
-    if prep.framing == CHOOSE_MOVE:
-        move_choice = score_move_choice(prep.board, prep.dice, prep.candidates, result.response_text)
-        checked_target = move_choice["chosen"]  # the explanation is checked against the model's own play
-    # Every generated response passes the deterministic code checks before it is saved.
-    code_eval = run_code_checks(
+    score = score_response(
         board=prep.board,
         dice=prep.dice,
-        target_move=checked_target,
-        response_text=result.response_text,
-        contrast_move=prep.contrast_move if prep.framing != CHOOSE_MOVE else None,
+        candidates=prep.candidates,
+        target_move=prep.target_move,
+        contrast_move=prep.contrast_move,
+        framing=prep.framing,
+        text=result.response_text,
     )
     with session_factory() as db:
         db.add(
-            LLMResponse(
+            response_row(
                 run_id=run_id,
                 benchmark_item_id=item_id,
                 sample_index=sample_index,
-                rendered_prompt_text=prep.rendered.full_text,
-                rendered_image_path=prep.rendered.image_path,
-                response_text=result.response_text,
-                thinking_trace=result.thinking_trace,
-                code_eval_passed=bool(code_eval["passed"]) and not bool(result.error_message),
-                code_eval_json=json.dumps(code_eval),
-                latency_ms=result.latency_ms,
-                tokens_per_sec=result.tokens_per_sec,
-                input_tokens=result.input_tokens,
-                output_tokens=result.output_tokens,
-                thinking_tokens=result.thinking_tokens,
-                cost_usd=result.cost_usd,
-                error_message=result.error_message,
-                move_choice_json=json.dumps(move_choice) if move_choice is not None else None,
+                prompt_text=prep.rendered.full_text,
+                image_path=prep.rendered.image_path,
+                result=result,
+                score=score,
             )
         )
         db.commit()
@@ -390,6 +389,9 @@ async def process_run(session_factory: SessionFactory, run_id: int) -> str:
     _active_runs.add(run_id)
     try:
         return await _process_run(session_factory, run_id)
+    except Exception as exc:
+        _record_failure(session_factory, run_id, exc)
+        raise
     finally:
         _active_runs.discard(run_id)
 
@@ -429,19 +431,18 @@ async def _process_run(session_factory: SessionFactory, run_id: int) -> str:
                 worker_error = True
         return worker_error
 
-    try:
-        errors = await asyncio.gather(*(worker() for _ in range(min(len(todo), _limit(model.provider)))))
-    except Exception:
-        _set_status(session_factory, run_id, "failed", only_if=("running",))
-        raise
+    errors = await asyncio.gather(*(worker() for _ in range(min(len(todo), _limit(model.provider)))))
     had_error = had_error or any(errors)
     final = "completed_with_errors" if had_error else "completed"
     _set_status(session_factory, run_id, final, only_if=("running",))
     return _status(session_factory, run_id)
 
 
-async def process_runs(session_factory: SessionFactory, run_ids: List[int]) -> None:
-    """Background entry point: runs of one launch execute side by side, limited per provider."""
+async def process_runs(session_factory: SessionFactory, run_ids: list[int]) -> None:
+    """
+    Background entry point: runs of one launch execute side by side, limited per provider.
+    One failing run must not stop the others; process_run has already logged and stored its error.
+    """
     await asyncio.gather(*(process_run(session_factory, rid) for rid in run_ids), return_exceptions=True)
 
 
@@ -458,6 +459,7 @@ def requeue_run(db: Session, run: ExperimentRun) -> bool:
     if run.status not in RESUMABLE_STATUSES or is_processing(run.id):
         return False
     run.status = "queued"
+    run.run_error = None
     db.commit()
     _cancelled_runs.discard(run.id)
     return True
@@ -472,7 +474,7 @@ def mark_interrupted_runs(db: Session) -> int:
     return len(stale)
 
 
-async def execute_experiment_matrix(db: Session, req: ExperimentLaunchRequest) -> List[ExperimentRun]:
+async def execute_experiment_matrix(db: Session, req: ExperimentLaunchRequest) -> list[ExperimentRun]:
     """Create and run the whole matrix inline (seeding, scripts and tests)."""
     runs = create_runs(db, req)
     factory = sessionmaker(bind=db.get_bind(), autoflush=False)

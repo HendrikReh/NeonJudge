@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import re
-from typing import List, Optional, Tuple
 
 from ..engine.analysis import away_count, make_candidate
 from ..engine.board import BoardState
@@ -12,7 +11,7 @@ from ..engine.xgid import encode_xgid
 from .base import ImportedMatch, ImportedPosition
 
 
-def _parse_single_turn(turn_text: str) -> Tuple[Optional[Tuple[int, int]], Optional[str], Optional[int]]:
+def _parse_single_turn(turn_text: str) -> tuple[tuple[int, int] | None, str | None, int | None]:
     """
     Parse one player's column in a .mat line.
     Returns (dice, move_str, cube_double_value).
@@ -53,7 +52,7 @@ def parse_mat_bytes(data: bytes, filename: str = "match.mat") -> ImportedMatch:
 
     # Board stored from Player A's perspective (Player A moves 24 -> 1)
     board_a = BoardState.opening()
-    positions: List[ImportedPosition] = []
+    positions: list[ImportedPosition] = []
 
     match_len_re = re.compile(r"(?i)(\d+)\s+point\s+match")
     game_re = re.compile(r"(?i)^Game\s+(\d+)")
@@ -122,104 +121,51 @@ def parse_mat_bytes(data: bytes, filename: str = "match.mat") -> ImportedMatch:
         if is_crawford:
             current_game_crawford = True
 
-        # Process Player A (left column)
-        if left_col:
-            dice, move_str, dbl_val = _parse_single_turn(left_col)
+        for side, column in ((1, left_col), (2, right_col)):
+            if not column:
+                continue
+            dice, move_str, dbl_val = _parse_single_turn(column)
             if dbl_val:
                 cube_value = dbl_val
-                cube_owner_side = 2  # Opponent owns cube after taking
-            elif dice and move_str is not None:
-                move_num += 1
-                legal = generate_legal_moves(board_a, dice)
-                after_a, steps = apply_move_notation(board_a, move_str)
-                cube_owner_rel = 0 if cube_owner_side == 0 else (1 if cube_owner_side == 1 else -1)
-                xgid = encode_xgid(
-                    board=board_a,
-                    cube_value=cube_value,
-                    cube_owner=cube_owner_rel,
-                    turn=1,
-                    dice=dice,
-                    score_player=score_a,
-                    score_opp=score_b,
-                    crawford=is_crawford,
-                    match_length=match_length,
-                )
-                away_p = away_count(match_length, score_a)
-                away_o = away_count(match_length, score_b)
-                cand = make_candidate(1, move_str, after_a, steps)
-                positions.append(
-                    ImportedPosition(
-                        game_num=game_num,
-                        move_num=move_num,
-                        player_name=player_a,
-                        board=board_a.clone(),
-                        xgid=xgid,
-                        dice=dice,
-                        match_length=match_length,
-                        away_player=away_p,
-                        away_opp=away_o,
-                        crawford=is_crawford,
+                cube_owner_side = 3 - side  # the opponent owns the cube after taking
+                continue
+            if not dice or move_str is None:
+                continue
+            move_num += 1
+            board = board_a.clone() if side == 1 else board_a.swap_sides()
+            score_player, score_opp = (score_a, score_b) if side == 1 else (score_b, score_a)
+            cube_owner = 0 if cube_owner_side == 0 else (1 if cube_owner_side == side else -1)
+            after, steps = apply_move_notation(board, move_str)
+            positions.append(
+                ImportedPosition(
+                    game_num=game_num,
+                    move_num=move_num,
+                    player_name=player_a if side == 1 else player_b,
+                    board=board,
+                    xgid=encode_xgid(
+                        board=board,
                         cube_value=cube_value,
-                        cube_owner=cube_owner_rel,
-                        recorded_move=move_str,
-                        best_move=None,
-                        equity_loss=None,
-                        legal_move_count=len(legal),
-                        analysis_source="none",
-                        candidates=[cand],
-                    )
-                )
-                board_a = after_a
-
-        # Process Player B (right column)
-        if right_col:
-            dice, move_str, dbl_val = _parse_single_turn(right_col)
-            if dbl_val:
-                cube_value = dbl_val
-                cube_owner_side = 1
-            elif dice and move_str is not None:
-                move_num += 1
-                board_b = board_a.swap_sides()
-                legal = generate_legal_moves(board_b, dice)
-                after_b, steps = apply_move_notation(board_b, move_str)
-                cube_owner_rel = 0 if cube_owner_side == 0 else (1 if cube_owner_side == 2 else -1)
-                xgid = encode_xgid(
-                    board=board_b,
-                    cube_value=cube_value,
-                    cube_owner=cube_owner_rel,
-                    turn=1,
-                    dice=dice,
-                    score_player=score_b,
-                    score_opp=score_a,
-                    crawford=is_crawford,
-                    match_length=match_length,
-                )
-                away_p = away_count(match_length, score_b)
-                away_o = away_count(match_length, score_a)
-                cand = make_candidate(1, move_str, after_b, steps)
-                positions.append(
-                    ImportedPosition(
-                        game_num=game_num,
-                        move_num=move_num,
-                        player_name=player_b,
-                        board=board_b.clone(),
-                        xgid=xgid,
+                        cube_owner=cube_owner,
+                        turn=1,
                         dice=dice,
-                        match_length=match_length,
-                        away_player=away_p,
-                        away_opp=away_o,
+                        score_player=score_player,
+                        score_opp=score_opp,
                         crawford=is_crawford,
-                        cube_value=cube_value,
-                        cube_owner=cube_owner_rel,
-                        recorded_move=move_str,
-                        best_move=None,
-                        equity_loss=None,
-                        legal_move_count=len(legal),
-                        analysis_source="none",
-                        candidates=[cand],
-                    )
+                        match_length=match_length,
+                    ),
+                    dice=dice,
+                    match_length=match_length,
+                    away_player=away_count(match_length, score_player),
+                    away_opp=away_count(match_length, score_opp),
+                    crawford=is_crawford,
+                    cube_value=cube_value,
+                    cube_owner=cube_owner,
+                    recorded_move=move_str,
+                    legal_move_count=len(generate_legal_moves(board, dice)),
+                    candidates=[make_candidate(1, move_str, after, steps)],
                 )
-                board_a = after_b.swap_sides()
+            )
+            board_a = after if side == 1 else after.swap_sides()
 
     return ImportedMatch(
         filename=filename,

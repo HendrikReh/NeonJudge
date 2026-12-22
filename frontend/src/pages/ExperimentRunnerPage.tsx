@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../api/client';
 import type {
   AppMeta,
@@ -7,7 +7,10 @@ import type {
   ExperimentRunSummary,
   PromptTemplateData,
   ProviderSettings,
+  RevealPolicy,
 } from '../types';
+import { useLatest } from '../hooks/useLatest';
+import { ProviderOptions } from '../components/ui/ProviderOptions';
 import { BUTTON_SECONDARY, CARD, FIELD, SegmentedControl, cx } from '../components/ui/primitives';
 
 interface Props {
@@ -60,18 +63,17 @@ export const ExperimentRunnerPage: React.FC<Props> = ({
   const [importingTraces, setImportingTraces] = useState(false);
   const traceFileInputRef = useRef<HTMLInputElement | null>(null);
   const [sessionName, setSessionName] = useState('Open Coding Session');
-  const [revealPolicy, setRevealPolicy] = useState<'per_position' | 'strict_blind'>('per_position');
+  const [revealPolicy, setRevealPolicy] = useState<RevealPolicy>('per_position');
   // Runs to include in a new review session: completed runs by default, the user's ticks override.
   const [runChoice, setRunChoice] = useState<Record<number, boolean>>({});
   const [msg, setMsg] = useState('');
   const runIncluded = (r: ExperimentRunSummary) => runChoice[r.id] ?? r.status === 'completed';
   const includedRunIds = runs.filter(runIncluded).map(r => r.id);
 
-  const loadRuns = async () => {
-    if (!activeBenchmarkId) return;
-    const r = await api.listRuns(activeBenchmarkId);
-    setRuns(r);
-  };
+  const latest = useLatest(activeBenchmarkId);
+  const loadRuns = useCallback(async () => {
+    if (activeBenchmarkId) await latest(api.listRuns(activeBenchmarkId), setRuns);
+  }, [activeBenchmarkId, latest]);
 
   useEffect(() => {
     api.getMeta().then(m => {
@@ -89,7 +91,7 @@ export const ExperimentRunnerPage: React.FC<Props> = ({
 
   useEffect(() => {
     loadRuns().catch(() => {});
-  }, [activeBenchmarkId]);
+  }, [loadRuns]);
 
   // Runs execute in the background: poll while any is queued or running.
   const hasActiveRuns = runs.some(r => ACTIVE.includes(r.status));
@@ -97,7 +99,7 @@ export const ExperimentRunnerPage: React.FC<Props> = ({
     if (!hasActiveRuns) return;
     const timer = window.setInterval(() => loadRuns().catch(() => {}), meta?.ui.run_poll_interval_ms ?? 1500);
     return () => window.clearInterval(timer);
-  }, [hasActiveRuns, activeBenchmarkId, meta]);
+  }, [hasActiveRuns, loadRuns, meta]);
 
   const handleRunAction = async (action: () => Promise<unknown>) => {
     try {
@@ -353,7 +355,7 @@ export const ExperimentRunnerPage: React.FC<Props> = ({
             <h3 className="text-sm font-semibold">Start Blinded Open Coding Session</h3>
             <p className="text-slate-400">Shuffles model aliases independently per position so you can evaluate traces without brand bias.</p>
             <input value={sessionName} onChange={e => setSessionName(e.target.value)} className={FIELD} />
-            <select value={revealPolicy} onChange={e => setRevealPolicy(e.target.value as any)} className={FIELD}>
+            <select value={revealPolicy} onChange={e => setRevealPolicy(e.target.value as RevealPolicy)} className={FIELD}>
               <option value="per_position">Reveal Per Position (default)</option>
               <option value="strict_blind">Strict Blind (lock identities until finalized)</option>
             </select>
@@ -409,12 +411,7 @@ export const ExperimentRunnerPage: React.FC<Props> = ({
               </div>
               <div className="flex flex-wrap gap-2">
                 <select value={customProvider} onChange={e => setCustomProvider(e.target.value)} className="rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5">
-                  <option value="omlx">omlx (local)</option>
-                  <option value="openai">openai</option>
-                  <option value="anthropic">anthropic</option>
-                  <option value="gemini">gemini</option>
-                  <option value="openrouter">openrouter</option>
-                  <option value="mock">mock (demo)</option>
+                  <ProviderOptions providers={meta?.providers ?? []} />
                 </select>
                 <input value={customModelId} onChange={e => setCustomModelId(e.target.value)} placeholder="e.g. mlx-community/Qwen3-32B-4bit or claude-opus-5-5" className="flex-1 min-w-[200px] rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 font-mono" />
                 <button onClick={() => { addModel(customProvider, customModelId); setCustomModelId(''); }} className={BUTTON_SECONDARY}>
@@ -611,6 +608,9 @@ export const ExperimentRunnerPage: React.FC<Props> = ({
                           )}
                         </div>
                         <RunProgress run={r} onAction={handleRunAction} />
+                        {r.run_error && (
+                          <div className="text-[11px] text-rose-400 break-words max-w-[340px]">Run stopped: {r.run_error}</div>
+                        )}
                         {r.error_count != null && r.error_count > 0 && (
                           <div className="text-[11px] text-rose-400 truncate max-w-[340px]" title={r.first_error || ''}>
                             {r.error_count} error(s): {r.first_error}

@@ -11,7 +11,6 @@ from itertools import combinations_with_replacement
 from ..engine.board import BoardState
 from ..engine.moves import MOVE_TOKEN_RE, apply_move_notation, generate_legal_moves, parse_move_notation
 
-
 ENTRY = "CODE_BAR_ENTRY_OK"
 HIT = "CODE_HIT_ROLLS_OK"
 DANCE = "CODE_DANCE_ROLLS_OK"

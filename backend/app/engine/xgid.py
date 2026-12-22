@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Optional, Tuple
 
 from .board import BoardState
 
@@ -14,18 +13,34 @@ class XGIDPosition:
     cube_value: int = 1
     cube_owner: int = 0  # 0=centered, 1=player on roll, -1=opponent
     turn: int = 1
-    dice: Tuple[int, int] = (0, 0)
+    dice: tuple[int, int] = (0, 0)
     score_player: int = 0
     score_opp: int = 0
     crawford: bool = False
     match_length: int = 0  # 0 = money game
     max_cube: int = 8
 
-    def on_roll_view(self) -> Tuple[BoardState, int, int, int]:
+    def on_roll_view(self) -> tuple[BoardState, int, int, int]:
         """(board, cube_owner, score_player, score_opp) seen by the player on roll (flips turn=-1 XGIDs)."""
         if self.turn == -1:
             return self.board.swap_sides(), -self.cube_owner, self.score_opp, self.score_player
         return self.board, self.cube_owner, self.score_player, self.score_opp
+
+    def canonical(self, *, dice: tuple[int, int] | None = None, match_length: int | None = None) -> str:
+        """The XGID seen by the player on roll (turn=1); `dice` and `match_length` override the decoded values."""
+        board, cube_owner, score_player, score_opp = self.on_roll_view()
+        return encode_xgid(
+            board=board,
+            cube_value=self.cube_value,
+            cube_owner=cube_owner,
+            turn=1,
+            dice=self.dice if dice is None else dice,
+            score_player=score_player,
+            score_opp=score_opp,
+            crawford=self.crawford,
+            match_length=self.match_length if match_length is None else match_length,
+            max_cube=self.max_cube,
+        )
 
 
 def _count_to_char(val: int) -> str:
@@ -51,7 +66,7 @@ def encode_xgid(
     cube_value: int = 1,
     cube_owner: int = 0,
     turn: int = 1,
-    dice: Optional[Tuple[int, int]] = None,
+    dice: tuple[int, int] | None = None,
     score_player: int = 0,
     score_opp: int = 0,
     crawford: bool = False,
@@ -104,3 +119,8 @@ def decode_xgid(xgid: str) -> XGIDPosition:
         match_length=match_length,
         max_cube=max_cube,
     )
+
+
+def canonical_xgid(xgid: str) -> str:
+    """`xgid` normalised to the player on roll, so both sides' encodings of a position compare equal."""
+    return decode_xgid(xgid).canonical()

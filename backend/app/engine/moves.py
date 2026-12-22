@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from typing import Dict, List, Optional, Tuple
 
 from .board import BoardState
 
@@ -19,7 +18,7 @@ class MoveStep:
         return {"from": self.from_pt, "to": self.to_pt, "hit": self.hit}
 
 
-def _apply_single_die(board: BoardState, from_pt: int, die: int) -> Optional[Tuple[BoardState, MoveStep]]:
+def _apply_single_die(board: BoardState, from_pt: int, die: int) -> tuple[BoardState, MoveStep] | None:
     """Attempt to play one die from `from_pt`. Returns (next_board, step) or None if illegal."""
     if die < 1 or die > 6:
         return None
@@ -35,28 +34,14 @@ def _apply_single_die(board: BoardState, from_pt: int, die: int) -> Optional[Tup
         # Cannot land on opponent point (>= 2 opponent checkers)
         if board.points[to_pt] <= -2:
             return None
-        nxt = board.clone()
-        nxt.points[from_pt] -= 1
-        hit = False
-        if nxt.points[to_pt] == -1:
-            nxt.points[to_pt] = 0
-            nxt.points[0] -= 1  # Opponent to bar
-            hit = True
-        nxt.points[to_pt] += 1
-        return nxt, MoveStep(from_pt=from_pt, to_pt=to_pt, hit=hit)
-
-    # Bearing off (to_pt <= 0)
-    if not board.all_in_home_board():
-        return None
-    highest = board.highest_player_point()
-    if to_pt == 0 or from_pt == highest:
-        nxt = board.clone()
-        nxt.points[from_pt] -= 1
-        return nxt, MoveStep(from_pt=from_pt, to_pt=0, hit=False)
-    return None
+    elif not board.all_in_home_board() or (to_pt < 0 and from_pt != board.highest_player_point()):
+        return None  # bearing off needs every checker home; a larger die only takes the highest point
+    nxt = board.clone()
+    step = apply_pair(nxt, from_pt, max(0, to_pt))
+    return (nxt, step) if step is not None else None
 
 
-def generate_legal_moves(board: BoardState, dice: Tuple[int, int]) -> List[Tuple[List[MoveStep], BoardState]]:
+def generate_legal_moves(board: BoardState, dice: tuple[int, int]) -> list[tuple[list[MoveStep], BoardState]]:
     """
     Generate all distinct legal full-turn moves for `dice` on `board`, enforcing:
     - Bar re-entry priority
@@ -68,12 +53,12 @@ def generate_legal_moves(board: BoardState, dice: Tuple[int, int]) -> List[Tuple
         return []
 
     die_sequences = [[d1, d1, d1, d1]] if d1 == d2 else [[d1, d2], [d2, d1]]
-    results: List[Tuple[List[MoveStep], BoardState, List[int]]] = []
+    results: list[tuple[list[MoveStep], BoardState, list[int]]] = []
     # Playing the same checkers in another order reaches the same board with the same dice left, and
     # everything after it is identical: only the first path is followed (and kept by the dedupe below).
-    visited: set[Tuple[Tuple[int, ...], Tuple[int, ...]]] = set()
+    visited: set[tuple[tuple[int, ...], tuple[int, ...]]] = set()
 
-    def dfs(curr: BoardState, remaining: List[int], steps: List[MoveStep], used_dice: List[int]) -> None:
+    def dfs(curr: BoardState, remaining: list[int], steps: list[MoveStep], used_dice: list[int]) -> None:
         state = (tuple(curr.points), tuple(remaining))
         if state in visited:
             return
@@ -110,7 +95,7 @@ def generate_legal_moves(board: BoardState, dice: Tuple[int, int]) -> List[Tuple
         filtered = [(st, bd, u) for st, bd, u in filtered if u[0] == max_die]
 
     # Deduplicate by resulting board state (canonicalize order of steps)
-    unique: Dict[Tuple[int, ...], Tuple[List[MoveStep], BoardState]] = {}
+    unique: dict[tuple[int, ...], tuple[list[MoveStep], BoardState]] = {}
     for st, bd, _ in filtered:
         key = tuple(bd.points)
         if key not in unique:
@@ -126,7 +111,7 @@ def format_point(pt: int) -> str:
     return str(pt)
 
 
-def format_steps_notation(steps: List[MoveStep]) -> str:
+def format_steps_notation(steps: list[MoveStep]) -> str:
     if not steps:
         return "Cannot move"
     # Sort descending by from_pt then to_pt for clean canonical notation
@@ -144,7 +129,7 @@ MOVE_TOKEN_RE = re.compile(
 )
 
 
-def _parse_point_token(tok: str) -> Optional[int]:
+def _parse_point_token(tok: str) -> int | None:
     t = tok.strip().lower().replace("\\*", "").rstrip("*")
     if t in ("bar", "b", "25"):
         return 25
@@ -157,7 +142,7 @@ def _parse_point_token(tok: str) -> Optional[int]:
     return None
 
 
-def parse_move_notation(notation: str) -> List[Tuple[int, int]]:
+def parse_move_notation(notation: str) -> list[tuple[int, int]]:
     """
     Parse standard backgammon move notation into raw (from_pt, to_pt) step pairs.
     Supports:
@@ -171,7 +156,7 @@ def parse_move_notation(notation: str) -> List[Tuple[int, int]]:
     if not cleaned or cleaned.lower() in ("cannot move", "no move", "pass", "dance", "dances"):
         return []
 
-    steps: List[Tuple[int, int]] = []
+    steps: list[tuple[int, int]] = []
     for m in MOVE_TOKEN_RE.finditer(cleaned):
         chain_str = m.group(1)
         repeat = int(m.group(2)) if m.group(2) else 1
@@ -185,7 +170,7 @@ def parse_move_notation(notation: str) -> List[Tuple[int, int]]:
     return steps
 
 
-def _apply_pair(curr: BoardState, from_pt: int, to_pt: int) -> Optional[MoveStep]:
+def apply_pair(curr: BoardState, from_pt: int, to_pt: int) -> MoveStep | None:
     """Move one checker in place (hitting a lone opponent blot); None if there is nothing to move."""
     if from_pt < 1 or from_pt > 25 or curr.points[from_pt] <= 0:
         return None
@@ -204,25 +189,25 @@ def _apply_pair(curr: BoardState, from_pt: int, to_pt: int) -> Optional[MoveStep
     return MoveStep(from_pt=from_pt, to_pt=to_pt, hit=hit)
 
 
-def apply_move_notation(board: BoardState, notation: str) -> Tuple[BoardState, List[MoveStep]]:
+def apply_move_notation(board: BoardState, notation: str) -> tuple[BoardState, list[MoveStep]]:
     """
     Apply a move notation string to `board` and return (resulting_board, MoveStep[]).
     Handles both single-die steps and combined multi-die steps (e.g., `13/8` on 3-2).
     """
     curr = board.clone()
-    applied = (_apply_pair(curr, f, t) for f, t in parse_move_notation(notation))
+    applied = (apply_pair(curr, f, t) for f, t in parse_move_notation(notation))
     return curr, [s for s in applied if s is not None]
 
 
-def apply_steps(board: BoardState, steps: List[dict]) -> BoardState:
+def apply_steps(board: BoardState, steps: list[dict]) -> BoardState:
     """Replay stored step dicts ({"from", "to", ...}) on `board` and return the resulting board."""
     curr = board.clone()
     for st in steps:
-        _apply_pair(curr, int(st["from"]), int(st["to"]))
+        apply_pair(curr, int(st["from"]), int(st["to"]))
     return curr
 
 
-def validate_move_step(board: BoardState, from_pt: int, to_pt: int, dice: Optional[Tuple[int, int]] = None) -> dict:
+def validate_move_step(board: BoardState, from_pt: int, to_pt: int, dice: tuple[int, int] | None = None) -> dict:
     """
     Validate a single move step mentioned in an LLM explanation for Board-Text Cross-Highlighting.
     Detects ghost checkers, bar-entry violations, blocked destination points, bear-off errors, and dice mismatches.

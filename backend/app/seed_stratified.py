@@ -7,8 +7,9 @@ from pathlib import Path
 
 from sqlalchemy.orm import Session
 
-from .db.models import Benchmark, BenchmarkItem, FailureMode, Match, Position
-from .engine.analysis import candidate_from_notation, compact_candidates
+from .db.models import Benchmark, Match
+from .db.rows import benchmark_item_row, position_row, starter_failure_modes
+from .engine.analysis import candidate_from_notation
 from .engine.moves import generate_legal_moves
 from .engine.xgid import decode_xgid
 
@@ -51,37 +52,7 @@ def seed_stratified_benchmark(db: Session, fixture_path: Path | None = None) -> 
     db.add(bm)
     db.flush()
 
-    # Initial emergent taxonomy starter seeds (editable/expandable in Axial Coding Studio)
-    db.add_all([
-        FailureMode(
-            benchmark_id=bm.id,
-            code="ILLEGAL_MOVE",
-            name="Suggests illegal or blocked move",
-            definition="Model proposes or compares against a move blocked by opponent or impossible for the roll.",
-            severity="blocker",
-        ),
-        FailureMode(
-            benchmark_id=bm.id,
-            code="BOARD_HALLUC",
-            name="Hallucinates board state / checker count",
-            definition="Model misreads checker locations, bar occupancy, or falsely claims zero blots/shots.",
-            severity="blocker",
-        ),
-        FailureMode(
-            benchmark_id=bm.id,
-            code="PIP_RACE_FLIP",
-            name="Reverses pip-race lead/deficit",
-            definition="Model states the player is ahead in the pip race when behind (or vice versa), or miscomputes pip totals.",
-            severity="blocker",
-        ),
-        FailureMode(
-            benchmark_id=bm.id,
-            code="SCORE_BLIND",
-            name="Ignores decisive match-score / DMP / Crawford factor",
-            definition="Explanation omits or contradicts Gammon-Go, Gammon-Save, Crawford, or DMP match-score implications.",
-            severity="tolerable",
-        ),
-    ])
+    db.add_all(starter_failure_modes(bm.id))
 
     split_counts = {"train": 0, "dev": 0, "test": 0}
     for idx, item in enumerate(items, start=1):
@@ -100,14 +71,15 @@ def seed_stratified_benchmark(db: Session, fixture_path: Path | None = None) -> 
             for c in item["candidates"]
         ]
 
-        pos = Position(
-            match_id=match.id,
+        pos = position_row(
+            match.id,
+            board=board,
+            dice=dice,
+            candidates=cands_enriched,
             game_num=idx,
             move_num=1,
             player_name="On Roll",
             xgid=item["xgid"],
-            board_json=json.dumps(board.to_dict()),
-            dice=f"{dice[0]}-{dice[1]}",
             match_length=int(item["match_length"]),
             away_player=int(item["away_player"]),
             away_opp=int(item["away_opp"]),
@@ -118,26 +90,21 @@ def seed_stratified_benchmark(db: Session, fixture_path: Path | None = None) -> 
             best_move=item["best_move"],
             equity_loss=item.get("equity_loss", 0.0),
             legal_move_count=len(legal),
-            candidates_json=json.dumps(compact_candidates(board, cands_enriched)),
             analysis_source=item.get("analysis_source", "gnubg_2ply"),
         )
-        db.add(pos)
-        db.flush()
-
         split = item["split"]
         if split in split_counts:
             split_counts[split] += 1
 
         db.add(
-            BenchmarkItem(
-                benchmark_id=bm.id,
-                position_id=pos.id,
-                framing_mode="contrast",
+            benchmark_item_row(
+                bm.id,
+                pos,
                 dataset_split=split,
                 target_move=item["best_move"],
                 contrast_move=item.get("contrast_move"),
-                archetype_tags_json=json.dumps(item.get("tags", [])),
-                gold_checklist_json=json.dumps(item.get("gold_checklist", [])),
+                archetype_tags=item.get("tags", []),
+                gold_checklist=item.get("gold_checklist", []),
                 expert_reference_note=item.get("expert_reference_note", ""),
             )
         )

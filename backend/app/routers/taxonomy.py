@@ -5,66 +5,17 @@ from __future__ import annotations
 import json
 import re
 from collections import defaultdict
-from typing import List
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from ..db.database import get_db
-from ..db.models import Benchmark, FailureMode, ResponseReview, ReviewSession
-from ..db.queries import get_or_404
+from ..db.models import Benchmark, FailureMode, ResponseReview
+from ..db.queries import benchmark_reviews, get_or_404
 from ..db.schemas import AssignFailureModeRequest, FailureModeCreate, FailureModeUpdate
+from ..evals.failure_modes import STARTER_MODES, existing_code
 
 router = APIRouter(prefix="/api/taxonomy", tags=["taxonomy"])
-
-
-CLUSTER_HEURISTICS = [
-    (
-        "ILLEGAL_MOVE",
-        "Suggests illegal or blocked move",
-        "blocker",
-        ["illegal", "blocked", "owns the", "occupied", "cannot move to", "impossible move"],
-        "LLM proposes or analyzes a checker move that violates backgammon legality (blocked point or invalid dice sum).",
-    ),
-    (
-        "BLOT_HALLUCINATION",
-        "Hallucinates board state / blots",
-        "blocker",
-        ["zero blot", "no blot", "ghost", "hallucinat", "empty point", "covered", "still has", "wrong checker"],
-        "LLM misreads checker counts, claims a broken point stays covered, or invents checkers on empty points.",
-    ),
-    (
-        "PIP_SHOT_MATH",
-        "Incorrect pip count or shot math",
-        "blocker",
-        ["pip", "shot", "direct", "combo", "out of 36", "math", "count"],
-        "LLM states wrong pip counts, wrong pip differentials, or wrong return-shot probabilities.",
-    ),
-    (
-        "SCORE_BLINDNESS",
-        "Misses decisive match score / gammon leverage",
-        "tolerable",
-        ["gammon", "score", "dmp", "crawford", "away", "cube", "match"],
-        "Explanation ignores a decisive match-score adjustment (e.g., Gammon-Go, Gammon-Save, DMP, or Crawford).",
-    ),
-    (
-        "GENERIC_BOILERPLATE",
-        "Generic backgammon clichés without concrete contrast",
-        "tolerable",
-        ["generic", "vague", "fluff", "cliché", "universally", "superficial", "doesn't contrast", "no contrast"],
-        "Response recites generic backgammon maxims instead of comparing concrete candidate trade-offs.",
-    ),
-]
-
-
-def _benchmark_reviews(db: Session, benchmark_id: int) -> List[ResponseReview]:
-    return (
-        db.query(ResponseReview)
-        .join(ReviewSession, ResponseReview.session_id == ReviewSession.id)
-        .filter(ReviewSession.benchmark_id == benchmark_id)
-        .order_by(ResponseReview.id.asc())
-        .all()
-    )
 
 
 @router.get("/{benchmark_id}")
@@ -78,12 +29,12 @@ def get_taxonomy_workspace(benchmark_id: int, db: Session = Depends(get_db)):
         .all()
     )
 
-    reviews = _benchmark_reviews(db, benchmark_id)
+    reviews = benchmark_reviews(db, benchmark_id, with_evidence=True).all()
 
     counts: dict[int, int] = defaultdict(int)
     notes_out = []
     for rev in reviews:
-        fm_ids: List[int] = json.loads(rev.failure_mode_ids_json or "[]")
+        fm_ids: list[int] = json.loads(rev.failure_mode_ids_json or "[]")
         for fid in fm_ids:
             counts[int(fid)] += 1
         if rev.open_coding_note.strip() or rev.verdict == "fail" or rev.annotations:
@@ -169,7 +120,7 @@ def update_failure_mode(mode_id: int, req: FailureModeUpdate, db: Session = Depe
 def delete_failure_mode(mode_id: int, db: Session = Depends(get_db)):
     fm = get_or_404(db, FailureMode, mode_id, "Failure mode")
     # Reviews store mode ids as JSON and SQLite reuses freed ids: a leftover tag would move to the next new mode.
-    for rev in _benchmark_reviews(db, fm.benchmark_id):
+    for rev in benchmark_reviews(db, fm.benchmark_id):
         tags = json.loads(rev.failure_mode_ids_json or "[]")
         if mode_id in tags:
             rev.failure_mode_ids_json = json.dumps([t for t in tags if t != mode_id])
@@ -189,9 +140,8 @@ def assign_failure_mode(benchmark_id: int, req: AssignFailureModeRequest, db: Se
         raise HTTPException(status_code=404, detail="Failure mode not found")
 
     updated = 0
-    for rev in _benchmark_reviews(db, benchmark_id):
-        if rev.id not in req.review_ids:
-            continue
+    # Ids from another benchmark simply do not match.
+    for rev in benchmark_reviews(db, benchmark_id).filter(ResponseReview.id.in_(req.review_ids)):
         cur = json.loads(rev.failure_mode_ids_json or "[]")
         if fm.id not in cur:
             cur.append(fm.id)
@@ -207,37 +157,29 @@ def suggest_axial_clusters(benchmark_id: int, db: Session = Depends(get_db)):
     Analyze Open Coding notes & inline annotations to propose candidate Failure Modes
     (human-in-the-loop Axial Coding: user accepts, edits, or rejects suggestions).
     """
-    existing_codes = {
-        m.code
-        for m in db.query(FailureMode).filter(FailureMode.benchmark_id == benchmark_id).all()
-    }
-    reviews = _benchmark_reviews(db, benchmark_id)
+    modes = {m.code: m for m in db.query(FailureMode).filter(FailureMode.benchmark_id == benchmark_id)}
+    blobs = []
+    for rev in benchmark_reviews(db, benchmark_id, with_evidence=True):
+        parts = [rev.open_coding_note, *(f"{a.category} {a.comment} {a.selected_text}" for a in rev.annotations)]
+        blobs.append((rev, " ".join(parts).lower()))
 
     suggestions = []
-    for code, name, severity, keywords, definition in CLUSTER_HEURISTICS:
-        matched_review_ids = []
-        matched_excerpts = []
-        for rev in reviews:
-            blob = " ".join(
-                [rev.open_coding_note]
-                + [f"{a.category} {a.comment} {a.selected_text}" for a in rev.annotations]
-            ).lower()
-            if not blob.strip():
-                continue
-            if any(kw in blob for kw in keywords):
-                matched_review_ids.append(rev.id)
-                if rev.open_coding_note.strip():
-                    matched_excerpts.append(rev.open_coding_note.strip()[:140])
-
-        if matched_review_ids:
-            suggestions.append({
-                "code": code,
-                "name": name,
-                "severity": severity,
-                "definition": definition,
-                "already_exists": code in existing_codes,
-                "matching_review_ids": matched_review_ids,
-                "sample_notes": matched_excerpts[:3],
-            })
+    for starter in STARTER_MODES:
+        matched = [rev for rev, blob in blobs if any(kw in blob for kw in starter.keywords)]
+        if not matched:
+            continue
+        # A benchmark may hold this concept under an older code: suggest that mode, not a duplicate.
+        code = existing_code(starter, modes)
+        shown = modes[code] if code else starter
+        notes = [rev.open_coding_note.strip()[:140] for rev in matched if rev.open_coding_note.strip()]
+        suggestions.append({
+            "code": shown.code,
+            "name": shown.name,
+            "severity": shown.severity,
+            "definition": shown.definition,
+            "already_exists": code is not None,
+            "matching_review_ids": [rev.id for rev in matched],
+            "sample_notes": notes[:3],
+        })
 
     return {"suggestions": suggestions}

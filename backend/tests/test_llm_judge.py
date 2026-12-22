@@ -278,7 +278,7 @@ def test_few_shot_examples_are_never_judged_or_scored(tmp_path):
         sess_id = client.post("/api/seed-demo").json()["session_id"]
         sess = client.get(f"/api/reviews/sessions/{sess_id}").json()
         # Two train items (6 reviews) and one dev item; label everything.
-        for blk, split in zip(sess["items"], ["train", "train", "dev"]):
+        for blk, split in zip(sess["items"], ["train", "train", "dev"], strict=True):
             client.patch(f"/api/benchmarks/items/{blk['item']['id']}", json={"dataset_split": split})
             for rev in blk["reviews"]:
                 client.patch(

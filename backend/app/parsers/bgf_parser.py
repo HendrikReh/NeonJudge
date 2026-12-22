@@ -5,15 +5,14 @@ from __future__ import annotations
 import gzip
 import xml.etree.ElementTree as ET
 import zlib
-from typing import List
 
 from ..engine.analysis import CandidateMoveData, away_count, candidate_from_notation, summarize_analysis
 from ..engine.board import BoardState
 from ..engine.moves import apply_move_notation, generate_legal_moves
 from ..engine.xgid import decode_xgid, encode_xgid
 from .base import ImportedMatch, ImportedPosition
+from .json_export import load_export_json, parse_json_export
 from .mat_parser import parse_mat_bytes
-from .xg_parser import _parse_xg_json_export, load_export_json
 
 
 def _is_bgblitz_smile_binary(data: bytes) -> bool:
@@ -55,7 +54,7 @@ def parse_bgf_bytes(data: bytes, filename: str = "match.bgf") -> ImportedMatch:
     text = raw.decode("utf-8", errors="replace").strip()
 
     if text.startswith("{"):
-        parsed_json = _parse_xg_json_export(load_export_json(text), filename)
+        parsed_json = parse_json_export(load_export_json(text), filename)
         parsed_json.format = "bgf"
         parsed_json.raw_metadata["parser"] = "bgf_json_parser"
         for pos in parsed_json.positions:
@@ -68,7 +67,7 @@ def parse_bgf_bytes(data: bytes, filename: str = "match.bgf") -> ImportedMatch:
         player_a = root.attrib.get("player1", root.findtext("player1") or "Player 1")
         player_b = root.attrib.get("player2", root.findtext("player2") or "Player 2")
         match_length = int(root.attrib.get("matchLength", root.findtext("matchLength") or "0"))
-        positions: List[ImportedPosition] = []
+        positions: list[ImportedPosition] = []
 
         games = root.findall(".//game") or [root]
         for g_idx, game_el in enumerate(games, start=1):
@@ -90,21 +89,9 @@ def parse_bgf_bytes(data: bytes, filename: str = "match.bgf") -> ImportedMatch:
                     curr_board, cube_owner, p_sc, o_sc = xp.on_roll_view()
                     dice = xp.dice
                     cube_val = xp.cube_value
-                    eff_ml = xp.match_length or match_length
-                    xgid_str = encode_xgid(
-                        board=curr_board,
-                        cube_value=cube_val,
-                        cube_owner=cube_owner,
-                        turn=1,
-                        dice=dice,
-                        score_player=p_sc,
-                        score_opp=o_sc,
-                        crawford=xp.crawford,
-                        match_length=eff_ml,
-                        max_cube=xp.max_cube,
-                    )
-                    away_p = away_count(eff_ml, p_sc)
-                    away_o = away_count(eff_ml, o_sc)
+                    pos_crawford = xp.crawford
+                    pos_length = xp.match_length or match_length
+                    xgid_str = xp.canonical(match_length=pos_length)
                 else:
                     curr_board = board_a.swap_sides() if is_p2 else board_a.clone()
                     dice_str = mv_el.attrib.get("dice", "00").replace("-", "")
@@ -112,8 +99,8 @@ def parse_bgf_bytes(data: bytes, filename: str = "match.bgf") -> ImportedMatch:
                     cube_owner = 0
                     p_sc = score_b if is_p2 else score_a
                     o_sc = score_a if is_p2 else score_b
-                    away_p = away_count(match_length, p_sc)
-                    away_o = away_count(match_length, o_sc)
+                    pos_crawford = crawford
+                    pos_length = match_length
                     xgid_str = encode_xgid(
                         board=curr_board,
                         cube_value=cube_val,
@@ -128,12 +115,14 @@ def parse_bgf_bytes(data: bytes, filename: str = "match.bgf") -> ImportedMatch:
 
                 if dice == (0, 0):
                     continue
+                away_p = away_count(pos_length, p_sc)
+                away_o = away_count(pos_length, o_sc)
 
                 recorded = (mv_el.attrib.get("played") or mv_el.findtext("played") or "Cannot move").strip()
                 after_board, steps = apply_move_notation(curr_board, recorded)
                 legal = generate_legal_moves(curr_board, dice)
 
-                cands: List[CandidateMoveData] = []
+                cands: list[CandidateMoveData] = []
                 for ci, cel in enumerate(mv_el.findall(".//candidate"), start=1):
                     c_mv = cel.attrib.get("move", cel.text or "").strip()
                     if not c_mv:
@@ -164,10 +153,10 @@ def parse_bgf_bytes(data: bytes, filename: str = "match.bgf") -> ImportedMatch:
                         board=curr_board,
                         xgid=xgid_str,
                         dice=dice,
-                        match_length=match_length,
+                        match_length=pos_length,
                         away_player=away_p,
                         away_opp=away_o,
-                        crawford=crawford,
+                        crawford=pos_crawford,
                         cube_value=cube_val,
                         cube_owner=cube_owner,
                         recorded_move=recorded,

@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import hashlib
+import os
+import tempfile
 from pathlib import Path
-from typing import List, Optional, Tuple
 
 from PIL import Image, ImageDraw, ImageFont
 
@@ -16,9 +17,9 @@ def render_board_png(
     board: BoardState,
     output_dir: Path,
     cube_label: str,
-    dice: Tuple[int, int] = (0, 0),
+    dice: tuple[int, int] = (0, 0),
     match_label: str = "",
-    arrows: Optional[List[MoveStep]] = None,
+    arrows: list[MoveStep] | None = None,
     home_right: bool = True,
 ) -> Path:
     """Render a crisp 720x500 PNG backgammon board with optional trajectory arrows."""
@@ -59,7 +60,7 @@ def render_board_png(
     draw.rectangle([bar_x, inner_top, bar_x + bar_w, inner_bot], fill="#141a24", outline="#475569", width=2)
     draw.text((bar_x + 12, (inner_top + inner_bot) // 2 - 6), "BAR", fill="#94a3b8", font=font)
 
-    def slot_coords(pt: int) -> Tuple[float, float, bool]:
+    def slot_coords(pt: int) -> tuple[float, float, bool]:
         is_top = pt >= 13
         if home_right:
             col = (pt - 13) if is_top else (12 - pt)
@@ -133,5 +134,14 @@ def render_board_png(
                 draw.ellipse([x2 - 9, y2 - 9, x2 + 9, y2 + 9], fill="#dc2626", outline="#fecaca", width=2)
                 draw.text((x2 - 3, y2 - 6), "*", fill="#ffffff", font=font)
 
-    img.save(out_path, format="PNG")
+    # Runs render side by side: write elsewhere, then rename, so no reader ever opens a half-written image.
+    fd, tmp_name = tempfile.mkstemp(dir=output_dir, prefix=".board_", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "wb") as tmp:
+            img.save(tmp, format="PNG")
+        os.chmod(tmp_name, 0o644)  # mkstemp creates 0600; keep the mode a plain save gives
+        os.replace(tmp_name, out_path)
+    except BaseException:
+        Path(tmp_name).unlink(missing_ok=True)
+        raise
     return out_path

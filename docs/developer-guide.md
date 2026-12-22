@@ -128,11 +128,11 @@ Frontend Vite overrides: `VITE_PORT=5173`, `VITE_BACKEND_PORT=8001` (or `VITE_AP
 Run all three checks before opening a PR (see [Tester & QA Guide](testing-guide.md) for details):
 
 ```bash
-# 1. Backend tests (isolated temp DB)
-cd backend && .venv/bin/pytest -v tests
+# 1. Backend lint & tests (isolated temp DB)
+cd backend && .venv/bin/ruff check . && .venv/bin/pytest -v tests
 
-# 2. Frontend typecheck, Vitest & production build
-cd frontend && npm run typecheck && npm test && npm run build
+# 2. Frontend lint, typecheck, Vitest & production build
+cd frontend && npm run lint && npm run typecheck && npm test && npm run build
 
 # 3. Strict Zensical docs build
 zensical build --clean --strict && test -s site/index.html

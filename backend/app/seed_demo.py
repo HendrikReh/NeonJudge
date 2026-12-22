@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import json
+
 from sqlalchemy.orm import Session
 
-from .db.models import Benchmark, BenchmarkItem, FailureMode, Match, Position
+from .db.models import Benchmark, Match
+from .db.rows import benchmark_item_row, position_row, starter_failure_modes
 from .db.schemas import ExperimentLaunchRequest, ModelSpec, ReviewSessionCreate
+from .engine.analysis import candidate_from_notation
 from .engine.board import BoardState
-from .engine.analysis import candidate_from_notation, compact_candidates
 from .engine.moves import generate_legal_moves
 from .engine.xgid import encode_xgid
 from .routers.reviews import create_review_session
@@ -122,30 +124,7 @@ async def seed_demo_workspace(db: Session) -> dict:
     db.add(bm)
     db.flush()
 
-    # Seed 2 initial emergent failure modes (user can add/edit/cluster more in Axial Coding Studio)
-    db.add_all([
-        FailureMode(
-            benchmark_id=bm.id,
-            code="ILLEGAL_MOVE",
-            name="Suggests illegal or blocked move",
-            definition="Model proposes or compares against a move blocked by opponent or impossible for the roll.",
-            severity="blocker",
-        ),
-        FailureMode(
-            benchmark_id=bm.id,
-            code="BLOT_HALLUC",
-            name="Hallucinates board state / zero blots",
-            definition="Model misreads checker counts or falsely claims no blots remain exposed.",
-            severity="blocker",
-        ),
-        FailureMode(
-            benchmark_id=bm.id,
-            code="SCORE_OMIT",
-            name="Omits decisive match-score / DMP factor",
-            definition="Explanation ignores Gammon-Go, Gammon-Save, or DMP match context.",
-            severity="tolerable",
-        ),
-    ])
+    db.add_all(starter_failure_modes(bm.id))
 
     for idx, sp in enumerate(specs, start=1):
         board: BoardState = sp["board"]
@@ -168,14 +147,15 @@ async def seed_demo_workspace(db: Session) -> dict:
             ).to_dict()
             for rank, (mv, eq, diff, w, g, bg) in enumerate(sp["cands"], start=1)
         ]
-        pos = Position(
-            match_id=match.id,
+        pos = position_row(
+            match.id,
+            board=board,
+            dice=dice,
+            candidates=cands_json,
             game_num=idx,
             move_num=idx * 2,
             player_name="Grandmaster",
             xgid=xgid,
-            board_json=json.dumps(board.to_dict()),
-            dice=f"{dice[0]}-{dice[1]}",
             match_length=5,
             away_player=sp["away_p"],
             away_opp=sp["away_o"],
@@ -186,22 +166,17 @@ async def seed_demo_workspace(db: Session) -> dict:
             best_move=sp["best"],
             equity_loss=sp["loss"],
             legal_move_count=len(legal),
-            candidates_json=json.dumps(compact_candidates(board, cands_json)),
             analysis_source="xg",
         )
-        db.add(pos)
-        db.flush()
-
         db.add(
-            BenchmarkItem(
-                benchmark_id=bm.id,
-                position_id=pos.id,
-                framing_mode="contrast",
+            benchmark_item_row(
+                bm.id,
+                pos,
                 dataset_split=sp["split"],
                 target_move=sp["best"],
                 contrast_move=sp["cands"][1][0],
-                archetype_tags_json=json.dumps(sp["tags"]),
-                gold_checklist_json=json.dumps(sp["concepts"]),
+                archetype_tags=sp["tags"],
+                gold_checklist=sp["concepts"],
                 expert_reference_note="Curated championship benchmark position.",
             )
         )

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import re
-from typing import List, Optional
 
 from ..config import settings
 from .base import LLMCallResult, encode_image_base64, estimate_cost_usd, extract_think_tags, redact_secrets
@@ -21,7 +20,7 @@ def openai_uses_reasoning_chat_shape(model_id: str) -> bool:
     return bool(_OPENAI_REASONING_MODEL_RE.match(model_id.strip().lower()))
 
 
-async def discover_omlx_models(base_url: Optional[str] = None, api_key: Optional[str] = None) -> dict:
+async def discover_omlx_models(base_url: str | None = None, api_key: str | None = None) -> dict:
     """Query local oMLX `/v1/models` endpoint to auto-discover loaded Apple Silicon models.
 
     The stored key goes only to the configured oMLX server: another `base_url` gets no key
@@ -39,7 +38,7 @@ async def discover_omlx_models(base_url: Optional[str] = None, api_key: Optional
         )
         resp.raise_for_status()
         payload = resp.json()
-        models: List[str] = [m["id"] for m in payload.get("data", []) if "id" in m]
+        models: list[str] = [m["id"] for m in payload.get("data", []) if "id" in m]
         return {"reachable": True, "base_url": url, "models": models, "error": None}
     except Exception as exc:
         return {"reachable": False, "base_url": url, "models": [], "error": redact_secrets(describe_error(exc), key)}
@@ -52,11 +51,11 @@ async def call_openai_compatible(
     model_id: str,
     system_prompt: str,
     user_prompt: str,
-    image_path: Optional[str] = None,
-    temperature: Optional[float] = None,
-    max_tokens: Optional[int] = None,
-    enable_thinking: Optional[bool] = None,
-    effort: Optional[str] = None,
+    image_path: str | None = None,
+    temperature: float | None = None,
+    max_tokens: int | None = None,
+    enable_thinking: bool | None = None,
+    effort: str | None = None,
 ) -> LLMCallResult:
     """Unified async client for oMLX, OpenAI, and OpenRouter OpenAI-compatible endpoints."""
     url = base_url.rstrip("/") + "/chat/completions"

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Dict, List
 
 
 @dataclass
@@ -16,7 +15,7 @@ class BoardState:
     Checkers borne off are derived as (15 - sum_on_board).
     """
 
-    points: List[int]
+    points: list[int]
 
     def __post_init__(self) -> None:
         if len(self.points) != 26:
@@ -24,7 +23,7 @@ class BoardState:
         self.points = [int(v) for v in self.points]
 
     @classmethod
-    def opening(cls) -> "BoardState":
+    def opening(cls) -> BoardState:
         pts = [0] * 26
         # Player on roll (+) moves 24 -> 1
         pts[24] = 2
@@ -41,11 +40,11 @@ class BoardState:
     @classmethod
     def from_point_maps(
         cls,
-        you: Dict[int, int],
-        opp: Dict[int, int],
+        you: dict[int, int],
+        opp: dict[int, int],
         you_bar: int = 0,
         opp_bar: int = 0,
-    ) -> "BoardState":
+    ) -> BoardState:
         pts = [0] * 26
         pts[0] = -abs(opp_bar)
         pts[25] = abs(you_bar)
@@ -57,13 +56,13 @@ class BoardState:
                 pts[int(pt)] = -int(cnt)
         return cls(pts)
 
-    def clone(self) -> "BoardState":
+    def clone(self) -> BoardState:
         # Skips __post_init__: these points are already validated, and move generation clones constantly.
         copy = object.__new__(BoardState)
         copy.points = self.points[:]
         return copy
 
-    def swap_sides(self) -> "BoardState":
+    def swap_sides(self) -> BoardState:
         """Flip perspective so the opponent becomes the player on roll."""
         return BoardState([-self.points[25 - i] for i in range(26)])
 
@@ -151,7 +150,7 @@ class BoardState:
         }
 
     @classmethod
-    def from_dict(cls, data: dict) -> "BoardState":
+    def from_dict(cls, data: dict) -> BoardState:
         if "points" in data and isinstance(data["points"], list) and len(data["points"]) == 26:
             return cls(data["points"])
         you = {int(k): int(v) for k, v in data.get("you", {}).items()}

@@ -9,7 +9,7 @@ Positive class = Error / Fail (Hamel & Shankar convention used across NeonJudge)
 from __future__ import annotations
 
 import math
-from typing import Callable, Dict, Iterable, List, Optional, Tuple
+from collections.abc import Callable, Iterable
 
 SPLITS = ("train", "dev", "test")
 MAX_DISAGREEMENTS = 20
@@ -23,7 +23,7 @@ def pct(num: int, den: int) -> float:
 Z_95 = 1.959964
 
 
-def wilson_interval(successes: float, n: float, z: float = Z_95) -> Optional[List[float]]:
+def wilson_interval(successes: float, n: float, z: float = Z_95) -> list[float] | None:
     """Wilson score interval for a proportion, as [low, high] percentages (None without data)."""
     if n <= 0:
         return None
@@ -35,7 +35,7 @@ def wilson_interval(successes: float, n: float, z: float = Z_95) -> Optional[Lis
     return [round(max(0.0, center - half) * 100.0, 1), round(min(1.0, center + half) * 100.0, 1)]
 
 
-def rate_ci(per_item: Iterable[Tuple[int, int]], z: float = Z_95) -> Optional[List[float]]:
+def rate_ci(per_item: Iterable[tuple[int, int]], z: float = Z_95) -> list[float] | None:
     """
     95% CI for a pass rate from per-item (successes, trials) tallies.
 
@@ -61,7 +61,7 @@ def rate_ci(per_item: Iterable[Tuple[int, int]], z: float = Z_95) -> Optional[Li
     return wilson_interval(p * n_eff, n_eff, z)
 
 
-def normalize_split(split: Optional[str]) -> str:
+def normalize_split(split: str | None) -> str:
     """Dataset split of a benchmark item; anything unknown counts as `dev`."""
     return split if split in SPLITS else "dev"
 
@@ -70,7 +70,7 @@ class ConfusionMatrices:
     """Confusion matrix per split ('all' plus train/dev/test) with FP/FN disagreement samples."""
 
     def __init__(self) -> None:
-        self._cm: Dict[str, dict] = {
+        self._cm: dict[str, dict] = {
             sp: {"tp": 0, "fp": 0, "tn": 0, "fn": 0, "disagreements": []} for sp in ("all", *SPLITS)
         }
 
@@ -79,7 +79,7 @@ class ConfusionMatrices:
         split: str,
         actual_error: bool,
         predicted_error: bool,
-        disagreement: Optional[Callable[[str], dict]] = None,
+        disagreement: Callable[[str], dict] | None = None,
     ) -> None:
         """
         Count one labelled item in `all` and its split. For FP/FN, `disagreement(kind)` builds the
@@ -100,8 +100,8 @@ class ConfusionMatrices:
             if record is not None:
                 cm["disagreements"].append(record)
 
-    def finalize(self) -> Dict[str, dict]:
-        out: Dict[str, dict] = {}
+    def finalize(self) -> dict[str, dict]:
+        out: dict[str, dict] = {}
         for sp, cm in self._cm.items():
             tp, fp, tn, fn = cm["tp"], cm["fp"], cm["tn"], cm["fn"]
             out[sp] = {
@@ -116,4 +116,4 @@ class ConfusionMatrices:
         return out
 
 
-__all__: List[str] = ["ConfusionMatrices", "MAX_DISAGREEMENTS", "SPLITS", "normalize_split", "pct"]
+__all__: list[str] = ["ConfusionMatrices", "MAX_DISAGREEMENTS", "SPLITS", "normalize_split", "pct"]

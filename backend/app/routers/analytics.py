@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import json
 from collections import defaultdict
-from typing import Dict, List
 
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
@@ -40,14 +39,14 @@ def compute_session_analytics(session: ReviewSession, db: Session) -> dict:
     mode_by_id = {m.id: m for m in modes}
 
     # Grouping buckets
-    model_buckets: Dict[tuple, dict] = {}
-    rep_buckets: Dict[str, dict] = {}
-    prompt_mode_buckets: Dict[str, dict] = {}
-    prompt_version_buckets: Dict[str, dict] = {}
-    archetype_buckets: Dict[str, Dict[str, dict]] = defaultdict(dict)
-    failure_counts_global: Dict[int, int] = defaultdict(int)
-    failure_counts_by_model: Dict[str, Dict[int, int]] = defaultdict(lambda: defaultdict(int))
-    code_check_stats: Dict[str, dict] = {}
+    model_buckets: dict[tuple, dict] = {}
+    rep_buckets: dict[str, dict] = {}
+    prompt_mode_buckets: dict[str, dict] = {}
+    prompt_version_buckets: dict[str, dict] = {}
+    archetype_buckets: dict[str, dict[str, dict]] = defaultdict(dict)
+    failure_counts_global: dict[int, int] = defaultdict(int)
+    failure_counts_by_model: dict[str, dict[int, int]] = defaultdict(lambda: defaultdict(int))
+    code_check_stats: dict[str, dict] = {}
     non_model_issues = 0
 
     # Code evals as a predictor of human FAIL, per split (Positive = error present)
@@ -80,7 +79,7 @@ def compute_session_analytics(session: ReviewSession, db: Session) -> dict:
         split = normalize_split(item.dataset_split)
         checklist = json.loads(item.gold_checklist_json or "[]")
         checked = json.loads(rev.checked_concepts_json or "[]")
-        fm_ids: List[int] = [f for f in json.loads(rev.failure_mode_ids_json or "[]") if f in mode_by_id]
+        fm_ids: list[int] = [f for f in json.loads(rev.failure_mode_ids_json or "[]") if f in mode_by_id]
         code_eval = json.loads(resp.code_eval_json or "{}")
         code_ok = bool(resp.code_eval_passed)
         move_choice = json.loads(resp.move_choice_json) if resp.move_choice_json else None

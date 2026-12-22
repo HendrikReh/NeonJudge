@@ -1,5 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { api } from '../api/client';
+import { useLatest } from '../hooks/useLatest';
+import type { AppMeta, ArchetypeRow, DatasetSplit, Interval, JudgeRun, LeaderboardRow, MoveSelectionStats, SessionAnalytics, SplitKey } from '../types';
+import { ProviderOptions } from '../components/ui/ProviderOptions';
 import { BUTTON_PRIMARY, BUTTON_SECONDARY, CARD, FIELD, INSET, cx } from '../components/ui/primitives';
 
 interface Props {
@@ -7,42 +10,55 @@ interface Props {
 }
 
 export const AnalyticsDashboardPage: React.FC<Props> = ({ sessionId }) => {
-  const [data, setData] = useState<any>(null);
-  const [splitTab, setSplitTab] = useState<'all' | 'train' | 'dev' | 'test'>('all');
+  const [data, setData] = useState<SessionAnalytics | null>(null);
+  const [splitTab, setSplitTab] = useState<SplitKey>('all');
 
   // LLM-as-Judge Lab state
-  const [judgeRuns, setJudgeRuns] = useState<any[]>([]);
+  const [judgeRuns, setJudgeRuns] = useState<JudgeRun[]>([]);
   const [activeJudgeId, setActiveJudgeId] = useState<number | null>(null);
   const [judgeFailureModeId, setJudgeFailureModeId] = useState<string>('overall');
-  const [judgeProvider, setJudgeProvider] = useState<string>('omlx');
-  const [judgeModelId, setJudgeModelId] = useState<string>('Qwen4-35B-A3B-4bit');
-  const [judgeFewShot, setJudgeFewShot] = useState<number>(4);
-  const [judgeSplits, setJudgeSplits] = useState<string[]>(['train', 'dev', 'test']);
+  // null = not chosen here: the [judge] defaults of backend/neonjudge.toml apply.
+  const [meta, setMeta] = useState<AppMeta | null>(null);
+  const [chosenProvider, setChosenProvider] = useState<string | null>(null);
+  const [chosenModelId, setChosenModelId] = useState<string | null>(null);
+  const [chosenFewShot, setChosenFewShot] = useState<number | null>(null);
+  const defaults = meta?.defaults.judge_run;
+  const judgeProvider = chosenProvider ?? defaults?.provider ?? '';
+  const judgeModelId = chosenModelId ?? defaults?.model_id ?? '';
+  const judgeFewShot = chosenFewShot ?? defaults?.few_shot_count ?? 0;
+  const fewShotOptions = Array.from(new Set([0, 2, 4, 6, judgeFewShot])).sort((a, b) => a - b);
+  const [judgeSplits, setJudgeSplits] = useState<DatasetSplit[]>(['train', 'dev', 'test']);
   const [judgePrompt, setJudgePrompt] = useState<string>('');
   const [runningJudge, setRunningJudge] = useState<boolean>(false);
   const [judgeMsg, setJudgeMsg] = useState<string>('');
 
-  const loadJudgeRuns = async (sid: number) => {
-    const runs = await api.listJudgeRuns(sid);
-    setJudgeRuns(runs);
-    if (runs.length && !runs.some(r => r.id === activeJudgeId)) {
-      setActiveJudgeId(runs[0].id);
-    }
-  };
+  const latestAnalytics = useLatest(sessionId);
+  const latestJudgeRuns = useLatest(sessionId);
+  const latestPrompt = useLatest();
+
+  const loadJudgeRuns = useCallback(
+    (sid: number) =>
+      latestJudgeRuns(api.listJudgeRuns(sid), runs => {
+        setJudgeRuns(runs);
+        setActiveJudgeId(prev => (runs.length && !runs.some(r => r.id === prev) ? runs[0].id : prev));
+      }),
+    [latestJudgeRuns]
+  );
+
+  useEffect(() => {
+    api.getMeta().then(setMeta).catch(() => {});
+  }, []);
 
   useEffect(() => {
     if (!sessionId) return;
-    api.getSessionAnalytics(sessionId).then(setData).catch(() => {});
+    latestAnalytics(api.getSessionAnalytics(sessionId), setData).catch(() => {});
     loadJudgeRuns(sessionId).catch(() => {});
-  }, [sessionId]);
+  }, [sessionId, latestAnalytics, loadJudgeRuns]);
 
   useEffect(() => {
     const fmId = judgeFailureModeId === 'overall' ? null : Number(judgeFailureModeId);
-    api
-      .getDefaultJudgePrompt(fmId)
-      .then(r => setJudgePrompt(r.prompt_template))
-      .catch(() => {});
-  }, [judgeFailureModeId]);
+    latestPrompt(api.getDefaultJudgePrompt(fmId), r => setJudgePrompt(r.prompt_template)).catch(() => {});
+  }, [judgeFailureModeId, latestPrompt]);
 
   const handleRunJudge = async () => {
     if (!sessionId) return;
@@ -52,10 +68,11 @@ export const AnalyticsDashboardPage: React.FC<Props> = ({ sessionId }) => {
       const created = await api.runLLMJudge({
         session_id: sessionId,
         failure_mode_id: judgeFailureModeId === 'overall' ? null : Number(judgeFailureModeId),
-        judge_provider: judgeProvider,
-        judge_model_id: judgeModelId.trim() || 'Qwen4-35B-A3B-4bit',
+        // Left out when empty: the backend then uses its configured defaults.
+        judge_provider: judgeProvider || undefined,
+        judge_model_id: judgeModelId.trim() || undefined,
         prompt_template: judgePrompt.trim() || undefined,
-        few_shot_count: judgeFewShot,
+        few_shot_count: chosenFewShot ?? defaults?.few_shot_count,
         target_splits: judgeSplits,
         labeled_only: true,
         enable_thinking: false,
@@ -79,6 +96,7 @@ export const AnalyticsDashboardPage: React.FC<Props> = ({ sessionId }) => {
   }
 
   const val = data.evaluator_validation[splitTab];
+  const moveSelectionRows = data.leaderboard.filter(hasMoveSelection);
   const activeJudge = judgeRuns.find(r => r.id === activeJudgeId) || judgeRuns[0] || null;
   const judgeVal = activeJudge ? activeJudge.validation[splitTab] : null;
   const combinedVal = activeJudge ? activeJudge.combined_validation[splitTab] : null;
@@ -146,7 +164,7 @@ export const AnalyticsDashboardPage: React.FC<Props> = ({ sessionId }) => {
               </tr>
             </thead>
             <tbody>
-              {data.leaderboard.map((row: any, i: number) => (
+              {data.leaderboard.map((row, i) => (
                 <tr key={i} className="border-b border-slate-800/70">
                   <td className="py-2.5 px-3">
                     <div className="font-mono font-semibold text-slate-100">{row.model_id}</div>
@@ -162,16 +180,16 @@ export const AnalyticsDashboardPage: React.FC<Props> = ({ sessionId }) => {
                     {row.framing_mode === 'choose_move' && <div className="text-amber-300">find the move (blind)</div>}
                   </td>
                   <td className="py-2.5 px-2 text-right font-mono">
-                    <Rate value={row.human_pass_rate} ci={row.ci?.human_pass_rate} />
+                    <Rate value={row.human_pass_rate} ci={row.ci.human_pass_rate} />
                   </td>
                   <td className="py-2.5 px-2 text-right font-mono">
-                    <Rate value={row.blocker_pass_all_rate} ci={row.ci?.blocker_pass_all_rate} strong />
+                    <Rate value={row.blocker_pass_all_rate} ci={row.ci.blocker_pass_all_rate} strong />
                   </td>
                   <td className="py-2.5 px-2 text-right font-mono">
-                    <Rate value={row.full_pass_all_rate} ci={row.ci?.full_pass_all_rate} />
+                    <Rate value={row.full_pass_all_rate} ci={row.ci.full_pass_all_rate} />
                   </td>
                   <td className="py-2.5 px-2 text-right font-mono">
-                    <Rate value={row.code_eval_pass_rate} ci={row.ci?.code_eval_pass_rate} />
+                    <Rate value={row.code_eval_pass_rate} ci={row.ci.code_eval_pass_rate} />
                   </td>
                   <td className="py-2.5 px-2 text-right font-mono">{row.concepts_hit_pct}%</td>
                   <td className="py-2.5 px-3 text-right font-mono text-slate-300">
@@ -185,10 +203,7 @@ export const AnalyticsDashboardPage: React.FC<Props> = ({ sessionId }) => {
         </div>
       </div>
       {/* 1b. Blind Move Selection (choose_move runs) */}
-      {data.leaderboard.some((r: any) => r.move_selection) && (
-        <MoveSelectionTable rows={data.leaderboard.filter((r: any) => r.move_selection)} />
-      )}
-
+      {moveSelectionRows.length > 0 && <MoveSelectionTable rows={moveSelectionRows} />}
 
       {/* 2. Failure Mode Pareto & Code-Eval Drilldown */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
@@ -197,7 +212,7 @@ export const AnalyticsDashboardPage: React.FC<Props> = ({ sessionId }) => {
           {data.failure_pareto.length === 0 ? (
             <div className="text-slate-500">No failure modes defined yet.</div>
           ) : (
-            data.failure_pareto.map((fm: any) => (
+            data.failure_pareto.map(fm => (
               <div key={fm.id} className="p-2.5 rounded-lg bg-slate-950 border border-slate-800 flex items-center justify-between gap-2">
                 <div>
                   <span className="font-semibold">{fm.name}</span>
@@ -213,7 +228,7 @@ export const AnalyticsDashboardPage: React.FC<Props> = ({ sessionId }) => {
 
         <div className="lg:col-span-6 bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-2.5">
           <h3 className="text-sm font-semibold">Deterministic Code-Based Checks Drilldown</h3>
-          {data.code_check_breakdown.map((chk: any) => (
+          {data.code_check_breakdown.map(chk => (
             <div key={chk.id} className="p-2.5 rounded-lg bg-slate-950 border border-slate-800 flex items-center justify-between gap-2">
               <div>
                 <div className="font-mono font-semibold text-slate-200">{chk.id}</div>
@@ -280,7 +295,7 @@ export const AnalyticsDashboardPage: React.FC<Props> = ({ sessionId }) => {
         {val.disagreements.length > 0 && (
           <div className="space-y-1.5 pt-2 border-t border-slate-800">
             <div className="font-semibold text-slate-300">Disagreement Traces ({val.disagreements.length})</div>
-            {val.disagreements.map((d: any, idx: number) => (
+            {val.disagreements.map((d, idx) => (
               <div key={idx} className="p-2 rounded bg-slate-950 border border-slate-800 flex flex-wrap justify-between gap-2">
                 <span>
                   <span className={`px-1.5 py-0.5 rounded font-mono font-bold mr-2 ${d.type === 'FN' ? 'bg-amber-950 text-amber-300' : 'bg-rose-950 text-rose-300'}`}>
@@ -330,7 +345,7 @@ export const AnalyticsDashboardPage: React.FC<Props> = ({ sessionId }) => {
                   className={FIELD}
                 >
                   <option value="overall">Overall Coaching Quality</option>
-                  {data.failure_pareto.map((fm: any) => (
+                  {data.failure_pareto.map(fm => (
                     <option key={fm.id} value={String(fm.id)}>
                       {fm.code} ({fm.severity})
                     </option>
@@ -342,18 +357,13 @@ export const AnalyticsDashboardPage: React.FC<Props> = ({ sessionId }) => {
                 <select
                   value={judgeProvider}
                   onChange={e => {
-                    setJudgeProvider(e.target.value);
-                    if (e.target.value === 'mock') setJudgeModelId('mock-binary-judge');
-                    else if (e.target.value === 'omlx') setJudgeModelId('Qwen4-35B-A3B-4bit');
+                    setChosenProvider(e.target.value);
+                    if (e.target.value === 'mock') setChosenModelId('mock-binary-judge');
+                    else if (e.target.value === defaults?.provider) setChosenModelId(null);
                   }}
                   className={FIELD}
                 >
-                  <option value="omlx">omlx (local)</option>
-                  <option value="mock">mock (deterministic)</option>
-                  <option value="openai">openai</option>
-                  <option value="anthropic">anthropic</option>
-                  <option value="gemini">gemini</option>
-                  <option value="openrouter">openrouter</option>
+                  <ProviderOptions providers={meta?.providers ?? []} />
                 </select>
               </label>
             </div>
@@ -363,7 +373,7 @@ export const AnalyticsDashboardPage: React.FC<Props> = ({ sessionId }) => {
                 <span className="text-slate-400">Judge Model ID</span>
                 <input
                   value={judgeModelId}
-                  onChange={e => setJudgeModelId(e.target.value)}
+                  onChange={e => setChosenModelId(e.target.value)}
                   className={cx(FIELD, 'font-mono')}
                 />
               </label>
@@ -371,10 +381,10 @@ export const AnalyticsDashboardPage: React.FC<Props> = ({ sessionId }) => {
                 <span className="text-slate-400">Train Few-Shot</span>
                 <select
                   value={judgeFewShot}
-                  onChange={e => setJudgeFewShot(Number(e.target.value))}
+                  onChange={e => setChosenFewShot(Number(e.target.value))}
                   className={cx(FIELD, 'font-mono')}
                 >
-                  {[0, 2, 4, 6].map(n => (
+                  {fewShotOptions.map(n => (
                     <option key={n} value={n}>{n}</option>
                   ))}
                 </select>
@@ -469,7 +479,7 @@ export const AnalyticsDashboardPage: React.FC<Props> = ({ sessionId }) => {
             {judgeVal.disagreements.length > 0 && (
               <div className="space-y-1.5 pt-2 border-t border-slate-800">
                 <div className="font-semibold text-slate-300">Judge vs. Human Disagreements ({judgeVal.disagreements.length})</div>
-                {judgeVal.disagreements.map((d: any, idx: number) => (
+                {judgeVal.disagreements.map((d, idx) => (
                   <div key={idx} className="p-2.5 rounded bg-slate-950 border border-slate-800 space-y-1">
                     <div className="flex flex-wrap justify-between gap-2">
                       <span>
@@ -496,39 +506,39 @@ export const AnalyticsDashboardPage: React.FC<Props> = ({ sessionId }) => {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <div className={cx(CARD, 'p-4 space-y-2')}>
           <h3 className="text-sm font-semibold">Board Representation Ablation</h3>
-          {data.representation_ablation.map((r: any) => (
+          {data.representation_ablation.map(r => (
             <div key={r.board_rep} className="p-2.5 rounded-lg bg-slate-950 border border-slate-800 flex justify-between gap-3 font-mono">
               <span className="shrink-0">{r.board_rep}</span>
               <span className="text-right">
-                Blocker Pass-All: <strong className="text-emerald-400">{r.blocker_pass_all_rate}%</strong> <CI ci={r.ci?.blocker_pass_all_rate} /> · Code:{' '}
-                {r.code_eval_pass_rate}% <CI ci={r.ci?.code_eval_pass_rate} />
+                Blocker Pass-All: <strong className="text-emerald-400">{r.blocker_pass_all_rate}%</strong> <CI ci={r.ci.blocker_pass_all_rate} /> · Code:{' '}
+                {r.code_eval_pass_rate}% <CI ci={r.ci.code_eval_pass_rate} />
               </span>
             </div>
           ))}
         </div>
         <div className={cx(CARD, 'p-4 space-y-2')}>
           <h3 className="text-sm font-semibold">Prompt Mode Ablation (Position-Only vs. Engine-Grounded)</h3>
-          {data.prompt_mode_ablation.map((p: any) => (
+          {data.prompt_mode_ablation.map(p => (
             <div key={p.prompt_mode} className="p-2.5 rounded-lg bg-slate-950 border border-slate-800 flex justify-between gap-3 font-mono">
               <span className="shrink-0">{p.prompt_mode}</span>
               <span className="text-right">
-                Blocker Pass-All: <strong className="text-emerald-400">{p.blocker_pass_all_rate}%</strong> <CI ci={p.ci?.blocker_pass_all_rate} /> · Human:{' '}
-                {p.human_pass_rate}% <CI ci={p.ci?.human_pass_rate} />
+                Blocker Pass-All: <strong className="text-emerald-400">{p.blocker_pass_all_rate}%</strong> <CI ci={p.ci.blocker_pass_all_rate} /> · Human:{' '}
+                {p.human_pass_rate}% <CI ci={p.ci.human_pass_rate} />
               </span>
             </div>
           ))}
         </div>
       </div>
 
-      {data.prompt_version_ablation?.length > 1 && (
+      {data.prompt_version_ablation.length > 1 && (
         <div className={cx(CARD, 'p-4 space-y-2')}>
           <h3 className="text-sm font-semibold">Prompt Version Ablation</h3>
-          {data.prompt_version_ablation.map((p: any) => (
+          {data.prompt_version_ablation.map(p => (
             <div key={p.prompt_label} className="p-2.5 rounded-lg bg-slate-950 border border-slate-800 flex justify-between gap-3 font-mono">
               <span className="shrink-0">{p.prompt_label}</span>
               <span className="text-right">
-                Blocker Pass-All: <strong className="text-emerald-400">{p.blocker_pass_all_rate}%</strong> <CI ci={p.ci?.blocker_pass_all_rate} /> · Code:{' '}
-                {p.code_eval_pass_rate}% <CI ci={p.ci?.code_eval_pass_rate} />
+                Blocker Pass-All: <strong className="text-emerald-400">{p.blocker_pass_all_rate}%</strong> <CI ci={p.ci.blocker_pass_all_rate} /> · Code:{' '}
+                {p.code_eval_pass_rate}% <CI ci={p.ci.code_eval_pass_rate} />
               </span>
             </div>
           ))}
@@ -541,7 +551,8 @@ export const AnalyticsDashboardPage: React.FC<Props> = ({ sessionId }) => {
   );
 };
 
-type Interval = [number, number] | null | undefined;
+type MoveSelectionRow = LeaderboardRow & { move_selection: MoveSelectionStats };
+const hasMoveSelection = (row: LeaderboardRow): row is MoveSelectionRow => row.move_selection !== null;
 
 /** A 95% confidence interval in muted text, e.g. "[41–80]". */
 const CI: React.FC<{ ci: Interval }> = ({ ci }) =>
@@ -562,7 +573,7 @@ const Rate: React.FC<{ value: number; ci: Interval; strong?: boolean }> = ({ val
 );
 
 /** Blind move selection per configuration: did the model find the engine's play, and how much did it give up? */
-const MoveSelectionTable: React.FC<{ rows: any[] }> = ({ rows }) => (
+const MoveSelectionTable: React.FC<{ rows: MoveSelectionRow[] }> = ({ rows }) => (
   <div className={cx(CARD, 'overflow-hidden')}>
     <div className="px-4 py-2.5 border-b border-slate-800 flex justify-between items-center">
       <h3 className="text-sm font-semibold">Blind Move Selection (Scored by Engine Equity Loss)</h3>
@@ -620,8 +631,8 @@ const MoveSelectionTable: React.FC<{ rows: any[] }> = ({ rows }) => (
 );
 
 /** Blocker Pass-All % per archetype tag and model, with intervals (few positions per tag => wide). */
-const ArchetypeMatrix: React.FC<{ rows: Array<{ archetype: string; models: any[] }> }> = ({ rows }) => {
-  const models = Array.from(new Set(rows.flatMap(r => r.models.map(m => m.model_id as string)))).sort();
+const ArchetypeMatrix: React.FC<{ rows: ArchetypeRow[] }> = ({ rows }) => {
+  const models = Array.from(new Set(rows.flatMap(r => r.models.map(m => m.model_id)))).sort();
   return (
     <div className={cx(CARD, 'overflow-hidden')}>
       <div className="px-4 py-2.5 border-b border-slate-800 flex justify-between items-center">
@@ -647,7 +658,7 @@ const ArchetypeMatrix: React.FC<{ rows: Array<{ archetype: string; models: any[]
                   return (
                     <td key={m} className="py-2 px-2 text-right font-mono">
                       {cell && cell.labeled > 0 ? (
-                        <Rate value={cell.blocker_pass_all_rate} ci={cell.ci?.blocker_pass_all_rate} />
+                        <Rate value={cell.blocker_pass_all_rate} ci={cell.ci.blocker_pass_all_rate} />
                       ) : (
                         <span className="text-slate-600">—</span>
                       )}

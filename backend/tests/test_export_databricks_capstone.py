@@ -15,12 +15,12 @@ from app.db.models import (
     BenchmarkItem,
     ExperimentRun,
     FailureMode,
+    InlineAnnotation,
     LLMJudgeRun,
     LLMJudgeVerdict,
     LLMResponse,
     Match,
     Position,
-    InlineAnnotation,
     ResponseReview,
     ReviewSession,
 )

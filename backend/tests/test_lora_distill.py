@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from scripts import lora_distill as cli
-
+from app.engine.board import BoardState
+from app.engine.moves import generate_legal_moves
 from app.evals.lora_distill import (
     canonical_xgid_and_board_key,
     extract_distill_manifest,
@@ -19,8 +19,7 @@ from app.evals.lora_distill import (
     validate_mlx_sequences,
 )
 from app.evals.lora_pilot import board_family, prepare_pilot
-from app.engine.board import BoardState
-from app.engine.moves import generate_legal_moves
+from scripts import lora_distill as cli
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SAMPLE_DIR = REPO_ROOT / "sample_data"

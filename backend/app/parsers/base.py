@@ -3,10 +3,9 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import List, Optional, Tuple
 
-from ..engine.board import BoardState
 from ..engine.analysis import CandidateMoveData  # re-exported: parsers build candidates through engine.analysis
+from ..engine.board import BoardState
 
 
 @dataclass
@@ -16,7 +15,7 @@ class ImportedPosition:
     player_name: str
     board: BoardState
     xgid: str
-    dice: Tuple[int, int]
+    dice: tuple[int, int]
     match_length: int
     away_player: int
     away_opp: int
@@ -24,11 +23,11 @@ class ImportedPosition:
     cube_value: int
     cube_owner: int  # 0=centered, 1=player on roll, -1=opponent
     recorded_move: str
-    best_move: Optional[str] = None
-    equity_loss: Optional[float] = None
+    best_move: str | None = None
+    equity_loss: float | None = None
     legal_move_count: int = 1
     analysis_source: str = "none"  # 'xg' | 'gnubg' | 'bgblitz' | 'none'
-    candidates: List[CandidateMoveData] = field(default_factory=list)
+    candidates: list[CandidateMoveData] = field(default_factory=list)
 
 
 @dataclass
@@ -38,5 +37,5 @@ class ImportedMatch:
     player_a: str
     player_b: str
     match_length: int
-    positions: List[ImportedPosition] = field(default_factory=list)
+    positions: list[ImportedPosition] = field(default_factory=list)
     raw_metadata: dict = field(default_factory=dict)

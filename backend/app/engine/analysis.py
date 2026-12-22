@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Sequence
 from dataclasses import dataclass, field
-from typing import List, Optional, Sequence
 
 from .board import BoardState
 from .moves import MoveStep, apply_move_notation, apply_steps
@@ -27,13 +27,13 @@ _PCT_KEYS = ("win_pct", "gammon_pct", "bg_pct")
 class CandidateMoveData:
     rank: int
     move: str
-    equity: Optional[float] = None
-    diff: Optional[float] = None
-    win_pct: Optional[float] = None
-    gammon_pct: Optional[float] = None
-    bg_pct: Optional[float] = None
-    resulting_board: Optional[dict] = None
-    steps: List[dict] = field(default_factory=list)
+    equity: float | None = None
+    diff: float | None = None
+    win_pct: float | None = None
+    gammon_pct: float | None = None
+    bg_pct: float | None = None
+    resulting_board: dict | None = None
+    steps: list[dict] = field(default_factory=list)
 
     def to_dict(self) -> dict:
         return {
@@ -70,7 +70,7 @@ def _clean_stats(c: dict) -> dict:
     return {k: None if k in bad else v for k, v in c.items()}
 
 
-def compact_candidates(board: BoardState, candidates: List[dict]) -> List[dict]:
+def compact_candidates(board: BoardState, candidates: list[dict]) -> list[dict]:
     """
     Candidate dicts as stored in `positions.candidates_json`. `resulting_board` (a full board dict
     per candidate) is dropped when replaying the candidate's steps on `board` reproduces it, and
@@ -87,20 +87,24 @@ def compact_candidates(board: BoardState, candidates: List[dict]) -> List[dict]:
     return out
 
 
-def expand_candidates(board: BoardState, candidates: List[dict]) -> List[dict]:
+def candidates_without_boards(candidates: list[dict]) -> list[dict]:
+    """Stored candidates as the API returns them, minus `resulting_board` (cheap: nothing is replayed)."""
+    drop = ("resulting_board", "steps", "after_points")
+    return [{**{k: v for k, v in c.items() if k not in drop}, "steps": c.get("steps") or []} for c in candidates]
+
+
+def expand_candidates(board: BoardState, candidates: list[dict]) -> list[dict]:
     """Stored candidates with `resulting_board` rebuilt: from `after_points`, else by replaying the steps."""
     out = []
-    for c in candidates:
+    for c, expanded in zip(candidates, candidates_without_boards(candidates), strict=True):
         if "after_points" in c:
             after = BoardState(list(c["after_points"]))
         elif c.get("resulting_board") and not c.get("steps"):
             after = BoardState.from_dict(c["resulting_board"])
         else:
             after = _replay(board, c)
-        expanded = {k: v for k, v in c.items() if k not in ("resulting_board", "steps", "after_points")}
-        expanded["resulting_board"] = after.to_dict()
-        expanded["steps"] = c.get("steps") or []
-        out.append(expanded)
+        steps = expanded.pop("steps")
+        out.append({**expanded, "resulting_board": after.to_dict(), "steps": steps})
     return out
 
 
@@ -109,7 +113,7 @@ def make_candidate(
     move: str,
     after_board: BoardState,
     steps: Sequence[MoveStep],
-    **stats: Optional[float],
+    **stats: float | None,
 ) -> CandidateMoveData:
     """Candidate for an already-resolved move. `stats`: equity, diff, win_pct, gammon_pct, bg_pct."""
     return CandidateMoveData(
@@ -121,13 +125,13 @@ def make_candidate(
     )
 
 
-def candidate_from_notation(board: BoardState, rank: int, move: str, **stats: Optional[float]) -> CandidateMoveData:
+def candidate_from_notation(board: BoardState, rank: int, move: str, **stats: float | None) -> CandidateMoveData:
     """Candidate for a move given as notation, resolved against `board`."""
     after_board, steps = apply_move_notation(board, move)
     return make_candidate(rank, move, after_board, steps, **stats)
 
 
-def rank_candidates(candidates: List[CandidateMoveData]) -> None:
+def rank_candidates(candidates: list[CandidateMoveData]) -> None:
     """Sort by equity (best first, unknown last), renumber ranks and set each diff to the best equity."""
     candidates.sort(key=lambda c: -(c.equity if c.equity is not None else -999.0))
     if not candidates:
@@ -143,7 +147,7 @@ def played_equity_loss(
     candidates: Sequence[CandidateMoveData],
     played_move: str,
     played_board: BoardState,
-) -> Optional[float]:
+) -> float | None:
     """Equity lost by the played move: match its notation first, then its resulting board."""
     matched = next((c for c in candidates if c.move == played_move), None)
     if matched is None:
@@ -158,21 +162,21 @@ def played_equity_loss(
 
 @dataclass
 class AnalysisSummary:
-    candidates: List[CandidateMoveData]
-    best_move: Optional[str]
-    equity_loss: Optional[float]
+    candidates: list[CandidateMoveData]
+    best_move: str | None
+    equity_loss: float | None
     analysis_source: str
 
 
 def summarize_analysis(
-    candidates: List[CandidateMoveData],
+    candidates: list[CandidateMoveData],
     source: str,
     played_move: str,
     played_board: BoardState,
     played_steps: Sequence[MoveStep] = (),
     *,
     rerank: bool = True,
-    equity_loss: Optional[float] = None,
+    equity_loss: float | None = None,
     fallback_to_played: bool = True,
 ) -> AnalysisSummary:
     """

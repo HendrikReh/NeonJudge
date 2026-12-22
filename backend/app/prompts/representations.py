@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Optional, Tuple
 
 from ..config import settings
 from ..engine.board import BoardState
@@ -22,7 +21,7 @@ def format_point_list(board: BoardState) -> str:
     )
 
 
-def render_ascii_board(board: BoardState, dice: Tuple[int, int], match_label: str, cube_label: str) -> str:
+def render_ascii_board(board: BoardState, dice: tuple[int, int], match_label: str, cube_label: str) -> str:
     """Classic GNUbg-style ASCII diagram oriented to player on roll (X = You moving 24->1, O = Opp)."""
     top_pts = list(range(13, 25))
     bot_pts = list(range(12, 0, -1))
@@ -72,13 +71,13 @@ def render_ascii_board(board: BoardState, dice: Tuple[int, int], match_label: st
 def render_board_representation(
     board: BoardState,
     xgid: str,
-    dice: Tuple[int, int],
+    dice: tuple[int, int],
     match_label: str,
     cube_label: str,
-    target_move: Optional[str],
+    target_move: str | None,
     board_rep: str = "structured_xgid",
-    renders_dir: Optional[Path] = None,
-) -> Tuple[str, Optional[str]]:
+    renders_dir: Path | None = None,
+) -> tuple[str, str | None]:
     """
     Build the board section of the prompt according to `board_rep`:
     - `structured_points`: Explicit point-by-point list + pip counts (no raw XGID string)
