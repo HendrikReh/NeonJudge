@@ -76,20 +76,20 @@ Following Hamel's **"What makes a good custom interface for reviewing LLM output
 - **Render Traces Intelligently for Backgammon:**
   - Sticky left **Interactive SVG Backgammon Board** (Home Left/Right flip, `Before` / `After` / `Arrows`, live pip counts & diff, match score / cube HUD, one-click XGID copy, clickable Engine Candidate preview table).
   - **Board–Text Cross-Highlighting:** Hovering any move or point in the LLM prose illuminates it on the board—and pulses **red** on illegal moves or ghost checkers detected by the deterministic validator.
-  - **Collapsible Technical Details:** Exact rendered prompt payload (text/ASCII/PNG), automated code-check breakdown, and hidden thinking/reasoning trace stay collapsed by default so the expert focuses cleanly on the user-facing coaching outcome.
+  - **Collapsible Technical Details:** Exact rendered prompt payload (text/ASCII/PNG), automated code-check breakdown, and hidden thinking/reasoning trace stay collapsed by default so the expert focuses cleanly on the user-facing coaching outcome. Failed code checks are the exception: they are shown above the response.
 - **Frictionless Open Coding & Binary Labeling:**
-  - Prominent **PASS (`P`)** / **FAIL (`F`)** toggle buttons + progress bar (`"Trace 12 of 36 · Open Coding Target: 30"`).
-  - **Open-Coding Journal Box (`E`):** Fast free-text field prompting the expert to note the **first/primary failure** observed (and any non-model issues like missing prompt context or unclear board formatting), plus optional **Non-Model / Prompt Issue** flag and **Inline Span Highlighting** (select any phrase to tag exact evidence).
+  - Prominent **PASS (`P`)** / **FAIL (`F`)** toggle buttons + progress bar (`"12 of 36 graded"`).
+  - **Open-Coding Journal Box (`E`):** Fast free-text field prompting the expert to note the **first/primary failure** observed (and any non-model issues like missing prompt context or unclear board formatting), plus the optional **Not the model's fault** flag and **Inline Span Highlighting** (select any phrase to tag exact evidence).
   - **Emergent Taxonomy Checkboxes:** Once categories are created in Axial Coding, they appear as fast binary toggles (`Blocker` vs. `Tolerable`).
   - **Optional Binary Key Concepts Checklist:** Check off each binary concept covered (`3/4 covered`) when the position defines expected concepts.
 - **Navigation, Filtering & Layouts:**
-  - Switchable **Focus** (default, lowest cognitive load), **Stack**, and **2-Up** views.
-  - Queue filters: `All` | `Unreviewed` | `Code-Eval Failed` | `Human Failed` | keyword search across trace prose & notes.
-  - Keyboard-first flow: `P` Pass, `F` Fail, `N` / `→` Next, `←` Prev, `E` Focus journal note, `B`/`A` Before/After board, `V` Arrows, `O` Flip Home, `R` Rank & Reveal.
+  - Switchable **One** (default, lowest cognitive load), **Side by side**, and **All** views, plus a position strip with grading status.
+  - Failed code checks come first by default; filter to ungraded responses or search responses and notes.
+  - Keyboard-first flow: `P` Pass, `F` Fail, `U` Next ungraded, `N` / `→` Next, `←` Prev, `J` / `K` Next / previous position, `E` Write a note, `B`/`A` Before/After board, `V` Arrows, `O` Flip Home, `R` Rank & Reveal, `?` Help.
 
 ---
 
-## 6. Axial Coding Studio (Emergent Failure Taxonomy)
+## 6. Failure Modes (Axial Coding, Emergent Failure Taxonomy)
 
 A dedicated workspace turning raw Open Coding journals into structured failure modes:
 1. View all **unclustered open-coding notes** and inline span highlights side by side with trace snippets.

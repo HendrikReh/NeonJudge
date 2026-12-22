@@ -4,17 +4,17 @@ NeonJudge treats **Model (and Effort) × Prompt Version × Prompt Mode × Board 
 
 ## Local Apple Silicon Models via oMLX
 
-NeonJudge connects directly to any OpenAI-compatible **oMLX** server running on Apple Silicon (`backend/app/config.py` defaults `OMLX_BASE_URL` to `http://127.0.0.1:8080/v1` and `OMLX_API_KEY` to `"omlx-local"`; override in `backend/.env` or **2. Experiment Runner**):
+NeonJudge connects directly to any OpenAI-compatible **oMLX** server running on Apple Silicon (`backend/app/config.py` defaults `OMLX_BASE_URL` to `http://127.0.0.1:8080/v1` and `OMLX_API_KEY` to `"omlx-local"`; override in `backend/.env` or on the **Experiments** page):
 
 1. Start oMLX locally with your MLX models — the Apple Silicon oMLX+Splash+DFlash2+Qwen4 setup listens on `http://127.0.0.1:8000/v1` (NeonJudge's backend defaults to `:8001` so `:8000` stays free).
-2. In **2. Experiment Runner**, set `OMLX_BASE_URL` to `http://127.0.0.1:8000/v1` (or your custom port), add `OMLX_API_KEY` if configured, and click **Discover** (`GET /v1/models`).
+2. On **Experiments**, set **Local oMLX server** to `http://127.0.0.1:8000/v1` (or your custom port), add the oMLX key if configured, and click **Find local models** (`GET /v1/models`).
 3. Click any discovered model to add it to the matrix (when running oMLX+Splash+DFlash2, select **`Qwen4-35B-A3B-4bit`** — not the helper speculative drafter **`Qwen4-35B-A3B-Dflash2`**). NeonJudge records `tokens/sec`, wall-clock latency, separated `<think>` / `reasoning_content` traces, and `$0` local inference cost.
-4. **Thinking budget tip:** Keep **Thinking (oMLX)** set to **`Model Default`** (no per-request override) so server-side `model_settings.json` caps (e.g., `thinking_budget_tokens: 1536`, `reasoning_effort: "low"`) apply cleanly, and keep **Max Tokens** at `3072`–`4096` for single-position runs (`6144` for full match assessments in `NeonDojo`) so the model always closes `</think>` with budget left for the visible answer. Prefer `structured_points` for reasoning models to avoid XGID-decoding spirals.
+4. **Thinking budget tip:** Keep **Thinking** (under **Advanced**) set to **Model default** (no per-request override) so server-side `model_settings.json` caps (e.g., `thinking_budget_tokens: 1536`, `reasoning_effort: "low"`) apply cleanly, and keep **Max tokens** at `3072`–`4096` for single-position runs (`6144` for full match assessments in `NeonDojo`) so the model always closes `</think>` with budget left for the visible answer. Prefer `structured_points` for reasoning models to avoid XGID-decoding spirals.
 5. **LoRA adapter & `VLM MTP` tip:** oMLX disables `VLM MTP` acceleration whenever a LoRA adapter is attached. When benchmarking a local LoRA adapter (e.g., `gemma-4-31B` at `thinking_budget=0`), also run a matched base-model baseline with `VLM MTP` turned off so latency comparisons stay apples-to-apples.
 
 ## Running the Matrix in the Background
 
-**Run Experiment(s)** queues one run per matrix cell and returns immediately; the **Experiment Runs** table polls progress (`responses / expected_responses`) while runs are `queued` or `running`.
+**Start N runs** queues one run per matrix cell and returns immediately; the **Runs** table polls progress (`responses / expected_responses`) while runs are `queued` or `running`.
 
 - **Concurrency:** calls run in parallel up to a per-provider limit — `1` for local oMLX (avoids Apple Silicon KV-cache contention), `3` for cloud providers — shared across all runs.
 - **Retries:** transient provider errors (HTTP 429, 5xx, timeouts, dropped connections) are retried up to 3 times with exponential backoff; permanent errors such as a bad API key are stored (with secrets redacted) on the response at once.
@@ -30,12 +30,12 @@ NeonJudge connects directly to any OpenAI-compatible **oMLX** server running on 
 - **Google Gemini:** `generateContent` API using the `x-goog-api-key` header (never URL query strings), separated `thought` parts, and inline PNG image support.
 - **Mock Provider (`mock`):** Built-in offline models (`demo-grandmaster-opus`, `demo-local-quant-omlx`, `demo-concise-gemini`) simulating accurate and hallucinating outputs for instant testing.
 
-## Versioned Prompt Templates (`Prompts` Tab)
+## Versioned Prompt Templates (`Prompts` Page)
 
-Use the **Prompts** tab (`GET/POST/DELETE /api/prompts`) to iterate on checkerplay system prompts and task wording:
+Use the **Prompts** page (`GET/POST/DELETE /api/prompts`) to iterate on checkerplay system prompts and task wording:
 
 - **Immutable versions:** Editing a prompt saves a new version (`v1`, `v2`, …) with an optional version note.
-- **Matrix ablations:** Pick one or more saved prompt versions (`prompt_template_ids`) in **2. Experiment Runner** (leaving none checked uses the built-in wording). Analytics groups leaderboard rows by `prompt_label` and surfaces a **Prompt Version Ablation** comparison panel.
+- **Matrix ablations:** Pick one or more saved prompt versions (`prompt_template_ids`) on **Experiments** (leaving none ticked uses the built-in wording). Results groups rows by `prompt_label` and compares prompt versions under **Prompts, boards, position types**.
 - **Run snapshots:** Each run copies the exact `PromptText` it used into `params_json`, so deleting a version or whole prompt never breaks historical runs.
 - **Code-enforced isolation:** Engine analysis, board formatting, and `choose_move` blinding are assembled by code; `task_choose` is validated to forbid `{target_move}` and `{contrast_move}` placeholders.
 
@@ -58,7 +58,7 @@ Use the **Prompts** tab (`GET/POST/DELETE /api/prompts`) to iterate on checkerpl
 
 ## External System Traces (`NeonDojo` → `NeonJudge`)
 
-To evaluate production prompts owned by an external app (such as `NeonDojo`'s `BASE_SYSTEM_PROMPT` + `position_facts.rs` pipeline) without duplicating them inside NeonJudge, use the **External System Traces (NeonDojo → NeonJudge)** card (**Export Inputs (.json)** / **Import Traces (.json)**) in **2. Experiment Runner** or the REST endpoints `GET /api/benchmarks/{id}/export-inputs` and `POST /api/experiments/import-traces`. Imported runs are badged **`imported`**, group by `prompt_label`, and run through all 9 deterministic code checks identically to native runs — see [ML Engineer Guide — Evaluating External Production Systems](ml-engineer-guide.md#6-evaluating-external-production-systems-neondojo--neonjudge).
+To evaluate production prompts owned by an external app (such as `NeonDojo`'s `BASE_SYSTEM_PROMPT` + `position_facts.rs` pipeline) without duplicating them inside NeonJudge, use the **Responses from another app** card (**Export positions (.json)** / **Import responses (.json)**) on **Experiments** or the REST endpoints `GET /api/benchmarks/{id}/export-inputs` and `POST /api/experiments/import-traces`. Imported runs are marked **imported**, group by `prompt_label`, and run through all 9 deterministic code checks identically to native runs — see [ML Engineer Guide — Evaluating External Production Systems](ml-engineer-guide.md#6-evaluating-external-production-systems-neondojo--neonjudge).
 
 ---
 

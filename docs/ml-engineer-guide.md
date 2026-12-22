@@ -46,9 +46,9 @@ Small eval sets have wide binomial variance (at `n = 18`, one trace shifts pass 
 
 ### Apple Silicon oMLX Best Practices
 
-1. **Configure `OMLX_BASE_URL` for local oMLX+Splash+DFlash2:** `backend/app/config.py` defaults `OMLX_BASE_URL` to `http://127.0.0.1:8080/v1` (`OMLX_API_KEY="omlx-local"`), while the local Apple Silicon oMLX+Splash+DFlash2+Qwen4 server listens on `http://127.0.0.1:8000/v1`. Set `OMLX_BASE_URL=http://127.0.0.1:8000/v1` (and `OMLX_API_KEY`) in `backend/.env` or **2. Experiment Runner** (NeonJudge's backend defaults to `:8001` to avoid port collisions). When discovering models on oMLX+Splash+DFlash2, select **`Qwen4-35B-A3B-4bit`** — not the helper speculative drafter **`Qwen4-35B-A3B-Dflash2`**.
+1. **Configure `OMLX_BASE_URL` for local oMLX+Splash+DFlash2:** `backend/app/config.py` defaults `OMLX_BASE_URL` to `http://127.0.0.1:8080/v1` (`OMLX_API_KEY="omlx-local"`), while the local Apple Silicon oMLX+Splash+DFlash2+Qwen4 server listens on `http://127.0.0.1:8000/v1`. Set `OMLX_BASE_URL=http://127.0.0.1:8000/v1` (and `OMLX_API_KEY`) in `backend/.env` or on the **Experiments** page (NeonJudge's backend defaults to `:8001` to avoid port collisions). When discovering models on oMLX+Splash+DFlash2, select **`Qwen4-35B-A3B-4bit`** — not the helper speculative drafter **`Qwen4-35B-A3B-Dflash2`**.
 2. **Avoid raw XGID decoding spirals on reasoning models:** Prefer `structured_points` (explicit point-by-point checker list without raw XGID string) over `structured_xgid` for local reasoning models (`Qwen3`/`Qwen4` MLX quantizations). Raw XGID strings often cause reasoning models to burn thousands of hidden thinking tokens trying to reverse-engineer XGID encoding.
-3. **Budget `max_tokens` above `thinking_budget_tokens`:** If your oMLX server configures a thinking cap in `model_settings.json` (e.g., `thinking_budget_tokens: 1536`, `reasoning_effort: "low"`), keep NeonJudge `max_tokens` at **`3072`–`4096`** for single-position evals (and `6144` for full match assessments in `NeonDojo`) with **Thinking (oMLX)** left at **`Model Default`** (no per-request thinking override) so the model always closes `</think>` with ample budget for visible output (otherwise `CODE_NON_EMPTY` fails).
+3. **Budget `max_tokens` above `thinking_budget_tokens`:** If your oMLX server configures a thinking cap in `model_settings.json` (e.g., `thinking_budget_tokens: 1536`, `reasoning_effort: "low"`), keep NeonJudge `max_tokens` at **`3072`–`4096`** for single-position evals (and `6144` for full match assessments in `NeonDojo`) with **Thinking** left at **Model default** (no per-request thinking override) so the model always closes `</think>` with ample budget for visible output (otherwise `CODE_NON_EMPTY` fails).
 4. **Fast binary judging on oMLX:** When using a local oMLX model as a binary LLM-as-Judge, set `enable_thinking: false`, `temperature: 0.0`, and `max_tokens: 1024` for fast (~4–5s/trace) structured JSON verdicts at `$0.00`.
 5. **Control `VLM MTP` when benchmarking LoRA adapters:** oMLX cannot run `VLM MTP` speculative acceleration simultaneously with a LoRA adapter. Whenever you compare a fine-tuned LoRA adapter against a base model (e.g. `gemma-4-31B · budget=0`), record a matched base-model baseline with `VLM MTP` disabled so latency and quality deltas are strictly apples-to-apples.
 
@@ -106,7 +106,7 @@ Build targeted binary judges **only** for subjective or semantic failure modes t
 4. **Error-analysis loop:** Inspect `FP` and `FN` disagreement lists in the Analytics Lab (or exported Narrative Markdown / CSV). Genuine judge catches (`FP` against rushed human labels) often reveal real subtle bugs like `PIP_RACE_FLIP` or inverted board perspective.
 5. **Cross-judge comparability & calibration diversity:** Never compare pass rates computed by two different judge models directly (in Session #6 / Benchmark #5, identical `gemma-4-31B` outputs scored `6/18` under Claude Sonnet vs. `12/18` under OpenAI `gpt-6.2-sol · medium`). Always re-score baselines under the same judge prompt, and ensure calibration sets include both passing and failing traces from *every* model family being compared so the judge does not learn model-style shortcuts.
 
-![Binary LLM-as-Judge Lab showing Train-Only Few-Shot calibration, TPR/TNR cards, and FP Disagreements](assets/screenshots/07-llm-judge-lab.png)
+![LLM judge with TPR/TNR and the responses where it disagrees with the expert](assets/screenshots/07-llm-judge-lab.png)
 
 ---
 
@@ -164,9 +164,9 @@ curl -sS http://127.0.0.1:8001/api/export/session/4/narrative.md -o session_4_re
 
 Following the **single source of truth** principle, production prompt templates and deterministic position-facts builders (`position_facts.rs`, `BASE_SYSTEM_PROMPT` — exact pip counts, race deltas, blot/prime/anchor/bearing-off flags) belong in the **application under test** (`NeonDojo`), while **NeonJudge** owns benchmarks, all 9 deterministic code evaluators, blinded Open → Axial Coding, Pass-All analytics, and Binary LLM-as-Judge.
 
-### Round-Trip Workflow (CLI, API, or Experiment Runner UI)
+### Round-Trip Workflow (CLI, API, or Experiments Page)
 
-1. **Export benchmark inputs** from NeonJudge (`GET /api/benchmarks/{benchmark_id}/export-inputs` or the **External System Traces (NeonDojo → NeonJudge)** card → **Export Inputs (.json)** in `2. Experiment Runner`):
+1. **Export benchmark inputs** from NeonJudge (`GET /api/benchmarks/{benchmark_id}/export-inputs` or the **Responses from another app** card → **Export positions (.json)** on **Experiments**):
    ```bash
    curl -sS http://127.0.0.1:8001/api/benchmarks/5/export-inputs -o benchmark_5_inputs.json
    ```
@@ -180,13 +180,13 @@ Following the **single source of truth** principle, production prompt templates 
      --out benchmark_5_traces.json \
      --push http://127.0.0.1:8001
 
-   # Or offline from an exported JSON file (then upload via Import Traces (.json) in the UI)
+   # Or offline from an exported JSON file (then upload via Import responses (.json) in the UI)
    cargo run --locked -p neondojo --bin neonjudge_eval -- \
      --inputs benchmark_5_inputs.json \
      --prompt-mode engine_grounded \
      --out benchmark_5_traces.json
    ```
-3. **Import finished traces back into NeonJudge** (`POST /api/experiments/import-traces` or **External System Traces (NeonDojo → NeonJudge)** → **Import Traces (.json)** in `2. Experiment Runner`):
+3. **Import finished traces back into NeonJudge** (`POST /api/experiments/import-traces` or **Responses from another app** → **Import responses (.json)** on **Experiments**):
    ```bash
    curl -sS -X POST http://127.0.0.1:8001/api/experiments/import-traces \
      -H "Content-Type: application/json" \
@@ -229,7 +229,7 @@ Following the **single source of truth** principle, production prompt templates 
 
 - **Flexible matching:** Each trace matches a `BenchmarkItem` by `benchmark_item_id` (recommended) or by `xgid` (including automatic canonicalization of `turn=-1` XGIDs). Unmatched items or duplicate `(benchmark_item_id, sample_index)` entries fail fast with `HTTP 422`.
 - **Identical scoring pipeline:** Every imported trace runs through `run_code_checks` (`CODE_NON_EMPTY`, `CODE_NO_ILLEGAL_MOVE`, `CODE_NO_GHOST_CHECKER`, `CODE_TARGET_MENTIONED`, `CODE_PIP_MATH_OK`, `CODE_PIP_DIRECTION_OK`, `CODE_BAR_ENTRY_OK`, `CODE_HIT_ROLLS_OK`, `CODE_DANCE_ROLLS_OK`), `<think>` tag extraction, and — for `framing_mode: "choose_move"` — `score_move_choice` equity-loss scoring (enforcing `prompt_mode: "position_only"` and excluding `before_after_diff`).
-- **Full Studio integration:** `prompt_label` (e.g., `neondojo-checker-explainer-v1+facts-v1` vs. a v2/v3 prompt) and `effort` (omit or `null` for oMLX so server-side `model_settings.json` governs reasoning) group natively in Experiment Runs, Blinded Open Coding Review (with strict server-side blinding), Pass-All Leaderboards, Prompt Version Ablation, LLM-as-Judge, and Narrative/CSV/JSON exports.
+- **Full Studio integration:** `prompt_label` (e.g., `neondojo-checker-explainer-v1+facts-v1` vs. a v2/v3 prompt) and `effort` (omit or `null` for oMLX so server-side `model_settings.json` governs reasoning) group natively in Runs, Review (with strict server-side blinding), Results, prompt version comparisons, LLM-as-Judge, and Narrative/CSV/JSON exports.
 
 For a complete empirical walkthrough of this NeonDojo ↔ NeonJudge loop—including how a 54-trace blinded review drove `FACTS_SCHEMA v1.1`, `explainer v3`, `100%` code-check TNR, and our local Qwen4 vs. Claude Sonnet 5.5 findings—see [Case Study: Session #6 (Qwen4 vs. Sonnet 5.5)](case-study-session6.md).
 

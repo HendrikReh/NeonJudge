@@ -90,20 +90,20 @@ Use these checklists when testing live UI workflows or real LLM providers locall
 
 ### Blindness & Security QA
 - [ ] Create a `strict_blind` session and verify `POST /api/reviews/sessions/{id}/items/{item_id}/reveal` returns `HTTP 403`.
-- [ ] While any blind session is open, confirm `5. Pass-All & TPR/TNR` hides per-model leaderboard/ablations and `GET /api/export/session/{id}/narrative.md` returns `HTTP 403`.
+- [ ] While any blind session is open, confirm **Results** hides per-model leaderboard/ablations and `GET /api/export/session/{id}/narrative.md` returns `HTTP 403`.
 - [ ] Confirm unrevealed reviews omit `model_id`, `model_provider`, `rendered_prompt_text`, `rendered_image_url`, and `thinking_trace`.
 - [ ] Trigger a bad API key error and verify the raw key never appears in SQLite or UI error banners.
 
 ### Interactive Review & SVG Board QA
-- [ ] Verify keyboard shortcuts (`P`, `F`, `N`, `→`, `←`, `E`, `B`, `A`, `V`, `O`, `R`) work cleanly and do not fire while typing inside inputs/textareas (pressing `E` focuses the Open Coding journal without inserting a literal `e`).
+- [ ] Verify keyboard shortcuts (`P`, `F`, `U`, `N`, `→`, `←`, `J`, `K`, `E`, `B`, `A`, `V`, `O`, `R`, `?`) work cleanly and do not fire while typing inside inputs/textareas or while a dialog is open (pressing `E` focuses the notes without inserting a literal `e`).
 - [ ] Hover valid move chips (green/blue highlight + arrows on SVG board) and illegal move chips (red pulse + reason banner matching `CODE_NO_ILLEGAL_MOVE` / `CODE_NO_GHOST_CHECKER`).
-- [ ] Toggle **`Rendered` | `Raw .md`** in the Open Coding Review header and verify Markdown formatting (headings, lists, bold/italic, inline code, tables) preserves exact move/point hover chips and inline text selection.
+- [ ] Toggle **Rendered** | **Raw .md** under **Sort, filter and text format** on Review and verify Markdown formatting (headings, lists, bold/italic, inline code, tables) preserves exact move/point hover chips and inline text selection.
 - [ ] Select prose to create and delete inline span annotations.
 
 ### Prompt Library, External Trace Import & Background Runner QA
 - [ ] In **Prompts**, create a prompt (`v1`), edit and save as `v2`, confirm invalid placeholders (e.g. `{target_move}` in `task_choose`) return a clear `422` validation message, delete `v1`, and verify past runs keep their original `prompt_label` and rendered prompt snapshot.
-- [ ] In **2. Experiment Runner**, select multiple prompt versions, verify the `Run N Experiment(s)` matrix counter multiplies accurately, launch background jobs, and test **Cancel** → **Resume**.
-- [ ] In **2. Experiment Runner**, use the **External System Traces (NeonDojo → NeonJudge)** card to click **Export Inputs (.json)** (`schema_version: "1.0"`), import a trace JSON via **Import Traces (.json)**, and verify the new run appears with the **`imported`** badge, `prompt <prompt_label>`, and full deterministic code checks.
+- [ ] On **Experiments**, select multiple prompt versions, verify the **Start N runs** counter multiplies accurately, launch background jobs, and test **Cancel** → **Resume**.
+- [ ] On **Experiments**, use the **Responses from another app** card to click **Export positions (.json)** (`schema_version: "1.0"`), import a trace JSON via **Import responses (.json)**, and verify the new run appears marked **imported**, with its `prompt_label` and full deterministic code checks.
 
 ### Live Provider Smoke QA (Optional Local Workstation)
 - [ ] **oMLX:** Discover loaded model, run with `structured_points` + `max_tokens=4096`, verify `tokens/sec`, `$0.000` cost, and separated thinking trace.

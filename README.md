@@ -31,10 +31,10 @@
 Part of the **Apple Silicon Backgammon Suite** alongside **[NeonDojo](https://hendrikreh.github.io/neondojo/)** (study, play & production AI prompts/position facts), **[NeonGammon](https://hendrikreh.github.io/neongammon/)** (neural engine), and **[PureTD](https://hendrikreh.github.io/puretd/)** (self-play RL). Single source of truth: **NeonDojo** owns production prompts and deterministic position facts (`position_facts.rs`, `BASE_SYSTEM_PROMPT`), while **NeonJudge** owns benchmarks, 9 deterministic code checks, blinded Open → Axial Coding, Pass-All analytics, and Binary LLM-as-Judge.
 
 <p align="center">
-  <img src="docs/assets/screenshots/04-open-coding-review.png" alt="NeonJudge Open Coding Review — live SVG board cross-highlighting catching a hallucinated checker (19/17)" width="100%">
+  <img src="docs/assets/screenshots/04-open-coding-review.png" alt="NeonJudge Review page — live board highlighting catching a hallucinated checker (22/19)" width="100%">
 </p>
 <p align="center">
-  <em>Open Coding Review: hovering an illegal move chip (<code>19/17</code>) immediately illuminates the hallucinated checker on the canonical SVG board. See all 7 illustrated stages across the Studio in the <a href="docs/e2e-walkthrough.md">End-to-End Eval Walkthrough</a>.</em>
+  <em>Review: hovering an illegal move chip (<code>22/19</code>) immediately illuminates the hallucinated checker on the canonical SVG board. See all 7 illustrated stages across the Studio in the <a href="docs/e2e-walkthrough.md">End-to-End Eval Walkthrough</a>.</em>
 </p>
 
 ---
@@ -64,7 +64,7 @@ Part of the **Apple Silicon Backgammon Suite** alongside **[NeonDojo](https://he
 General LLM benchmarks do not tell you whether a model hallucinates checkers on empty points, suggests moves onto opponent-blocked points, flips pip-race leads into deficits, ignores Crawford / Gammon-Go / DMP match scores, or actually coaches a human player clearly.
 
 - **Four match formats + built-in stratified benchmarks:** Parse `.xg` (genuine eXtreme Gammon `RGMH` + `SaveRecord` / `EngineStructBestMoveRecord` binaries, verified across 9 real 13-pt matches in `sample_data/`), `.sgf` (GNU Backgammon), `.mat` (Jellyfish), and `.bgf` (BGBlitz), with optional local `gnubg -t` CLI analysis and one-click **Stratified v1 (GNUbg 2-ply)** and **Real XG Blunders v2** (`6 train / 6 dev / 6 test`) seeders.
-- **Controlled experiment matrix & external trace import:** Compare **Models** (oMLX auto-discovery + Anthropic Claude 4.x/5.x with `effort`, OpenAI, Gemini, OpenRouter, Demo Mock) × **Versioned Prompt Templates** × **Prompt Modes** (`Position-Only` vs. `Engine-Grounded`) × **5 Board Representations** (`Structured Points`, `Structured XGID`, `ASCII Board`, `Before+After Diff`, `Vision PNG`) × **Repeated Samples (`n`)** with background progress polling, retries, cancel, and resume — or use the **External System Traces (NeonDojo → NeonJudge)** card (**Export Inputs (.json)** / **Import Traces (.json)**) and REST endpoints (`GET /api/benchmarks/{id}/export-inputs`, `POST /api/experiments/import-traces`) to score finished production traces from **NeonDojo** (tagged with an `imported` badge in **Experiment Runs**).
+- **Controlled experiment matrix & external trace import:** Compare **Models** (oMLX auto-discovery + Anthropic Claude 4.x/5.x with `effort`, OpenAI, Gemini, OpenRouter, Demo Mock) × **Versioned Prompt Templates** × **Prompt Modes** (`Position-Only` vs. `Engine-Grounded`) × **5 Board Representations** (`Structured Points`, `Structured XGID`, `ASCII Board`, `Before+After Diff`, `Vision PNG`) × **Repeated Samples (`n`)** with background progress polling, retries, cancel, and resume — or use the **Responses from another app** card (**Export positions (.json)** / **Import responses (.json)**) and REST endpoints (`GET /api/benchmarks/{id}/export-inputs`, `POST /api/experiments/import-traces`) to score finished production traces from **NeonDojo** (tagged with an `imported` badge in **Experiment Runs**).
 - **Two evaluation tasks:** Explain the engine's best move (`single_best` / `contrast`) **or** **Blind Move Selection (`choose_move`)** scored deterministically by engine equity loss and blunder rate without leaking candidates.
 - **Deterministic code-based evaluators first:** Automatically verify every generated or imported response with 9 zero-cost checks (`CODE_NON_EMPTY`, `CODE_NO_ILLEGAL_MOVE`, `CODE_NO_GHOST_CHECKER`, `CODE_TARGET_MENTIONED`, `CODE_PIP_MATH_OK`, `CODE_PIP_DIRECTION_OK`, `CODE_BAR_ENTRY_OK`, `CODE_HIT_ROLLS_OK`, `CODE_DANCE_ROLLS_OK`) feeding both code evals and interactive hover chips from one classifier.
 - **Binary Pass/Fail, Open → Axial Coding, and Binary LLM-as-Judge:**
@@ -97,11 +97,11 @@ npm install
 npm run dev
 ```
 
-Defaults to `http://127.0.0.1:5173` proxying `/api` to `http://127.0.0.1:8001` (override via `VITE_PORT`, `VITE_BACKEND_PORT`, or `VITE_API_TARGET`). Open `http://localhost:5173` and click **Seed Demo Workspace** (or load **Real XG Blunders v2 (18)** in **1. Import & Picker**) to walk through the complete blinded **Open Coding → Axial Coding → Pass-All & TPR/TNR** loop immediately.
+Defaults to `http://127.0.0.1:5173` proxying `/api` to `http://127.0.0.1:8001` (override via `VITE_PORT`, `VITE_BACKEND_PORT`, or `VITE_API_TARGET`). Open `http://localhost:5173` and click **Load demo workspace** (or load **Real tournament blunders** under **Sample sets…** on the **Positions** page) to walk through the complete blinded **Open Coding → Axial Coding → Pass-All & TPR/TNR** loop immediately.
 
 ### 3. Connect Local oMLX (Apple Silicon) or Hyperscalers
 
-Start your local oMLX server (e.g., `http://127.0.0.1:8000/v1` for the Apple Silicon oMLX+Splash+DFlash2+Qwen4 setup, or `backend/app/config.py`'s default `http://127.0.0.1:8080/v1`), set `OMLX_BASE_URL` / `OMLX_API_KEY` (or `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` / `GEMINI_API_KEY`) in gitignored `backend/.env` or **2. Experiment Runner**, and click **Discover** to pull loaded MLX models automatically with live `tokens/sec` and `$0` local cost.
+Start your local oMLX server (e.g., `http://127.0.0.1:8000/v1` for the Apple Silicon oMLX+Splash+DFlash2+Qwen4 setup, or `backend/app/config.py`'s default `http://127.0.0.1:8080/v1`), set `OMLX_BASE_URL` / `OMLX_API_KEY` (or `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` / `GEMINI_API_KEY`) in gitignored `backend/.env` or on the **Experiments** page, and click **Find local models** to pull loaded MLX models automatically with live `tokens/sec` and `$0` local cost.
 
 ---
 
@@ -110,12 +110,15 @@ Start your local oMLX server (e.g., `http://127.0.0.1:8000/v1` for the Apple Sil
 | Key | Action |
 | :--- | :--- |
 | `P` / `F` | Mark active trace **PASS** or **FAIL** |
+| `U` | Next ungraded response, in any position |
 | `N` / `→` / `←` | Next / previous blinded response |
-| `E` | Focus the Open Coding journal input |
+| `J` / `K` | Next / previous position |
+| `E` | Write a note (`Esc` to leave it) |
 | `B` / `A` | Toggle **Before** / **After** move board state |
 | `V` | Toggle checker trajectory arrows overlay |
 | `O` | Flip Home Board (**Right** ↔ **Left**) |
-| `R` | Open Per-Position Ranking & Unblinding modal |
+| `R` | Rank and reveal |
+| `?` | Help |
 
 ---
 

@@ -12,6 +12,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Linters in CI (`NeonJudge-azw.27`):** `ruff check` for the backend and ESLint with the React hook rules for the frontend run in CI.
 
 ### Changed & Improved
+- **Reworked Interface (`NeonJudge-2yp`):** All six pages have a new layout, plainer names and one shared style:
+  - **Workflow navigation:** The pages are now **Positions**, **Prompts**, **Experiments**, **Review**, **Failure modes** and **Results**, numbered in working order. Eval set, session and position are kept in the address, so a reload, a bookmark or the back button returns to the same place. **Help** explains the workflow, shortcuts and terms, and holds **Load demo workspace**.
+  - **Review:** Opens on the first position that still needs a grade. A position strip shows progress, failed code checks are listed above the response, and Pass / Fail stay in view. New keys: `U` (next ungraded), `J` / `K` (next / previous position), `?` (help). Shortcuts no longer act behind an open dialog.
+  - **Experiments:** The run form comes first and shows the number of responses and an estimated cost from earlier runs. Runs on paid APIs ask for confirmation. Runs are ticked in the **Runs** table to start a review session; none are ticked by default (**Tick all completed** selects them).
+  - **Failure modes:** Can be edited, filtered and searched, and follow the selected session's eval set.
+  - **Results:** Split into four views. Rates without graded responses show "—" instead of 0%, and confidence intervals are drawn next to the numbers.
+  - **Safety and errors:** Deleting, revealing and finalizing ask first, unsaved prompt edits are protected, and load errors are shown instead of ignored.
 - **Faster Axial Coding and Match Lists (`NeonJudge-azw.16`, `.17`):** Axial Coding runs a fixed handful of queries instead of several per review, and the match position list filters in SQL and leaves out boards it does not show (about half the payload).
 - **No Full Reload After Annotating or Ranking (`NeonJudge-azw.15`):** Annotation and ranking endpoints return the updated reviews, and leaving an unchanged journal note no longer saves it.
 - **Judge Defaults and Provider List From the Backend (`NeonJudge-azw.23`):** The Analytics and Runner pages read them from `GET /api/meta` instead of repeating them.
