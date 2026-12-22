@@ -9,7 +9,7 @@ Executable plan implementing [design_and_architecture_spec.md](design_and_archit
 | Area | Implementation Detail |
 | :--- | :--- |
 | **Verdicts & Metrics** | Replace 1–5 Likert scales with binary **`PASS` / `FAIL`** verdicts, binary Gold Key Concept sub-checks, and **`Blocker Pass-All %` / `Full Pass-All %`** with per-check drilldown. |
-| **Deterministic Code Evals** | `backend/app/evals/code_checks.py` automatically runs all 6 checks (`CODE_NON_EMPTY`, `CODE_NO_ILLEGAL_MOVE`, `CODE_NO_GHOST_CHECKER`, `CODE_TARGET_MENTIONED`, `CODE_PIP_MATH_OK`, `CODE_PIP_DIRECTION_OK`) on every generated or externally imported LLM response before saving and stores structured pass/fail evidence. |
+| **Deterministic Code Evals** | `backend/app/evals/code_checks.py` automatically runs all 9 checks (`CODE_NON_EMPTY`, `CODE_NO_ILLEGAL_MOVE`, `CODE_NO_GHOST_CHECKER`, `CODE_TARGET_MENTIONED`, `CODE_PIP_MATH_OK`, `CODE_PIP_DIRECTION_OK`, `CODE_BAR_ENTRY_OK`, `CODE_HIT_ROLLS_OK`, `CODE_DANCE_ROLLS_OK`) on every generated or externally imported LLM response before saving and stores structured pass/fail evidence. |
 | **Open Coding → Axial Coding** | `ResponseReview` captures binary `verdict` (`pass`/`fail`), `open_coding_note` (first/primary failure journal), `non_model_issue` flag (prompt/UX bugs), `failure_mode_ids` (from emergent taxonomy), and `InlineAnnotation` spans. New `FailureMode` ORM table (`code`, `name`, `definition`, `severity: blocker | tolerable`) + `/api/taxonomy` router with assisted open-note clustering. |
 | **Trace Filtering & Triage** | Review session API supports filtering/sorting by `code_eval_failed_first`, `unreviewed_first`, `human_failed`, keyword search, and progress toward the 30-trace Open Coding milestone. |
 | **TPR / TNR & Dataset Splits** | `BenchmarkItem.dataset_split` (`train` / `dev` / `test`) + Analytics TPR/TNR endpoint validating automated code evaluators against human `FAIL` (error positive) / `PASS` (negative) labels with disagreement inspection. |
@@ -25,7 +25,7 @@ Executable plan implementing [design_and_architecture_spec.md](design_and_archit
    - Add `FailureMode` table (`id`, `benchmark_id`, `code`, `name`, `definition`, `severity`, `created_at`).
    - Update `ResponseReview` to store `verdict` (`pass` | `fail` | `null`), `open_coding_note`, `first_failure_summary`, `non_model_issue` (`bool`), `failure_mode_ids_json`, `checked_concepts_json`, `rank_order`, `reviewed_at`.
 2. `backend/app/evals/code_checks.py`:
-   - Deterministic regex + board-engine validator running all 6 code checks on any `(board, dice, target_move, response_text)` and returning structured `{passed, failed_count, checks: [{id, name, passed, details, offending_tokens}]}` (and powering review-page `hover_spans`).
+   - Deterministic regex + board-engine validator running all 9 code checks on any `(board, dice, target_move, response_text)` and returning structured `{passed, failed_count, checks: [{id, name, passed, details, offending_tokens}]}` (and powering review-page `hover_spans`).
 3. `backend/app/routers/`:
    - `matches.py`: Upload `.xg`/`.sgf`/`.mat`/`.bgf`, curated non-forced / blunder / close-decision filters, optional `gnubg -t` analysis, move-step validation endpoint.
    - `benchmarks.py`: CRUD for benchmarks, items (framing, archetype tags, binary Gold Checklists, `train`/`dev`/`test` split), built-in stratified seeders (`seed-stratified`, `seed-xg-v2`), and canonical external input export (`GET /api/benchmarks/{id}/export-inputs`).

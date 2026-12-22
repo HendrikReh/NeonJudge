@@ -9,8 +9,8 @@ Guarantees:
 2. Zero train/serving prompt skew: emits NeonJudge `export-inputs` `schema_version: "1.0"`
    manifests so NeonDojo's `neonjudge_eval` renders exact production prompts
    (`[NEONDOJO_CANONICAL_GROUNDING]` + `[CANONICAL_FACTS]` + `[ENGINE_EVALUATION]`).
-3. Double verification gate: every training example MUST pass all 6 deterministic
-   `run_code_checks` assertions (100% TNR) and, when provided, the calibrated
+3. Double verification gate: every training example MUST pass all deterministic
+   `run_code_checks` assertions and, when provided, the calibrated
    Binary LLM-as-Judge PASS verdict.
 """
 
