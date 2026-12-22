@@ -8,6 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 - **False Alarms in Code Checks (`NeonJudge-dxw`):** Three kinds of correct text failed `CODE_NO_ILLEGAL_MOVE`, `CODE_NO_GHOST_CHECKER` or `CODE_PIP_MATH_OK`: moves in hyphen notation ("12-10/13-11" was read as 10/13), the distance of a single checker ("a man on the 24-point has to travel 24 pips"), and plans for later numbers ("your next 6s: 8/2"). Distances are compared with the checker on the named point, so wrong ones still fail. Re-scoring 847 stored responses clears 3 of 194 failures, all of them false alarms, and adds none. Stored verdicts are unchanged.
+- **Leftover Grading Hint in Review (`NeonJudge-yqh`):** "Grade them all to see patterns" stayed in sessions with fewer than 30 responses after everything was graded. The hint now disappears once everything is graded or the session is finalized.
 
 ## [0.4.0] - 2026-12-22
 

@@ -30,6 +30,15 @@ export function positionStatus(block: Pick<ReviewSessionItemBlock, 'reviews'>): 
   return graded === block.reviews.length ? 'done' : 'partial';
 }
 
+/** How much more to grade, or null when nothing is left to do: the target is reached, everything is graded, or the session is finalized. */
+export function gradingHint(
+  session: Pick<ReviewSessionDetail, 'status' | 'labeled_traces' | 'total_traces' | 'open_coding_target'>
+): string | null {
+  const { labeled_traces: graded, total_traces: total, open_coding_target: target } = session;
+  if (session.status === 'finalized' || graded >= Math.min(total, target)) return null;
+  return total < target ? 'Grade them all to see patterns' : `Aim for at least ${target}`;
+}
+
 /** Where to start: the first position with an ungraded response, else the first with any response. */
 export function firstOpenPosition(items: Array<Pick<ReviewSessionItemBlock, 'reviews'>>): number {
   const find = (...wanted: PositionStatus[]) => items.findIndex(b => wanted.includes(positionStatus(b)));

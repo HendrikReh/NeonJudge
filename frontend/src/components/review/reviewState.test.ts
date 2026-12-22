@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ResponseReviewData, ReviewSessionDetail } from '../../types';
-import { firstOpenPosition, nextUngraded, positionStatus, sortReviews, withReviews } from './reviewState';
+import { firstOpenPosition, gradingHint, nextUngraded, positionStatus, sortReviews, withReviews } from './reviewState';
 
 const review = (review_id: number, patch: Partial<ResponseReviewData> = {}) =>
   ({ review_id, verdict: null, annotations: [], rank_order: null, ...patch }) as unknown as ResponseReviewData;
@@ -28,6 +28,17 @@ describe('grading progress', () => {
   const graded = (id: number) => review(id, { verdict: 'pass', code_eval_passed: true });
   const open = (id: number, code_eval_passed = true) => review(id, { code_eval_passed });
   const items = (...blocks: ResponseReviewData[][]) => blocks.map(reviews => ({ reviews }));
+
+  it('hints at more grading only while there is some left to do', () => {
+    const hint = (labeled_traces: number, total_traces: number, status = 'in_progress') =>
+      gradingHint({ labeled_traces, total_traces, status, open_coding_target: 30 });
+    expect(hint(2, 3)).toBe('Grade them all to see patterns');
+    expect(hint(3, 3)).toBeNull();
+    expect(hint(2, 3, 'finalized')).toBeNull();
+    expect(hint(29, 40)).toBe('Aim for at least 30');
+    expect(hint(30, 40)).toBeNull();
+    expect(hint(0, 0)).toBeNull();
+  });
 
   it('tells an empty position from an ungraded one', () => {
     expect(items([], [open(1)], [open(1), graded(2)], [graded(1)]).map(positionStatus)).toEqual(['empty', 'open', 'partial', 'done']);
