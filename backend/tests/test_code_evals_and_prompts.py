@@ -511,3 +511,59 @@ def test_plural_die_numbers_do_not_exempt_wrong_roll_moves():
         contrast_move="6/1 3/off",
     )
     assert res9["passed"], res9
+
+
+# Demo positions of the v0.4.0 oMLX smoke run (NeonJudge-dxw).
+_DXW_32 = BoardState(points=[0, -1, 0, 0, 0, -1, 5, 2, 2, 0, 0, 0, -4, 4, 0, -1, 0, -2, 0, -4, 0, -2, 0, 0, 2, 0])
+_DXW_61 = BoardState(points=[0, -1, 0, 0, 0, -1, 5, 0, 3, 0, 0, 0, -4, 5, 0, -1, 0, -3, 0, -5, 0, 0, 0, 0, 2, 0])
+_DXW_54 = BoardState(points=[0, -2, 0, 0, 2, 0, 4, 0, 3, 0, 0, 1, -3, 3, -1, 0, 0, -3, 0, -4, 2, -2, 0, 0, 0, 0])
+
+
+def _failed(res: dict) -> dict:
+    return {c["id"]: c["offending_tokens"] for c in res["checks"] if not c["passed"]}
+
+
+def test_hyphen_notation_is_not_read_across_the_slash():
+    """"12-10/13-11" is two moves in hyphen notation, not the move 10/13."""
+    def failed(text: str) -> dict:
+        return _failed(run_code_checks(_DXW_32, (3, 2), "8/5* 7/5", "Play 8/5* 7/5. " + text))
+
+    for hyphen in ("-", "\u2010", "\u2011", "\u2013"):
+        assert failed(f"He can attack with 12{hyphen}10/13{hyphen}11 or 15{hyphen}13 hits.") == {}
+    # Slash moves joined by hyphens, or with a hyphen on one side only, are still checked.
+    for text in ("Then 13/11-10/13-8/6 follows.", "It is 3-10/13 now.", "Next to 10/13-4."):
+        assert [t["token"] for t in failed(text)["CODE_NO_ILLEGAL_MOVE"]] == ["10/13"], text
+
+
+def test_pip_distance_of_a_checker_on_a_named_point():
+    """A single checker's distance is compared with the checker on that point, not with the race totals."""
+    def bad_pips(text: str) -> list:
+        return _failed(run_code_checks(_DXW_61, (6, 1), "13/7 8/7", "Play 13/7 8/7. " + text)).get("CODE_PIP_MATH_OK", [])
+
+    assert bad_pips("A man on the 24\u2011point is a man that has to travel 24 pips home.") == []
+    assert bad_pips("The blot on your 1-point had **24 pips** to travel.") == []
+    assert bad_pips("His checker on your 5-point is 20 pips from home.") == []
+    # Wrong distance, no such checker, or not a distance at all.
+    assert bad_pips("A man on the 24-point has to travel 22 pips home.") == [22]
+    assert bad_pips("A man on the 22-point has to travel 22 pips home.") == [22]
+    assert bad_pips("Hitting on the 1-point gains 24 pips.") == [24]
+    assert bad_pips("With the 24-point anchor you trail by 24 pips.") == [24]
+    # A checker sent back, with "costing" and bold text.
+    assert bad_pips("That sends your checker back to the bar, costing you **24 pips**.") == []
+    assert bad_pips("That sends your checker back to the bar, costing you **44 pips**.") == [44]
+
+
+def test_moves_for_next_turn_numbers():
+    """"your next 6s: 8/2" is a plan for a later turn; it must still be legal after the target play."""
+    def failed(text: str) -> dict:
+        return _failed(run_code_checks(_DXW_54, (5, 4), "13/8 11/7", "Play 13/8 11/7. " + text))
+
+    assert failed("Play to make the 7-point (your next 7s and 6s: 8/2).") == {}
+    # 7/1 is blocked after the target play: an illegal move, but the checker on 7 is not a ghost.
+    blocked = failed("Your next 7s and 6s: 7/1, 8/2.")
+    assert list(blocked) == ["CODE_NO_ILLEGAL_MOVE"]
+    assert [t["token"] for t in blocked["CODE_NO_ILLEGAL_MOVE"]] == ["7/1"]
+    assert "Blocked" in blocked["CODE_NO_ILLEGAL_MOVE"][0]["reason"]
+    # A real ghost checker stays one, and this roll's moves are still checked against this roll.
+    assert "CODE_NO_GHOST_CHECKER" in failed("Your next 6s: 9/3.")
+    assert "CODE_NO_ILLEGAL_MOVE" in failed("8/2 is also possible now.")

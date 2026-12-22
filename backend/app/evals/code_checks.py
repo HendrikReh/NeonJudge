@@ -84,10 +84,11 @@ _SENTENCE_END_RE = re.compile(r"[.!?\n;]")
 
 
 # A later turn or a hypothetical roll: "next turn you can cover with 6/1", "a 4 gives you 8/4",
-# "- **4:** 7/3 twice", "absorb 3s, 2s (3/1)", "6/3 and 6/2 become hitting shots", "with 9/4 made".
+# "- **4:** 7/3 twice", "absorb 3s, 2s (3/1)", "6/3 and 6/2 become hitting shots", "with 9/4 made",
+# "your next 6s: 8/2".
 # These only ever exempt a step that is legal once the target play is made.
 _FUTURE_RE = re.compile(
-    r"(?i)\b(?:next\s+(?:turn|roll|move|time)s?|later(?:\s+on)?|future|following\s+(?:turn|roll)s?|"
+    r"(?i)\b(?:next\s+(?:(?:turn|roll|move|time)s?|[1-9]s)|later(?:\s+on)?|future|following\s+(?:turn|roll)s?|"
     r"subsequent(?:ly)?|afterwards?|eventually|(?:will|would|could|can|might)\s+(?:later|then|soon)|"
     r"threat(?:en|ens)?\s+to|plan(?:s|ning)?\s+to|aim(?:s|ing)?\s+to|shots?|builders?|becomes?|made)\b"
 )
@@ -103,14 +104,23 @@ _PLURAL_DIE_LABEL_RE = re.compile(r"(?i)\b([1-6])s\b[*_]*(?:\s*:)?[^,;:()/\n]{0,
 # Adjacent point-pair shorthand in prose ("those 12/11 checkers", "from 22/21 to 21/20").
 _POINT_PAIR_AFTER_RE = re.compile(r"(?i)^\s+(?:checkers?|points?|pts?|stacks?|anchors?|blots?|pair|area|men)\b")
 _POINT_PAIR_BEFORE_RE = re.compile(r"(?i)\b(?:checkers?\s+on|men\s+on|on\s+the|on|from|to)\s+$")
+# Two moves in hyphen notation ("12-10/13-11"): the slash separates them, so "10/13" is not a move.
+# Slash moves joined by hyphens ("24/22-23/21-22/20") are not matched.
+_HYPHEN_MOVE_BEFORE_RE = re.compile(r"(?<![\d/])\d{1,2}[-\u2010\u2011\u2013]$")
+_HYPHEN_MOVE_AFTER_RE = re.compile(r"^[-\u2010\u2011\u2013]\d{1,2}(?![\d/])")
 # Moves explicitly described as blocked ("24/21 is blocked", "24/22 and 24/19 are blocked").
 _BLOCKED_NOTE_AFTER_RE = re.compile(
     r"(?i)^(?:\s*(?:,|and|or)\s*(?:bar|off|\d{1,2})/(?:bar|off|\d{1,2}))*\s+(?:is|are)\s+blocked\b"
 )
-# Single-checker hit-penalty pip loss ("costs you 24 pips", "losing 22 pips" from a 1..25 point).
+# Single-checker hit-penalty pip loss ("costs you 24 pips", "costing you **24 pips**", "losing 22 pips"
+# from a 1..25 point).
 _HIT_PIP_LOSS_BEFORE_RE = re.compile(
-    r"(?i)\b(?:costs?(?:\s+(?:you|them|him|her|the\s+opponent|us))?|los(?:e|es|ing|t))\s+(?:only\s+|just\s+|about\s+)?$"
+    r"(?i)\b(?:cost(?:s|ing)?(?:\s+(?:you|them|him|her|the\s+opponent|us))?|los(?:e|es|ing|t))\s+(?:only\s+|just\s+|about\s+)?[*_]*$"
 )
+# How far one checker still has to go: "has to travel 24 pips", "24 pips from home", "**22 pips** to go".
+_TRAVEL_BEFORE_RE = re.compile(r"(?i)\btravel(?:s|ling|ing)?\s+(?:only\s+|just\s+|about\s+|another\s+)?[*_]*$")
+_TRAVEL_AFTER_RE = re.compile(r"(?i)^[*_]*\s+(?:from\s+home\b(?!\s+board)|(?:left\s+)?to\s+(?:go|travel)\b)")
+_NAMED_POINT_RE = re.compile(r"(?i)\b(\d{1,2})[-\s\u2010\u2011\u2013]?(?:point|pt)\b")
 
 
 def _reachable_distances(dice: tuple[int, int]) -> set:
@@ -164,6 +174,22 @@ def _sentence_around(text: str, start: int, end: int) -> tuple[str, str]:
     right_m = _SENTENCE_END_RE.search(text, end)
     right = right_m.start() if right_m else len(text)
     return text[left:start], text[left:right]
+
+
+def _is_checker_distance(text: str, start: int, end: int, pips: int, boards: tuple[BoardState, ...]) -> bool:
+    """
+    `text[start:end]` ("24 pips") is the distance home of a checker that stands on a point named in
+    the same sentence: `n` for the player's checkers and `25 - n` for the opponent's.
+    """
+    if not (_TRAVEL_BEFORE_RE.search(text[max(0, start - 40):start]) or _TRAVEL_AFTER_RE.match(text[end:end + 30])):
+        return False
+    _, sentence = _sentence_around(text, start, end)
+    points = {int(n) for n in _NAMED_POINT_RE.findall(sentence) if 1 <= int(n) <= 24}
+    return any(
+        (b.points[n] > 0 and pips == n) or (b.points[n] < 0 and pips == 25 - n)
+        for b in boards
+        for n in points
+    )
 
 
 def _is_opponent_move(clause_before: str) -> bool:
@@ -327,6 +353,10 @@ def classify_move_tokens(
 
     for m in MOVE_TOKEN_RE.finditer(text):
         raw_tok = m.group(1)
+        if _HYPHEN_MOVE_BEFORE_RE.search(text[max(0, m.start() - 4):m.start()]) and _HYPHEN_MOVE_AFTER_RE.match(
+            text[m.end():m.end() + 4]
+        ):
+            continue
         # Skip obvious fractions like "15/36" or bolded "**20/36**" (denominator > 24)
         parts = raw_tok.split("/")
         if len(parts) == 2:
@@ -397,8 +427,12 @@ def classify_move_tokens(
                     elif "Blocked:" in res["reason"] and _BLOCKED_NOTE_AFTER_RE.match(text[m.end():m.end() + 60]):
                         status, reason = "other_roll", f"Accurately notes that {label} is blocked."
                     else:
-                        status = "ghost" if "No checker" in res["reason"] else "illegal"
                         reason = res["reason"]
+                        if "No checker" in reason and _FUTURE_RE.search(sentence):
+                            # A later turn starts from the target play, where the checker may exist but be blocked.
+                            later = validate_move_step(after_board, from_pt, to_pt, dice=None)["reason"]
+                            reason = later if "Blocked:" in later else reason
+                        status = "ghost" if "No checker" in reason else "illegal"
             step_verdicts.append({"from": from_pt, "to": to_pt, "status": status, "hit": hit, "reason": reason})
         spans.append({"start": m.start(), "end": m.end(), "raw": raw_tok, "steps": step_verdicts})
     return spans
@@ -516,6 +550,9 @@ def run_code_checks(
         if claimed >= 20 and claimed not in valid_pips:
             # Allow single-checker bar-hit penalty distances ("costs you 24 pips" from the 1-pt)
             if claimed <= 25 and _HIT_PIP_LOSS_BEFORE_RE.search(text[max(0, pm.start() - 40):pm.start()]):
+                continue
+            # Allow the distance of a checker on a named point ("a man on the 24-point has to travel 24 pips")
+            if _is_checker_distance(text, pm.start(), pm.end(), claimed, (board, after_board)):
                 continue
             bad_pips.append(claimed)
 
