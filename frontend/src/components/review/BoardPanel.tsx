@@ -1,7 +1,8 @@
 import React from 'react';
-import type { BenchmarkItemData, HoverInspect, ResponseReviewData } from '../../types';
+import type { BenchmarkItemData, HoverInspect } from '../../types';
+import { scoreLabel } from '../../utils/labels';
 import { BackgammonBoardSVG } from '../board/BackgammonBoardSVG';
-import { Card, SegmentedControl } from '../ui/primitives';
+import { Button, Card, Checkbox, SegmentedControl, cx } from '../ui/primitives';
 
 export type BoardView = 'before' | 'after';
 
@@ -19,13 +20,16 @@ interface Props {
   selectedCandIdx: number;
   onSelectCandidate: (idx: number) => void;
   hoverInspect: HoverInspect | null;
-  activeReview: ResponseReviewData | null;
-  gradingLocked: boolean;
-  onToggleConcept: (rev: ResponseReviewData, conceptId: string) => void;
   onCopyXgid: (xgid: string) => void;
 }
 
-/** Left column: sticky board with before/after view, engine candidates, and binary key-concept sub-checks. */
+const signed = (n: number, digits: number) => `${n >= 0 ? '+' : '−'}${Math.abs(n).toFixed(digits)}`;
+
+/** `pip_diff` is blue minus ivory, and fewer pips means ahead. */
+const raceLabel = (pipDiff: number) =>
+  pipDiff === 0 ? 'even' : `${pipDiff < 0 ? 'Blue' : 'Ivory'} leads by ${Math.abs(pipDiff)}`;
+
+/** The reference side of the review: the position, the board and what the engine thinks of each play. */
 export const BoardPanel: React.FC<Props> = ({
   item,
   boardView,
@@ -37,77 +41,54 @@ export const BoardPanel: React.FC<Props> = ({
   selectedCandIdx,
   onSelectCandidate,
   hoverInspect,
-  activeReview,
-  gradingLocked,
-  onToggleConcept,
   onCopyXgid,
 }) => {
   const pos = item.position;
   const cand = pos.candidates[selectedCandIdx] || pos.candidates[0];
-  const displayBoard = boardView === 'after' && cand?.resulting_board ? cand.resulting_board : pos.board;
-  const pointCount = (pt: number) => displayBoard.points[pt];
+  const board = boardView === 'after' && cand?.resulting_board ? cand.resulting_board : pos.board;
 
   return (
-    <section className="lg:col-span-5 lg:sticky lg:top-16 space-y-3">
-      <Card className="overflow-hidden">
-        <div className="px-3.5 py-2 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="px-2 py-0.5 rounded bg-sky-950 text-sky-200 border border-sky-800 font-semibold">
-              {pos.match_length > 0 ? `${pos.away_player}a / ${pos.away_opp}a${pos.crawford ? ' Craw' : ''}` : 'Money'}
-            </span>
-            <span className="px-2 py-0.5 rounded bg-slate-950 border border-slate-700 font-mono">
-              Roll {pos.dice} · Cube {pos.cube_value}
-            </span>
-            <span className="px-2 py-0.5 rounded bg-slate-950 border border-slate-700 font-mono text-slate-400">
-              split:{item.dataset_split}
-            </span>
+    <section
+      aria-label="Position"
+      className="lg:col-span-5 lg:sticky lg:top-[4.5rem] lg:max-h-[calc(100vh-5.5rem)] lg:overflow-y-auto [scrollbar-width:thin] space-y-3"
+    >
+      <Card>
+        <div className="px-4 pt-3 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-semibold">
+              Roll {pos.dice}, best play <span className="font-mono">{item.target_move}</span>
+            </h2>
+            <p className="text-muted">
+              {scoreLabel(pos)} · Cube {pos.cube_value} · <span title="Dataset split of this position">{item.dataset_split} split</span>
+            </p>
           </div>
-          <button
-            onClick={() => onCopyXgid(pos.xgid)}
-            className="px-2 py-0.5 rounded bg-slate-950 border border-slate-700 hover:border-sky-500 font-mono"
-          >
+          <Button variant="ghost" size="sm" onClick={() => onCopyXgid(pos.xgid)}>
             Copy XGID
-          </button>
+          </Button>
         </div>
 
-        <div className="px-3.5 py-1.5 border-b border-slate-800 bg-slate-950/60 flex flex-wrap items-center justify-between gap-2">
-          <SegmentedControl
-            size="sm"
-            value={boardView}
-            onChange={onBoardView}
-            options={[
-              { value: 'before', label: 'Before (B)' },
-              { value: 'after', label: 'After (A)' },
-            ]}
-          />
-          <div className="flex items-center gap-2">
-            <label className="inline-flex items-center gap-1 cursor-pointer">
-              <input type="checkbox" checked={showArrows} onChange={e => onShowArrows(e.target.checked)} className="accent-sky-500" />
-              Arrows (V)
-            </label>
-            <button onClick={onToggleHome} className="px-2 py-0.5 rounded border border-slate-700 bg-slate-900">
-              Home: {homeRight ? 'Right' : 'Left'} (O)
-            </button>
+        <div className="p-3 space-y-2">
+          <div className="px-1 flex flex-wrap items-center justify-between gap-2">
+            <SegmentedControl
+              label="Board"
+              value={boardView}
+              onChange={onBoardView}
+              options={[
+                { value: 'before', label: 'Before', title: 'Position before the move (B)' },
+                { value: 'after', label: 'After', title: 'Position after the selected play (A)' },
+              ]}
+            />
+            <div className="flex items-center gap-3">
+              <Checkbox checked={showArrows} onChange={e => onShowArrows(e.target.checked)} title="Shortcut: V">
+                Arrows
+              </Checkbox>
+              <Button variant="ghost" size="sm" onClick={onToggleHome} title="Shortcut: O">
+                Flip board
+              </Button>
+            </div>
           </div>
-        </div>
-
-        <div className="px-3.5 py-1.5 border-b border-slate-800 bg-slate-950 text-slate-400">
-          {hoverInspect ? (
-            <span className={hoverInspect.type === 'illegal' ? 'text-rose-400 font-semibold' : 'text-sky-300 font-medium'}>
-              {hoverInspect.type === 'illegal'
-                ? `ILLEGAL MOVE (${hoverInspect.label}): ${hoverInspect.reason}`
-                : hoverInspect.type === 'move'
-                ? `${hoverInspect.reason}`
-                : `Inspecting ${hoverInspect.label}: You=${pointCount(hoverInspect.point || 0) > 0 ? pointCount(hoverInspect.point || 0) : 0}, Opp=${pointCount(hoverInspect.point || 0) < 0 ? Math.abs(pointCount(hoverInspect.point || 0)) : 0}`}
-            </span>
-          ) : (
-            <span>Hover any move/point chip in the explanation to verify on board.</span>
-          )}
-        </div>
-
-        <div className="p-3 bg-slate-950/50">
           <BackgammonBoardSVG
-            board={displayBoard}
+            board={board}
             dice={pos.dice}
             cubeValue={pos.cube_value}
             homeRight={homeRight}
@@ -116,85 +97,83 @@ export const BoardPanel: React.FC<Props> = ({
             arrows={cand?.steps || []}
             hoverInspect={hoverInspect}
           />
-          <div className="mt-2 grid grid-cols-3 gap-2">
-            <PipStat label="You (Blue)" value={displayBoard.you_pips} />
-            <PipStat label="Pip Diff" value={displayBoard.pip_diff >= 0 ? `+${displayBoard.pip_diff}` : displayBoard.pip_diff} />
-            <PipStat label="Opp (Ivory)" value={displayBoard.opp_pips} />
-          </div>
+          <p aria-live="polite" className="px-1 min-h-5">
+            <BoardStatus inspect={hoverInspect} points={board.points} />
+          </p>
+          <dl className="px-1 flex flex-wrap gap-x-5 gap-y-1">
+            <PipStat label="Blue (to move)" value={`${board.you_pips} pips`} />
+            <PipStat label="Ivory" value={`${board.opp_pips} pips`} />
+            <PipStat label="Race" value={raceLabel(board.pip_diff)} />
+          </dl>
         </div>
       </Card>
 
-      {/* Clickable Engine Candidate Reference */}
-      <Card className="overflow-hidden">
-        <div className="px-3.5 py-2 border-b border-slate-800 font-semibold flex justify-between">
-          <span>Candidate Moves ({pos.analysis_source}) · Click to preview</span>
-          <span className="font-mono text-sky-400">Target: {item.target_move}</span>
-        </div>
-        <table className="w-full text-left border-collapse">
-          <tbody>
-            {pos.candidates.map((c, idx) => (
-              <tr
-                key={idx}
-                onClick={() => onSelectCandidate(idx)}
-                className={`cursor-pointer border-b border-slate-800/70 transition ${
-                  idx === selectedCandIdx ? 'bg-sky-950/60 font-semibold' : 'hover:bg-slate-800/50'
-                }`}
-              >
-                <td className="py-1.5 px-3 font-mono">{c.rank}. {c.move}</td>
-                <td className="py-1.5 px-2 text-right font-mono">{c.equity !== null ? `${c.equity >= 0 ? '+' : ''}${c.equity.toFixed(3)}` : '—'}</td>
-                <td className="py-1.5 px-2 text-right font-mono text-slate-400">{c.diff !== null ? c.diff.toFixed(3) : ''}</td>
-                <td className="py-1.5 px-3 text-right font-mono text-slate-400">
-                  {c.win_pct !== null ? `${c.win_pct}/${c.gammon_pct}/${c.bg_pct}` : ''}
-                </td>
+      {pos.candidates.length > 0 && (
+        <Card as="section" className="overflow-hidden">
+          <div className="px-4 py-2.5 flex flex-wrap items-baseline justify-between gap-x-3">
+            <h2 className="text-sm font-semibold">Engine’s candidate plays</h2>
+            <span className="text-muted">Click one to see it on the board</span>
+          </div>
+          <table className="w-full text-left border-collapse tabular-nums">
+            <thead>
+              <tr className="border-y border-line text-muted">
+                <th className="py-1.5 pl-4 pr-2 font-medium">Play</th>
+                <th className="py-1.5 px-2 font-medium text-right">Equity</th>
+                <th className="py-1.5 px-2 font-medium text-right">Loss</th>
+                <th className="py-1.5 pl-2 pr-4 font-medium text-right" title="Win / gammon / backgammon chances in percent">
+                  W / G / BG %
+                </th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </Card>
-
-      {/* Binary Key Concept Sub-Checks (optional, Hamel binary decomposition) */}
-      {item.gold_checklist.length > 0 && activeReview && (
-        <Card className="overflow-hidden">
-          <div className="px-3.5 py-2 border-b border-slate-800 flex justify-between items-center">
-            <span className="font-semibold">
-              Binary Sub-Checks · {activeReview.revealed ? activeReview.model_id : activeReview.blind_alias}
-            </span>
-            <span className="font-mono text-emerald-400">
-              {activeReview.checked_concepts.length}/{item.gold_checklist.length}
-            </span>
-          </div>
-          <div className="p-2.5 space-y-1.5">
-            {item.gold_checklist.map(gc => {
-              const checked = activeReview.checked_concepts.includes(gc.id);
-              return (
-                <label
-                  key={gc.id}
-                  className={`flex items-start gap-2 p-2 rounded-lg border cursor-pointer ${
-                    checked ? 'border-emerald-700 bg-emerald-950/30' : 'border-slate-800 bg-slate-950/60'
-                  }`}
-                >
-                  <input
-                    type="checkbox"
-                    checked={checked}
-                    onChange={() => onToggleConcept(activeReview, gc.id)}
-                    disabled={gradingLocked}
-                    title={gradingLocked ? LOCKED_HINT : undefined}
-                    className="mt-0.5 accent-emerald-500"
-                  />
-                  <span>{gc.text}</span>
-                </label>
-              );
-            })}
-          </div>
+            </thead>
+            <tbody>
+              {pos.candidates.map((c, idx) => {
+                const on = idx === selectedCandIdx;
+                return (
+                  <tr key={idx} onClick={() => onSelectCandidate(idx)} className={cx('cursor-pointer', on ? 'bg-accent-tint' : 'hover:bg-raised')}>
+                    <td className="py-1.5 pl-4 pr-2">
+                      <button type="button" aria-pressed={on} className="font-mono text-left">
+                        {c.rank}. {c.move}
+                      </button>
+                    </td>
+                    <td className="py-1.5 px-2 text-right">{c.equity !== null ? signed(c.equity, 3) : '—'}</td>
+                    <td className="py-1.5 px-2 text-right text-soft">{c.diff ? Math.abs(c.diff).toFixed(3) : '—'}</td>
+                    <td className="py-1.5 pl-2 pr-4 text-right text-soft">
+                      {c.win_pct !== null ? `${c.win_pct} / ${c.gammon_pct} / ${c.bg_pct}` : '—'}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
         </Card>
       )}
     </section>
   );
 };
 
-const PipStat: React.FC<{ label: string; value: React.ReactNode }> = ({ label, value }) => (
-  <div className="px-2.5 py-1.5 rounded bg-slate-900 border border-slate-800 flex justify-between">
-    <span className="text-slate-400">{label}</span>
-    <span className="font-mono font-semibold">{value}</span>
+/** What the hovered move or point in the response means on this board. */
+const BoardStatus: React.FC<{ inspect: HoverInspect | null; points: number[] }> = ({ inspect, points }) => {
+  if (!inspect) return <span className="text-muted">Hover a move or point in the response to check it here.</span>;
+  if (inspect.type === 'illegal') {
+    return (
+      <span className="text-fail-ink font-semibold">
+        Illegal move {inspect.label}: {inspect.reason}
+      </span>
+    );
+  }
+  if (inspect.type === 'move') return <span className="text-accent-ink">{inspect.reason}</span>;
+  const n = points[inspect.point ?? 0] ?? 0;
+  const count = `${Math.abs(n)} ${n > 0 ? 'blue' : 'ivory'} checker${Math.abs(n) === 1 ? '' : 's'}`;
+  return (
+    <span className="text-accent-ink">
+      {inspect.label}: {n === 0 ? 'empty' : count}
+    </span>
+  );
+};
+
+const PipStat: React.FC<{ label: string; value: string }> = ({ label, value }) => (
+  <div className="flex gap-1.5">
+    <dt className="text-muted">{label}</dt>
+    <dd className="font-medium tabular-nums">{value}</dd>
   </div>
 );

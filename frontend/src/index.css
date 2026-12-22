@@ -1,7 +1,70 @@
 @import "tailwindcss";
 
+/*
+ * Design tokens. Components use these names, not raw slate/sky/rose steps, so a colour always means the same thing:
+ * accent = interactive or selected, pass / fail / warn = an outcome. Nothing else is coloured.
+ */
+@theme {
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.45;
+
+  --color-canvas: #020617;
+  --color-panel: #0f172a;
+  --color-inset: #080e1d;
+  --color-raised: #1e293b;
+  --color-line: #1e293b;
+  --color-line-strong: #475569;
+  --color-ink: #f1f5f9;
+  --color-soft: #cbd5e1;
+  --color-muted: #94a3b8;
+
+  --color-accent: #0369a1;
+  --color-accent-hover: #0284c7;
+  --color-accent-ink: #7dd3fc;
+  --color-accent-tint: #0c2740;
+
+  --color-pass: #047857;
+  --color-pass-ink: #6ee7b7;
+  --color-pass-tint: #06281f;
+  --color-fail: #be123c;
+  --color-fail-ink: #fda4af;
+  --color-fail-tint: #350a18;
+  --color-warn: #b45309;
+  --color-warn-ink: #fcd34d;
+  --color-warn-tint: #2c1a06;
+}
+
 :root {
   color-scheme: dark;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-accent-ink);
+  outline-offset: 2px;
+}
+
+button:not(:disabled),
+summary,
+select:not(:disabled) {
+  cursor: pointer;
+}
+
+::placeholder {
+  color: var(--color-muted);
+  opacity: 0.75;
+}
+
+dialog::backdrop {
+  background: rgb(2 6 23 / 0.75);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
 }
 
 .bg-token-chip {

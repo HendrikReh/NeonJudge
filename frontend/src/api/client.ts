@@ -147,6 +147,8 @@ export const api = {
     request<TaxonomyWorkspace>(`/api/taxonomy/${benchmarkId}`),
   createFailureMode: (benchmarkId: number, payload: { code: string; name: string; definition: string; severity: Severity }) =>
     sendJson<FailureModeData>('POST', `/api/taxonomy/${benchmarkId}`, payload),
+  updateFailureMode: (modeId: number, payload: Partial<{ code: string; name: string; definition: string; severity: Severity }>) =>
+    sendJson<FailureModeData>('PATCH', `/api/taxonomy/mode/${modeId}`, payload),
   deleteFailureMode: (modeId: number) => request(`/api/taxonomy/mode/${modeId}`, { method: 'DELETE' }),
   assignFailureMode: (benchmarkId: number, failureModeId: number, reviewIds: number[]) =>
     sendJson('POST', `/api/taxonomy/${benchmarkId}/assign`, { failure_mode_id: failureModeId, review_ids: reviewIds }),

@@ -1,247 +1,357 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from '../api/client';
+import { SeverityDot } from '../components/review/ResponseCard';
+import { FailureModeForm, type FailureModeDraft } from '../components/taxonomy/FailureModeForm';
+import { Badge, Button, Card, EmptyState, FIELD, Notice, PageHeader, Section, Select, cx, useConfirm } from '../components/ui/primitives';
+import { useNotify } from '../components/ui/toast';
 import { useLatest } from '../hooks/useLatest';
-import type { ClusterSuggestion, FailureModeData, Severity, TaxonomyNote } from '../types';
-import { BUTTON_PRIMARY, CARD, FIELD, INSET, cx } from '../components/ui/primitives';
+import type { ClusterSuggestion, FailureModeData, ReviewSessionSummary, TaxonomyNote, TaxonomyWorkspace } from '../types';
+import { plural } from '../utils/labels';
 
 interface Props {
-  benchmarkId: number | null;
+  benchmarkId: number;
+  sessions: ReviewSessionSummary[];
 }
 
-export const AxialCodingPage: React.FC<Props> = ({ benchmarkId }) => {
-  const [modes, setModes] = useState<FailureModeData[]>([]);
-  const [notes, setNotes] = useState<TaxonomyNote[]>([]);
-  const [stats, setStats] = useState({ total: 0, unclustered: 0 });
-  const [suggestions, setSuggestions] = useState<ClusterSuggestion[]>([]);
-  const [code, setCode] = useState('');
-  const [name, setName] = useState('');
-  const [definition, setDefinition] = useState('');
-  const [severity, setSeverity] = useState<Severity>('blocker');
-  const [msg, setMsg] = useState('');
+/** 'untagged' = failed without a failure mode; a number = tagged with that mode. */
+type NoteFilter = 'all' | 'untagged' | number;
+
+const isUntaggedFail = (n: TaxonomyNote) => n.verdict === 'fail' && n.failure_mode_ids.length === 0;
+
+export const AxialCodingPage: React.FC<Props> = ({ benchmarkId, sessions }) => {
+  const notify = useNotify();
+  const { confirm, dialog: confirmDialog } = useConfirm();
+  const [data, setData] = useState<TaxonomyWorkspace | null>(null);
+  const [suggestions, setSuggestions] = useState<ClusterSuggestion[] | null>(null);
+  const [suggesting, setSuggesting] = useState(false);
+  const [filter, setFilter] = useState<NoteFilter>('all');
+  const [query, setQuery] = useState('');
+  /** null: closed; 'new': create; a mode: edit it. */
+  const [editing, setEditing] = useState<FailureModeData | 'new' | null>(null);
 
   const latest = useLatest(benchmarkId);
-
-  const load = useCallback(async () => {
-    if (!benchmarkId) return;
-    await latest(api.getTaxonomy(benchmarkId), data => {
-      setModes(data.failure_modes);
-      setNotes(data.open_notes);
-      setStats({ total: data.total_labeled_traces, unclustered: data.unclustered_failed_count });
-    });
-  }, [benchmarkId, latest]);
+  const load = useCallback(() => latest(api.getTaxonomy(benchmarkId), setData), [benchmarkId, latest]);
 
   useEffect(() => {
-    load().catch(() => {});
-  }, [load]);
+    load().catch(err => notify.error(err, 'Could not load the failure modes'));
+  }, [load, notify]);
 
-  const handleAddMode = async () => {
-    if (!benchmarkId || !name.trim()) return;
-    const slug = (code.trim() || name.trim()).toUpperCase().replace(/[^A-Z0-9]+/g, '_').slice(0, 24);
-    await api.createFailureMode(benchmarkId, {
-      code: slug,
-      name: name.trim(),
-      definition: definition.trim(),
-      severity,
-    });
-    setCode('');
-    setName('');
-    setDefinition('');
-    await load();
+  /** Run a change, reload, and report. Resolves to whether it worked. */
+  const change = async (action: () => Promise<unknown>, success?: string) => {
+    try {
+      await action();
+      await load();
+      if (success) notify(success);
+      return true;
+    } catch (err) {
+      notify.error(err, 'Not saved');
+      return false;
+    }
   };
+
+  const modes = useMemo(() => [...(data?.failure_modes ?? [])].sort((a, b) => (b.count ?? 0) - (a.count ?? 0)), [data]);
+  const notes = useMemo(() => data?.open_notes ?? [], [data]);
+  const q = query.trim().toLowerCase();
+  const shownNotes = notes.filter(
+    n =>
+      (filter === 'all' || (filter === 'untagged' ? isUntaggedFail(n) : n.failure_mode_ids.includes(filter))) &&
+      (!q || [n.open_coding_note, ...n.annotations.map(a => a.selected_text)].some(t => t.toLowerCase().includes(q)))
+  );
 
   const handleSuggest = async () => {
-    if (!benchmarkId) return;
-    const res = await api.suggestClusters(benchmarkId);
-    setSuggestions(res.suggestions);
-    setMsg(
-      res.suggestions.length
-        ? `Proposed ${res.suggestions.length} candidate cluster(s) from your Open Coding notes. Review & accept or reject below.`
-        : 'No recurring failure clusters detected yet — write Open Coding notes on failed traces first.'
-    );
-  };
-
-  const handleAcceptSuggestion = async (s: ClusterSuggestion) => {
-    if (!benchmarkId) return;
-    let targetMode = modes.find(m => m.code === s.code);
-    if (!targetMode) {
-      targetMode = await api.createFailureMode(benchmarkId, {
-        code: s.code,
-        name: s.name,
-        definition: s.definition,
-        severity: s.severity,
-      });
+    setSuggesting(true);
+    try {
+      setSuggestions((await api.suggestClusters(benchmarkId)).suggestions);
+    } catch (err) {
+      notify.error(err, 'No suggestions');
+    } finally {
+      setSuggesting(false);
     }
-    await api.assignFailureMode(benchmarkId, targetMode.id, s.matching_review_ids);
-    setSuggestions(prev => prev.filter(x => x.code !== s.code));
-    await load();
-    setMsg(`Accepted "${s.name}" and tagged ${s.matching_review_ids.length} trace(s).`);
   };
 
-  const toggleAssign = async (reviewId: number, currentIds: number[], fmId: number) => {
-    const next = currentIds.includes(fmId) ? currentIds.filter(x => x !== fmId) : [...currentIds, fmId];
-    await api.updateReview(reviewId, { failure_mode_ids: next });
-    await load();
+  const dropSuggestion = (s: ClusterSuggestion) => setSuggestions(prev => (prev ?? []).filter(x => x.code !== s.code));
+
+  const handleAccept = async (s: ClusterSuggestion) => {
+    const ok = await change(async () => {
+      const { code, name, definition, severity } = s;
+      const mode = modes.find(m => m.code === s.code) ?? (await api.createFailureMode(benchmarkId, { code, name, definition, severity }));
+      await api.assignFailureMode(benchmarkId, mode.id, s.matching_review_ids);
+    }, `Tagged ${plural(s.matching_review_ids.length, 'response')} with "${s.name}".`);
+    if (ok) dropSuggestion(s);
   };
 
-  if (!benchmarkId) {
-    return <div className="p-8 text-center text-xs text-slate-400">Select or seed an Eval Set first.</div>;
-  }
+  const handleSaveMode = (draft: FailureModeDraft) =>
+    editing === 'new'
+      ? change(() => api.createFailureMode(benchmarkId, draft), `Created "${draft.name}".`)
+      : change(() => api.updateFailureMode((editing as FailureModeData).id, draft), `Saved "${draft.name}".`);
+
+  const handleDelete = async (m: FailureModeData) => {
+    const ok = await confirm({
+      title: `Delete "${m.name}"?`,
+      body: m.count
+        ? `${plural(m.count, 'response')} will lose this tag. Your verdicts and notes stay. This cannot be undone.`
+        : 'No response uses it. This cannot be undone.',
+      action: 'Delete failure mode',
+      danger: true,
+    });
+    if (!ok) return;
+    if (await change(() => api.deleteFailureMode(m.id), `Deleted "${m.name}".`)) setFilter(f => (f === m.id ? 'all' : f));
+  };
+
+  const toggleTag = (n: TaxonomyNote, fmId: number) => {
+    const ids = n.failure_mode_ids;
+    const next = ids.includes(fmId) ? ids.filter(x => x !== fmId) : [...ids, fmId];
+    return change(() => api.updateReview(n.review_id, { failure_mode_ids: next }));
+  };
+
+  if (!data) return <p className="py-10 text-center text-muted">Loading failure modes…</p>;
+
+  const topCount = Math.max(1, ...modes.map(m => m.count ?? 0));
+  const untagged = data.unclustered_failed_count;
 
   return (
-    <div className="space-y-4 text-xs">
-      <div className={cx(CARD, 'p-4 flex flex-wrap items-center justify-between gap-3')}>
-        <div>
-          <h2 className="text-sm font-semibold">4. Axial Coding Studio — Emergent Failure Taxonomy</h2>
-          <p className="text-slate-400">
-            Hamel Evals FAQ Step 3: Cluster your Open Coding journals into crisp binary failure modes (<span className="text-rose-300 font-medium">Blocker</span> vs <span className="text-amber-300 font-medium">Tolerable</span>) and count frequencies until theoretical saturation.
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <span className="px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-700 font-mono">
-            Labeled: {stats.total} · Unclustered Fails: {stats.unclustered}
-          </span>
-          <button onClick={handleSuggest} className={BUTTON_PRIMARY}>
-            Suggest Clusters from Notes
-          </button>
-        </div>
-      </div>
+    <div className="space-y-4">
+      <PageHeader
+        title="Failure modes"
+        actions={
+          <Button variant="secondary" onClick={() => setEditing('new')}>
+            New failure mode…
+          </Button>
+        }
+      >
+        Read your review notes, name the problems that keep coming back, and tag each response with them (axial coding). The counts tell you what to fix first.
+      </PageHeader>
 
-      {msg && <div className="px-3.5 py-2 rounded-lg border border-sky-800 bg-sky-950/50 text-sky-200">{msg}</div>}
+      {notes.length > 0 && (
+        <Notice
+          tone={untagged > 0 ? 'warn' : 'neutral'}
+          action={
+            <Button variant={untagged > 0 ? 'primary' : 'secondary'} disabled={suggesting} onClick={handleSuggest}>
+              {suggesting ? 'Reading notes…' : 'Suggest from my notes'}
+            </Button>
+          }
+        >
+          {untagged > 0
+            ? `${plural(untagged, 'failed response')} still without a failure mode, out of ${data.total_labeled_traces} graded.`
+            : `All failed responses are tagged (${data.total_labeled_traces} graded).`}
+        </Notice>
+      )}
 
-      {suggestions.length > 0 && (
-        <div className="bg-slate-900 border border-sky-700/60 rounded-xl p-4 space-y-2.5">
-          <div className="text-sm font-semibold text-sky-300">Proposed Clusters (Human-in-the-Loop Review)</div>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+      {suggestions !== null && (
+        <Section
+          title="Suggestions"
+          description={
+            suggestions.length
+              ? 'Found by matching your notes. Nothing changes until you accept one.'
+              : 'No recurring problem found. Write notes on more failed responses, then try again.'
+          }
+          actions={
+            <Button variant="ghost" onClick={() => setSuggestions(null)}>
+              Close
+            </Button>
+          }
+        >
+          <ul className="grid md:grid-cols-2 gap-x-8 gap-y-5">
             {suggestions.map(s => (
-              <div key={s.code} className={cx(INSET, 'space-y-2')}>
-                <div className="flex items-center justify-between">
-                  <span className="font-semibold">
-                    {s.name}
-                    {s.already_exists && <span className="ml-2 font-normal text-slate-400">adds to {s.code}</span>}
-                  </span>
-                  <span className="font-mono text-slate-400">{s.matching_review_ids.length} trace(s)</span>
+              <li key={s.code} className="space-y-1.5">
+                <div className="font-semibold">
+                  <SeverityDot severity={s.severity} /> {s.name}
                 </div>
-                <p className="text-slate-400">{s.definition}</p>
-                {s.sample_notes.map((sn, idx) => (
-                  <div key={idx} className="italic text-slate-300 border-l-2 border-slate-700 pl-2">"{sn}"</div>
-                ))}
-                <div className="flex justify-end gap-2 pt-1">
-                  <button onClick={() => setSuggestions(prev => prev.filter(x => x.code !== s.code))} className="px-2.5 py-1 rounded border border-slate-700 text-slate-400">
-                    Reject
-                  </button>
-                  <button onClick={() => handleAcceptSuggestion(s)} className="px-3 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-medium">
-                    Accept &amp; Tag
-                  </button>
+                <p className="text-soft">{s.definition}</p>
+                {s.sample_notes.length > 0 && (
+                  <ul className="text-muted list-disc pl-5">
+                    {s.sample_notes.map((sn, idx) => (
+                      <li key={idx}>“{sn}”</li>
+                    ))}
+                  </ul>
+                )}
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <Button size="sm" onClick={() => handleAccept(s)}>
+                    {s.already_exists ? 'Tag' : 'Create and tag'} {plural(s.matching_review_ids.length, 'response')}
+                  </Button>
+                  <Button size="sm" variant="ghost" onClick={() => dropSuggestion(s)}>
+                    Dismiss
+                  </Button>
                 </div>
-              </div>
+              </li>
             ))}
-          </div>
-        </div>
+          </ul>
+        </Section>
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-        {/* Left: Taxonomy Definitions */}
-        <div className="lg:col-span-5 bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-3">
-          <h3 className="text-sm font-semibold">Emergent Failure Modes ({modes.length})</h3>
-          <div className="space-y-2">
-            {modes.map(m => (
-              <div key={m.id} className={cx(INSET, 'flex items-start justify-between gap-2')}>
-                <div className="space-y-0.5">
-                  <div className="flex items-center gap-2">
-                    <span className="font-semibold">{m.name}</span>
-                    <span className={`px-1.5 py-0.5 rounded font-mono ${m.severity === 'blocker' ? 'bg-rose-950 text-rose-300 border border-rose-800' : 'bg-amber-950 text-amber-300 border border-amber-800'}`}>
-                      {m.severity}
-                    </span>
-                  </div>
-                  <div className="font-mono text-slate-500">{m.code}</div>
-                  {m.definition && <div className="text-slate-400">{m.definition}</div>}
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <span className="px-2 py-0.5 rounded bg-slate-800 font-mono font-semibold">{m.count ?? 0}</span>
-                  <button onClick={async () => { await api.deleteFailureMode(m.id); await load(); }} className="text-slate-500 hover:text-rose-400">✕</button>
-                </div>
-              </div>
-            ))}
-          </div>
-
-          <div className="pt-3 border-t border-slate-800 space-y-2">
-            <div className="font-semibold">Create Custom Failure Mode</div>
-            <input value={name} onChange={e => setName(e.target.value)} placeholder="Failure mode name (e.g. Miscounts return shots)" className={FIELD} />
-            <div className="flex gap-2">
-              <input value={code} onChange={e => setCode(e.target.value)} placeholder="CODE (optional)" className="w-36 rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 font-mono" />
-              <select value={severity} onChange={e => setSeverity(e.target.value as Severity)} className="flex-1 rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5">
-                <option value="blocker">Blocker (fails Blocker Pass-All)</option>
-                <option value="tolerable">Tolerable (tracked separately)</option>
-              </select>
-            </div>
-            <textarea rows={2} value={definition} onChange={e => setDefinition(e.target.value)} placeholder="Clear binary Pass/Fail definition..." className={FIELD} />
-            <button onClick={handleAddMode} className="w-full py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-medium">
-              Add Failure Mode
-            </button>
-          </div>
-        </div>
-
-        {/* Right: Open Coding Notes & Tagging */}
-        <div className="lg:col-span-7 bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-3">
-          <h3 className="text-sm font-semibold">Open Coding Journals &amp; Trace Tagging ({notes.length})</h3>
-          {notes.length === 0 ? (
-            <div className="p-6 text-center text-slate-400">
-              No Open Coding notes yet. Label traces and jot observations in the Open Coding &amp; Review tab first.
-            </div>
+        <Section
+          flush
+          className="lg:col-span-5 lg:sticky lg:top-[4.5rem]"
+          title={`Failure modes (${modes.length})`}
+          description={
+            <>
+              <SeverityDot severity="blocker" /> blocker <span className="mx-1" /> <SeverityDot severity="tolerable" /> tolerable. Click one to see its responses.
+            </>
+          }
+        >
+          {modes.length === 0 ? (
+            <EmptyState title="No failure modes yet">Read your notes on the right first. When the same problem shows up a second time, give it a name.</EmptyState>
           ) : (
-            <div className="space-y-2.5 max-h-[600px] overflow-y-auto pr-1">
-              {notes.map(n => (
-                <div key={n.review_id} className={cx(INSET, 'space-y-2')}>
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <span className="font-semibold">{n.blind_alias}</span>
-                      <span className={`px-1.5 py-0.5 rounded font-mono uppercase ${n.verdict === 'fail' ? 'bg-rose-950 text-rose-300' : n.verdict === 'pass' ? 'bg-emerald-950 text-emerald-300' : 'bg-slate-800 text-slate-400'}`}>
-                        {n.verdict || 'unlabeled'}
-                      </span>
-                      {!n.code_eval_passed && (
-                        <span className="px-1.5 py-0.5 rounded bg-rose-950/70 text-rose-300 font-mono">Code Eval FAIL</span>
-                      )}
-                      {n.non_model_issue && (
-                        <span className="px-1.5 py-0.5 rounded bg-amber-950/70 text-amber-300">Non-Model Issue</span>
-                      )}
-                    </div>
-                  </div>
-                  <div className="text-slate-200">{n.open_coding_note || <span className="italic text-slate-500">(No journal text)</span>}</div>
-                  {n.annotations?.length > 0 && (
-                    <div className="flex flex-wrap gap-1.5">
-                      {n.annotations.map(a => (
-                        <span key={a.id} className="px-2 py-0.5 rounded bg-slate-900 border border-slate-700 text-slate-300">
-                          [{a.category}] "{a.selected_text.slice(0, 48)}"
+            <ul className="divide-y divide-line lg:max-h-[calc(100vh-11rem)] overflow-y-auto">
+              {modes.map(m => {
+                const on = filter === m.id;
+                const count = m.count ?? 0;
+                return (
+                  <li key={m.id} className={cx('px-4 py-2.5', on && 'bg-accent-tint')}>
+                    <button type="button" aria-pressed={on} onClick={() => setFilter(on ? 'all' : m.id)} className="w-full text-left">
+                      <span className="flex items-baseline justify-between gap-3">
+                        <span className="font-semibold">
+                          <SeverityDot severity={m.severity} /> <span className="sr-only">{m.severity}: </span>
+                          {m.name}
                         </span>
-                      ))}
-                    </div>
-                  )}
-                  <div className="flex flex-wrap gap-1.5 pt-1 border-t border-slate-800/80">
-                    {modes.map(m => {
-                      const active = n.failure_mode_ids.includes(m.id);
-                      return (
-                        <button
-                          key={m.id}
-                          onClick={() => toggleAssign(n.review_id, n.failure_mode_ids, m.id)}
-                          className={`px-2 py-0.5 rounded-full border transition ${
-                            active
-                              ? m.severity === 'blocker'
-                                ? 'bg-rose-900/60 border-rose-500 text-rose-100'
-                                : 'bg-amber-900/60 border-amber-500 text-amber-100'
-                              : 'bg-slate-900 border-slate-700 text-slate-400 hover:border-slate-500'
-                          }`}
-                        >
-                          {active ? '✓ ' : '+ '}{m.name}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              ))}
-            </div>
+                        <span className="font-semibold tabular-nums">{count}</span>
+                      </span>
+                      <span aria-hidden className="block mt-1.5 h-1 rounded-full bg-raised">
+                        <span className="block h-full rounded-full bg-accent-hover" style={{ width: `${(100 * count) / topCount}%` }} />
+                      </span>
+                    </button>
+                    {on && (
+                      <div className="mt-2 flex flex-wrap items-end justify-between gap-2">
+                        <p className="text-soft max-w-[48ch]">{m.definition || 'No definition yet.'}</p>
+                        <div className="flex gap-1">
+                          <Button size="sm" variant="ghost" onClick={() => setEditing(m)}>
+                            Edit
+                          </Button>
+                          <Button size="sm" variant="ghost" onClick={() => handleDelete(m)}>
+                            Delete
+                          </Button>
+                        </div>
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
           )}
-        </div>
+        </Section>
+
+        <section aria-label="Review notes" className="lg:col-span-7 min-w-0 space-y-3">
+          {notes.length === 0 ? (
+            <Card>
+              <EmptyState title="No review notes yet">Grade some responses on the Review page and write down what went wrong. Your notes show up here.</EmptyState>
+            </Card>
+          ) : (
+            <>
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-sm font-semibold mr-auto">
+                  Review notes ({shownNotes.length === notes.length ? notes.length : `${shownNotes.length} of ${notes.length}`})
+                </h2>
+                <Select
+                  aria-label="Which notes"
+                  className="w-auto! max-w-64"
+                  value={String(filter)}
+                  onChange={e => setFilter(['all', 'untagged'].includes(e.target.value) ? (e.target.value as NoteFilter) : Number(e.target.value))}
+                >
+                  <option value="all">All notes</option>
+                  <option value="untagged">Failed, not tagged yet</option>
+                  <optgroup label="Tagged with">
+                    {modes.map(m => (
+                      <option key={m.id} value={m.id}>
+                        {m.name}
+                      </option>
+                    ))}
+                  </optgroup>
+                </Select>
+                <input
+                  type="search"
+                  aria-label="Search notes"
+                  value={query}
+                  onChange={e => setQuery(e.target.value)}
+                  placeholder="Search notes"
+                  className={cx(FIELD, 'w-44!')}
+                />
+              </div>
+              {shownNotes.length === 0 ? (
+                <Card>
+                  <EmptyState title={filter === 'untagged' && !q ? 'Every failed response is tagged' : 'No note matches'} />
+                </Card>
+              ) : (
+                <Card className="divide-y divide-line">
+                  {shownNotes.map(n => (
+                    <NoteRow
+                      key={n.review_id}
+                      note={n}
+                      modes={modes}
+                      sessionName={sessions.find(s => s.id === n.session_id)?.name ?? ''}
+                      onToggle={fmId => toggleTag(n, fmId)}
+                    />
+                  ))}
+                </Card>
+              )}
+            </>
+          )}
+        </section>
       </div>
+
+      {editing !== null && <FailureModeForm mode={editing === 'new' ? null : editing} onSave={handleSaveMode} onClose={() => setEditing(null)} />}
+      {confirmDialog}
     </div>
+  );
+};
+
+/** One reviewed response: the note, its evidence, and its tags with a menu to add more. */
+const NoteRow: React.FC<{
+  note: TaxonomyNote;
+  modes: FailureModeData[];
+  sessionName: string;
+  onToggle: (fmId: number) => void;
+}> = ({ note: n, modes, sessionName, onToggle }) => {
+  const tagged = modes.filter(m => n.failure_mode_ids.includes(m.id));
+  const rest = modes.filter(m => !n.failure_mode_ids.includes(m.id));
+  return (
+    <article className="px-4 py-3 space-y-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <Badge tone={n.verdict ?? 'neutral'}>{n.verdict === 'pass' ? '✓ Pass' : n.verdict === 'fail' ? '✕ Fail' : 'Not graded'}</Badge>
+        {!n.code_eval_passed && <Badge tone="warn">Code check failed</Badge>}
+        {n.non_model_issue && <Badge>Not the model’s fault</Badge>}
+        <span className="text-muted min-w-0 truncate" title={sessionName}>
+          {n.blind_alias} · session #{n.session_id}
+        </span>
+      </div>
+      {n.open_coding_note ? <p className="text-sm text-pretty max-w-[78ch]">{n.open_coding_note}</p> : <p className="text-muted">No note written.</p>}
+      {n.annotations.length > 0 && (
+        <ul className="space-y-1">
+          {n.annotations.map(a => (
+            <li key={a.id} className="text-muted line-clamp-2" title={a.selected_text}>
+              <span className="text-soft font-medium">{a.category}:</span> “{a.selected_text}”
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="flex flex-wrap items-center gap-1.5">
+        {tagged.map(m => (
+          <span
+            key={m.id}
+            className={cx(
+              'inline-flex items-center gap-1 pl-2.5 pr-1 rounded-full border font-medium',
+              m.severity === 'blocker' ? 'bg-fail-tint border-fail text-fail-ink' : 'bg-warn-tint border-warn text-warn-ink'
+            )}
+          >
+            {m.name}
+            <button type="button" aria-label={`Remove tag ${m.name}`} title="Remove tag" onClick={() => onToggle(m.id)} className="w-5 h-5 rounded-full hover:bg-raised">
+              ✕
+            </button>
+          </span>
+        ))}
+        {rest.length > 0 && (
+          <Select aria-label="Add a failure mode" className="w-auto! max-w-56 py-0.5!" value="" onChange={e => onToggle(Number(e.target.value))}>
+            <option value="" disabled>
+              + Add tag
+            </option>
+            {rest.map(m => (
+              <option key={m.id} value={m.id}>
+                {m.name}
+              </option>
+            ))}
+          </Select>
+        )}
+      </div>
+    </article>
   );
 };

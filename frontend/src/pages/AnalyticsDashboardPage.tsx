@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { api } from '../api/client';
 import { ArchetypeMatrix } from '../components/analytics/ArchetypeMatrix';
 import { ErrorBreakdown } from '../components/analytics/ErrorBreakdown';
@@ -6,95 +6,171 @@ import { EvaluatorValidation } from '../components/analytics/EvaluatorValidation
 import { JudgeLab } from '../components/analytics/JudgeLab';
 import { MoveSelectionTable } from '../components/analytics/MoveSelectionTable';
 import { PassAllLeaderboard } from '../components/analytics/PassAllLeaderboard';
-import { AblationPanel } from '../components/analytics/stats';
-import { BUTTON_PRIMARY, BUTTON_SECONDARY, CARD, cx } from '../components/ui/primitives';
+import { AblationPanel, SplitPicker } from '../components/analytics/stats';
+import { Button, Card, EmptyState, Notice, PageHeader, buttonClass, cx } from '../components/ui/primitives';
 import { useLatest } from '../hooks/useLatest';
 import type { SessionAnalytics, SplitKey } from '../types';
+import { errorText } from '../utils/errors';
+import { humanize, plural, promptModeLabel } from '../utils/labels';
 
 interface Props {
-  sessionId: number | null;
+  sessionId: number;
+  view: string | undefined;
+  onView: (view: string) => void;
+  onOpenReview: () => void;
 }
 
-const HUMAN = { label: 'Human', metric: 'human_pass_rate' } as const;
-const CODE = { label: 'Code', metric: 'code_eval_pass_rate' } as const;
+const VIEWS = [
+  { id: 'overview', label: 'Overview' },
+  { id: 'failures', label: 'What goes wrong' },
+  { id: 'evaluators', label: 'Evaluators and judges' },
+  { id: 'comparisons', label: 'Prompts, boards, position types' },
+] as const;
 
-export const AnalyticsDashboardPage: React.FC<Props> = ({ sessionId }) => {
+export const AnalyticsDashboardPage: React.FC<Props> = ({ sessionId, view, onView, onOpenReview }) => {
   const [data, setData] = useState<SessionAnalytics | null>(null);
+  const [error, setError] = useState('');
   const [split, setSplit] = useState<SplitKey>('all');
   const latest = useLatest(sessionId);
 
-  useEffect(() => {
-    if (sessionId) latest(api.getSessionAnalytics(sessionId), setData).catch(() => {});
+  const load = useCallback(() => {
+    setError('');
+    latest(api.getSessionAnalytics(sessionId), setData).catch(err => setError(errorText(err)));
   }, [sessionId, latest]);
+  useEffect(load, [load]);
 
-  if (!sessionId || !data) {
+  if (error) {
     return (
-      <div className={cx(CARD, 'p-10 text-center text-xs text-slate-400')}>
-        Select or seed a review session to view Pass-All metrics, Failure Mode Pareto, and TPR/TNR validation.
-      </div>
+      <Notice tone="fail" title="Could not load the results" action={<Button variant="secondary" onClick={load}>Try again</Button>}>
+        {error}
+      </Notice>
     );
   }
+  if (!data) return <p className="py-10 text-center text-muted">Loading results…</p>;
+
+  const active = VIEWS.find(v => v.id === view)?.id ?? 'overview';
+  const hidden = data.identities_hidden;
+  const ungraded = data.total_traces - data.labeled_traces;
+  const reviewButton = <Button onClick={onOpenReview}>{hidden && ungraded === 0 ? 'Finalize on Review' : 'Continue grading'}</Button>;
+  const hiddenCard = (
+    <Card>
+      <EmptyState title="Hidden while the session is blind" action={reviewButton}>
+        Numbers per model would tell you which response came from where. Finalize the session on Review to see them.
+      </EmptyState>
+    </Card>
+  );
+  // Sections stay mounted while hidden, so a running judge and unsaved judge settings survive a switch.
+  const section = (id: (typeof VIEWS)[number]['id'], children: React.ReactNode) => (
+    <div hidden={active !== id} className="space-y-4">
+      {children}
+    </div>
+  );
 
   return (
-    <div className="space-y-4 text-xs">
-      <div className={cx(CARD, 'p-4 flex flex-wrap items-center justify-between gap-3')}>
-        <div>
-          <h2 className="text-sm font-semibold">5. Pass-All Analytics, TPR / TNR Validation &amp; Narrative Export</h2>
-          <p className="text-slate-400">
-            Session: <span className="text-slate-200 font-medium">{data.session_name}</span> · Labeled {data.labeled_traces}/{data.total_traces} traces · Non-Model Issues: {data.non_model_issue_count}
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          {data.identities_hidden ? (
-            <span
-              className="px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-slate-400"
-              title="Exports contain model identities. Finalize the blind session in Expert Review to export."
-            >
-              Exports unlock when this blind session is finalized
-            </span>
-          ) : (
+    <div className="space-y-4">
+      <PageHeader
+        title="Results"
+        actions={
+          !hidden && (
             <>
-              <a href={`/api/export/session/${sessionId}/narrative.md`} download={`error_analysis_report_${sessionId}.md`} className={BUTTON_PRIMARY}>
-                Export Narrative Report (.md)
+              <a href={`/api/export/session/${sessionId}/narrative.md`} download={`error_analysis_report_${sessionId}.md`} className={buttonClass('secondary')}>
+                Export report (.md)
               </a>
-              <a href={`/api/export/session/${sessionId}/json`} download={`eval_bundle_${sessionId}.json`} className={BUTTON_SECONDARY}>
-                JSON Bundle
+              <a href={`/api/export/session/${sessionId}/csv`} download={`eval_traces_${sessionId}.csv`} className={buttonClass('ghost')}>
+                CSV
               </a>
-              <a href={`/api/export/session/${sessionId}/csv`} download={`eval_traces_${sessionId}.csv`} className={BUTTON_SECONDARY}>
-                CSV Traces
+              <a href={`/api/export/session/${sessionId}/json`} download={`eval_bundle_${sessionId}.json`} className={buttonClass('ghost')}>
+                JSON
               </a>
             </>
-          )}
-        </div>
-      </div>
+          )
+        }
+      >
+        {data.labeled_traces} of {plural(data.total_traces, 'response')} graded
+        {data.non_model_issue_count > 0 && `, ${data.non_model_issue_count} marked as not the model’s fault`}.
+        {hidden && ' Exports unlock when the session is finalized.'}
+      </PageHeader>
 
-      {data.identities_hidden && (
-        <div className="bg-amber-950/40 border border-amber-800 text-amber-200 rounded-xl px-4 py-2.5">
-          <strong>Blind session in progress.</strong> Per-model leaderboard, ablations and the archetype matrix are hidden,
-          and disagreement rows carry no model, so grading stays blind. Code-check TPR/TNR, failure Pareto and judge
-          validation are shown model-free. Finalize the session in Expert Review to see everything.
-        </div>
+      {!hidden && ungraded > 0 && (
+        <Notice tone="warn" action={reviewButton}>
+          {data.labeled_traces === 0
+            ? 'Nothing is graded yet, so only the automatic numbers are filled in.'
+            : `${plural(ungraded, 'response')} not graded yet. Rates based on your verdicts cover the graded ones only.`}
+        </Notice>
       )}
 
-      <PassAllLeaderboard rows={data.leaderboard} />
-      <MoveSelectionTable leaderboard={data.leaderboard} />
-      <ErrorBreakdown failurePareto={data.failure_pareto} codeChecks={data.code_check_breakdown} />
-      <EvaluatorValidation matrix={data.evaluator_validation[split]} split={split} onSplit={setSplit} />
-      <JudgeLab sessionId={sessionId} failurePareto={data.failure_pareto} split={split} />
+      <nav aria-label="Result sections" className="flex gap-1 overflow-x-auto border-b border-line">
+        {VIEWS.map(v => (
+          <button
+            key={v.id}
+            type="button"
+            aria-current={active === v.id ? 'true' : undefined}
+            onClick={() => onView(v.id)}
+            className={cx(
+              'px-3 py-2 text-sm font-medium whitespace-nowrap border-b-2 -mb-px -outline-offset-2',
+              active === v.id ? 'border-accent-ink text-ink' : 'border-transparent text-muted hover:text-ink'
+            )}
+          >
+            {v.label}
+          </button>
+        ))}
+      </nav>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <AblationPanel title="Board Representation Ablation" rows={data.representation_ablation} name={r => r.board_rep} second={CODE} />
-        <AblationPanel
-          title="Prompt Mode Ablation (Position-Only vs. Engine-Grounded)"
-          rows={data.prompt_mode_ablation}
-          name={r => r.prompt_mode}
-          second={HUMAN}
-        />
-      </div>
-      {data.prompt_version_ablation.length > 1 && (
-        <AblationPanel title="Prompt Version Ablation" rows={data.prompt_version_ablation} name={r => r.prompt_label} second={CODE} />
+      {section(
+        'overview',
+        hidden ? (
+          hiddenCard
+        ) : (
+          <>
+            <PassAllLeaderboard rows={data.leaderboard} />
+            <MoveSelectionTable leaderboard={data.leaderboard} />
+          </>
+        )
       )}
-      <ArchetypeMatrix rows={data.archetype_matrix} />
+      {section('failures', <ErrorBreakdown failurePareto={data.failure_pareto} codeChecks={data.code_check_breakdown} />)}
+      {section(
+        'evaluators',
+        <>
+          <div className="flex flex-wrap items-center gap-3">
+            <SplitPicker split={split} onSplit={setSplit} />
+            <span className="text-muted">Dataset split used for all agreement numbers below</span>
+          </div>
+          <EvaluatorValidation matrix={data.evaluator_validation[split]} />
+          <JudgeLab sessionId={sessionId} gradedCount={data.labeled_traces} failurePareto={data.failure_pareto} split={split} />
+        </>
+      )}
+      {section(
+        'comparisons',
+        hidden ? (
+          hiddenCard
+        ) : (
+          <>
+            <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 items-start">
+              <AblationPanel
+                title="What the model sees"
+                description="Position only, or with the engine’s equities."
+                rows={data.prompt_mode_ablation}
+                name={r => promptModeLabel(r.prompt_mode)}
+              />
+              <AblationPanel
+                title="Board format"
+                description="How the position is written in the prompt."
+                rows={data.representation_ablation}
+                name={r => humanize(r.board_rep)}
+              />
+            </div>
+            {data.prompt_version_ablation.length > 1 && (
+              <AblationPanel
+                title="Prompt version"
+                description="All runs of each version together."
+                rows={data.prompt_version_ablation}
+                name={r => r.prompt_label}
+              />
+            )}
+            <ArchetypeMatrix rows={data.archetype_matrix} />
+          </>
+        )
+      )}
     </div>
   );
 };

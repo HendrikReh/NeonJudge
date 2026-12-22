@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../../api/client';
 import type { ProviderSettings } from '../../types';
-import { errorText } from '../../utils/errors';
-import { BUTTON_SECONDARY, CARD, FIELD, cx } from '../ui/primitives';
+import { plural } from '../../utils/labels';
+import { Badge, Button, Disclosure, FIELD, Field, cx } from '../ui/primitives';
+import { useNotify } from '../ui/toast';
 
 const CLOUD_KEYS = [
   { field: 'openai_api_key', label: 'OpenAI', configured: 'has_openai_key' },
@@ -14,15 +15,16 @@ const CLOUD_KEYS = [
 export const ProviderPanel: React.FC<{
   defaultOmlxUrl: string;
   onAddModel: (provider: string, modelId: string) => void;
-  onMessage: (msg: string) => void;
-}> = ({ defaultOmlxUrl, onAddModel, onMessage }) => {
+}> = ({ defaultOmlxUrl, onAddModel }) => {
+  const notify = useNotify();
+  const [discovering, setDiscovering] = useState(false);
   const [status, setStatus] = useState<ProviderSettings | null>(null);
   const [chosenUrl, setChosenUrl] = useState<string | null>(null);
   const url = chosenUrl ?? status?.omlx_base_url ?? defaultOmlxUrl;
   const [omlxKey, setOmlxKey] = useState('');
   const [cloudKeys, setCloudKeys] = useState<Partial<Record<(typeof CLOUD_KEYS)[number]['field'], string>>>({});
   const [models, setModels] = useState<string[]>([]);
-  const [reachable, setReachable] = useState<boolean | null>(null);
+  const [omlxError, setOmlxError] = useState<string | null>(null);
 
   useEffect(() => {
     api.getProviderSettings().then(setStatus).catch(() => {});
@@ -37,19 +39,16 @@ export const ProviderPanel: React.FC<{
   };
 
   const handleDiscover = async () => {
-    onMessage('Discovering local oMLX models...');
+    setDiscovering(true);
     try {
       await save({});
       const res = await api.discoverOmlxModels(url);
-      setReachable(res.reachable);
       setModels(res.models);
-      onMessage(
-        res.reachable
-          ? `Connected to oMLX (${res.models.length} model(s) discovered).`
-          : `oMLX not reachable at ${res.base_url} (${res.error}). Start oMLX locally or use Mock/Hyperscaler models.`
-      );
+      setOmlxError(res.reachable ? (res.models.length ? '' : 'Connected, but no model is loaded.') : `No answer from ${res.base_url}. Is oMLX running? (${res.error})`);
     } catch (err) {
-      onMessage(`oMLX discovery error: ${errorText(err)}`);
+      notify.error(err, 'Could not look up local models');
+    } finally {
+      setDiscovering(false);
     }
   };
 
@@ -57,61 +56,81 @@ export const ProviderPanel: React.FC<{
     try {
       await save(cloudKeys);
       setCloudKeys({});
-      onMessage('Provider settings saved for this local session.');
+      notify('API keys saved until the backend restarts.');
     } catch (err) {
-      onMessage(`Provider settings error: ${errorText(err)}`);
+      notify.error(err, 'Keys not saved');
     }
   };
 
   return (
-    <div className={cx(CARD, 'p-4 space-y-3')}>
-      <h3 className="text-sm font-semibold">Local oMLX (Apple Silicon) &amp; Hyperscaler Keys</h3>
-      <div className="space-y-1">
-        <label className="text-slate-400">oMLX OpenAI-Compatible Base URL</label>
-        <div className="flex gap-2">
-          <input value={url} onChange={e => setChosenUrl(e.target.value)} className="flex-1 rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 font-mono" />
-          <button onClick={handleDiscover} className="px-3 py-1.5 rounded-lg bg-sky-700 hover:bg-sky-600 text-white font-medium">
-            Discover
-          </button>
-        </div>
-        <input
-          type="password"
-          value={omlxKey}
-          onChange={e => setOmlxKey(e.target.value)}
-          placeholder={`oMLX API Key ${status?.has_omlx_key ? '(configured)' : '(optional)'}`}
-          className={FIELD}
-        />
-        {reachable !== null && (
-          <div className={reachable ? 'text-emerald-400' : 'text-amber-400'}>
-            {reachable ? `Online: ${models.length} model(s) found` : 'Offline (check oMLX port)'}
-          </div>
-        )}
+    <div className="space-y-4">
+      <div className="space-y-2">
+        <Field label="Local oMLX server">
+          <input value={url} onChange={e => setChosenUrl(e.target.value)} className={cx(FIELD, 'font-mono')} />
+        </Field>
+        <Button variant="secondary" disabled={discovering} onClick={handleDiscover}>
+          {discovering ? 'Looking…' : 'Find local models'}
+        </Button>
+        {omlxError && <p className="text-warn-ink">{omlxError}</p>}
         {models.length > 0 && (
-          <div className="flex flex-wrap gap-1.5 pt-1">
-            {models.map(mid => (
-              <button key={mid} onClick={() => onAddModel('omlx', mid)} className="px-2 py-0.5 rounded bg-slate-800 border border-slate-700 hover:border-sky-500 font-mono">
-                + {mid}
-              </button>
-            ))}
+          <div>
+            <p className="mb-1.5 text-muted">{plural(models.length, 'model')} found. Click to add to the run.</p>
+            <div className="flex flex-wrap gap-1.5">
+              {models.map(mid => (
+                <Button key={mid} variant="secondary" size="sm" className="whitespace-normal! break-all text-left" onClick={() => onAddModel('omlx', mid)}>
+                  + {mid}
+                </Button>
+              ))}
+            </div>
           </div>
         )}
       </div>
 
-      <div className="grid grid-cols-1 gap-2 pt-2 border-t border-slate-800">
+      <ul className="space-y-1.5 pt-3 border-t border-line">
         {CLOUD_KEYS.map(({ field, label, configured }) => (
-          <input
-            key={field}
-            type="password"
-            value={cloudKeys[field] ?? ''}
-            onChange={e => setCloudKeys({ ...cloudKeys, [field]: e.target.value })}
-            placeholder={`${label} API Key ${status?.[configured] ? '(configured)' : ''}`}
-            className={FIELD}
-          />
+          <li key={field} className="flex items-center justify-between gap-2">
+            {label}
+            {status && <Badge tone={status[configured] ? 'pass' : 'neutral'}>{status[configured] ? 'Key set' : 'No key'}</Badge>}
+          </li>
         ))}
-        <button onClick={handleSave} className={cx(BUTTON_SECONDARY, 'font-medium')}>
-          Save Provider Config
-        </button>
-      </div>
+      </ul>
+      <Disclosure summary="Add or change API keys">
+        <form
+          className="space-y-2.5"
+          onSubmit={e => {
+            e.preventDefault();
+            void handleSave();
+          }}
+        >
+          <p className="text-muted">Keys go to your local backend only and are never shown again.</p>
+          <KeyField label="oMLX (optional)" isSet={status?.has_omlx_key} value={omlxKey} onChange={setOmlxKey} />
+          {CLOUD_KEYS.map(({ field, label, configured }) => (
+            <KeyField
+              key={field}
+              label={label}
+              isSet={status?.[configured]}
+              value={cloudKeys[field] ?? ''}
+              onChange={key => setCloudKeys({ ...cloudKeys, [field]: key })}
+            />
+          ))}
+          <Button type="submit" variant="secondary">
+            Save keys
+          </Button>
+        </form>
+      </Disclosure>
     </div>
   );
 };
+
+const KeyField: React.FC<{ label: string; isSet?: boolean; value: string; onChange: (key: string) => void }> = ({ label, isSet, value, onChange }) => (
+  <Field label={label}>
+    <input
+      type="password"
+      autoComplete="off"
+      value={value}
+      onChange={e => onChange(e.target.value)}
+      placeholder={isSet ? 'Set. Type to replace it' : 'Paste the key'}
+      className={FIELD}
+    />
+  </Field>
+);

@@ -1,48 +1,83 @@
 import React from 'react';
 import type { SessionAnalytics } from '../../types';
-import { CARD, cx } from '../ui/primitives';
+import { SeverityDot } from '../review/ResponseCard';
+import { Section } from '../ui/primitives';
 
-/** Failure-mode counts from Axial Coding next to the pass rate of each deterministic check. */
+/** One labelled bar; `share` is its length in percent. */
+const BarRow: React.FC<{ label: React.ReactNode; title?: string; value: React.ReactNode; share: number }> = ({ label, title, value, share }) => (
+  <li title={title}>
+    <div className="flex items-baseline justify-between gap-3">
+      <span>{label}</span>
+      <span className="tabular-nums whitespace-nowrap">{value}</span>
+    </div>
+    <div aria-hidden className="mt-1 h-1.5 rounded-full bg-raised">
+      <div className="h-full rounded-full bg-accent-hover" style={{ width: `${share}%` }} />
+    </div>
+  </li>
+);
+
+/** How often each failure mode was tagged, next to how often each deterministic check failed. */
 export const ErrorBreakdown: React.FC<{
   failurePareto: SessionAnalytics['failure_pareto'];
   codeChecks: SessionAnalytics['code_check_breakdown'];
-}> = ({ failurePareto, codeChecks }) => (
-  <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-    <div className={cx(CARD, 'lg:col-span-6 p-4 space-y-2.5')}>
-      <h3 className="text-sm font-semibold">Emergent Failure Mode Pareto (Axial Coding Counts)</h3>
-      {failurePareto.length === 0 ? (
-        <div className="text-slate-500">No failure modes defined yet.</div>
-      ) : (
-        failurePareto.map(fm => (
-          <div key={fm.id} className="p-2.5 rounded-lg bg-slate-950 border border-slate-800 flex items-center justify-between gap-2">
-            <div>
-              <span className="font-semibold">{fm.name}</span>
-              <span className={`ml-2 px-1.5 py-0.5 rounded font-mono ${fm.severity === 'blocker' ? 'bg-rose-950 text-rose-300' : 'bg-amber-950 text-amber-300'}`}>
-                {fm.severity}
-              </span>
-            </div>
-            <span className="font-mono font-bold text-sm">{fm.count}</span>
-          </div>
-        ))
-      )}
-    </div>
+}> = ({ failurePareto, codeChecks }) => {
+  const top = Math.max(1, ...failurePareto.map(fm => fm.count));
+  const tagged = failurePareto.filter(fm => fm.count > 0);
+  const checks = [...codeChecks].sort((a, b) => a.pass_rate - b.pass_rate);
+  return (
+    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+      <Section
+        title="Failure modes you tagged"
+        description={
+          <>
+            Most frequent first. <SeverityDot severity="blocker" /> blocker <SeverityDot severity="tolerable" /> tolerable
+          </>
+        }
+      >
+        {tagged.length === 0 ? (
+          <p className="text-muted">
+            {failurePareto.length === 0 ? 'No failure modes defined yet.' : 'No response in this session is tagged with a failure mode yet.'}
+          </p>
+        ) : (
+          <ul className="space-y-3">
+            {tagged.map(fm => (
+              <BarRow
+                key={fm.id}
+                title={fm.code}
+                label={
+                  <>
+                    <SeverityDot severity={fm.severity} /> <span className="sr-only">{fm.severity}: </span>
+                    {fm.name}
+                  </>
+                }
+                value={<strong className="font-semibold">{fm.count}</strong>}
+                share={(100 * fm.count) / top}
+              />
+            ))}
+          </ul>
+        )}
+      </Section>
 
-    <div className={cx(CARD, 'lg:col-span-6 p-4 space-y-2.5')}>
-      <h3 className="text-sm font-semibold">Deterministic Code-Based Checks Drilldown</h3>
-      {codeChecks.map(chk => (
-        <div key={chk.id} className="p-2.5 rounded-lg bg-slate-950 border border-slate-800 flex items-center justify-between gap-2">
-          <div>
-            <div className="font-mono font-semibold text-slate-200">{chk.id}</div>
-            <div className="text-slate-400">{chk.name}</div>
-          </div>
-          <div className="text-right font-mono">
-            <span className={chk.pass_rate === 100 ? 'text-emerald-400 font-bold' : 'text-rose-400 font-bold'}>
-              {chk.pass_rate}%
-            </span>
-            <div className="text-slate-500">{chk.passed}/{chk.total}</div>
-          </div>
-        </div>
-      ))}
+      <Section title="Code checks" description="Share of responses that passed each automatic check, weakest first.">
+        <ul className="space-y-3">
+          {checks.map(chk => (
+            <BarRow
+              key={chk.id}
+              title={chk.id}
+              label={chk.name}
+              value={
+                <>
+                  <strong className="font-semibold">{chk.pass_rate}%</strong>{' '}
+                  <span className="text-muted">
+                    {chk.passed}/{chk.total}
+                  </span>
+                </>
+              }
+              share={chk.pass_rate}
+            />
+          ))}
+        </ul>
+      </Section>
     </div>
-  </div>
-);
+  );
+};
