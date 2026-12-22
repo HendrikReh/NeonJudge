@@ -60,6 +60,7 @@ test -s site/index.html
 | `test_analysis_helpers.py` & `test_export_target.py` | Compact candidate storage (`resulting_board` reconstruction from `steps`) and consistent target-move fallback in CSV exports |
 | `test_config_and_api_meta.py` | `backend/neonjudge.toml` loading + env overrides (`__`), `GET /api/meta` contract, restricted CORS origins, and externalized judge prompt files |
 | `test_cross_site_guard.py` | Cross-site browser requests (`Sec-Fetch-Site`, foreign or `null` `Origin`) refused with `HTTP 403` before any outbound call; configured origins, the Vite proxy and non-browser clients still served; the stored oMLX key sent only to the configured `omlx_base_url` |
+| `test_review_findings.py` | Failure-mode deletion untags reviews, `NaN` candidate repair, cube shown in the vision PNG, fallback contrast for imported traces, `HTTP 422` for unknown enum values |
 | `test_db_isolation.py` | Verifies `pytest` and FastAPI lifespan never touch `backend/data/neonjudge.db` |
 
 ### Frontend (`frontend/src/components/` — 25 Vitest tests)

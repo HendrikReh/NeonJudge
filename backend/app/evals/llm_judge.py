@@ -232,7 +232,7 @@ def build_judge_user_prompt(
     sections.append("## Trace to Evaluate")
     sections.append(f"- Match Context: {match_ctx}")
     sections.append(f"- Cube & Match Stakes (authoritative): {cube_stakes}")
-    sections.append(f"- Dice Roll: {pos.dice} | Target Best Move: {target} | Contrast Move: {item.contrast_move or 'N/A'}")
+    sections.append(f"- Dice Roll: {pos.dice} | Target Best Move: {target} | Contrast Move: {item.resolved_contrast or 'N/A'}")
     if board is not None:
         sections.append(
             "- Canonical Board State (player-on-roll moves 24 -> 1, home board 1-6, bar 25; "

@@ -5,6 +5,7 @@ from __future__ import annotations
 import csv
 import io
 import json
+from typing import get_args
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import PlainTextResponse
@@ -14,7 +15,7 @@ from ..blinding import require_identities_visible
 from ..db.database import get_db
 from ..db.models import Benchmark, BenchmarkItem, FailureMode, Match, Position
 from ..db.queries import session_with_traces_or_404
-from ..db.schemas import BundleImportRequest
+from ..db.schemas import BundleImportRequest, DatasetSplit, ItemFraming, Severity
 from ..engine.analysis import compact_candidates, expand_candidates
 from ..engine.board import BoardState
 from ..evals.llm_judge import summarize_session_judge_runs
@@ -263,6 +264,15 @@ def import_benchmark_bundle(req: BundleImportRequest, db: Session = Depends(get_
     b_data = req.bundle.get("benchmark")
     if not b_data:
         raise HTTPException(status_code=400, detail="Bundle missing 'benchmark' object")
+
+    for label, allowed, key, default in (
+        ("failure_modes", Severity, "severity", "blocker"),
+        ("items", ItemFraming, "framing_mode", "contrast"),
+        ("items", DatasetSplit, "dataset_split", "dev"),
+    ):
+        for row in b_data.get(label, []):
+            if row.get(key, default) not in get_args(allowed):
+                raise HTTPException(status_code=422, detail=f"{label}: unknown {key} {row[key]!r}")
 
     bm = Benchmark(name=b_data.get("name", "Imported Benchmark"), description=b_data.get("description", ""))
     db.add(bm)

@@ -43,11 +43,6 @@ def serialize_item(item: BenchmarkItem) -> dict:
 def _serialize_export_input(item: BenchmarkItem) -> dict:
     pos_data = _serialize_position(item.position)
     dice_pair = item.position.dice_pair or (0, 0)
-    candidates = pos_data["candidates"]
-    target = item.resolved_target
-    contrast = item.contrast_move
-    if not contrast and len(candidates) >= 2:
-        contrast = next((c["move"] for c in candidates if c["move"] != target), None)
     return {
         "benchmark_item_id": item.id,
         "dataset_split": item.dataset_split,
@@ -60,15 +55,15 @@ def _serialize_export_input(item: BenchmarkItem) -> dict:
         "crawford": pos_data["crawford"],
         "cube_value": pos_data["cube_value"],
         "cube_owner": pos_data["cube_owner"],
-        "target_move": target,
-        "contrast_move": contrast,
+        "target_move": item.resolved_target,
+        "contrast_move": item.resolved_contrast,
         "recorded_move": pos_data["recorded_move"],
         "best_move": pos_data["best_move"],
         "equity_loss": pos_data["equity_loss"],
         "archetype_tags": json.loads(item.archetype_tags_json or "[]"),
         "gold_checklist": json.loads(item.gold_checklist_json or "[]"),
         "board": pos_data["board"],
-        "candidates": candidates,
+        "candidates": pos_data["candidates"],
     }
 
 
@@ -154,23 +149,19 @@ def add_benchmark_item(benchmark_id: int, req: BenchmarkItemCreate, db: Session 
     get_or_404(db, Benchmark, benchmark_id, "Benchmark")
     pos = get_or_404(db, Position, req.position_id, "Position")
 
-    candidates = json.loads(pos.candidates_json or "[]")
-    target = req.target_move or pos.best_move or pos.recorded_move
-    contrast = req.contrast_move
-    if not contrast and len(candidates) >= 2:
-        contrast = next((c["move"] for c in candidates if c["move"] != target), None)
-
     item = BenchmarkItem(
         benchmark_id=benchmark_id,
-        position_id=req.position_id,
+        position=pos,
         framing_mode=req.framing_mode,
         dataset_split=req.dataset_split,
-        target_move=target,
-        contrast_move=contrast,
+        target_move=req.target_move,
+        contrast_move=req.contrast_move,
         archetype_tags_json=json.dumps(req.archetype_tags),
         gold_checklist_json=json.dumps([g.model_dump() for g in req.gold_checklist]),
         expert_reference_note=req.expert_reference_note,
     )
+    item.target_move = item.resolved_target
+    item.contrast_move = item.resolved_contrast
     db.add(item)
     db.commit()
     db.refresh(item)

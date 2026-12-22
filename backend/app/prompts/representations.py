@@ -135,6 +135,7 @@ def render_board_representation(
         png_path = render_board_png(
             board=board,
             output_dir=out_dir,
+            cube_label=cube_label,
             dice=dice,
             match_label=match_label,
             arrows=steps,

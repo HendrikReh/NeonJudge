@@ -32,7 +32,7 @@ The FastAPI backend exposes interactive OpenAPI docs at `http://127.0.0.1:8001/d
 }
 ```
 
-- `reveal_policy` is `per_position` (default) or `strict_blind`; `seed` is optional and fixes the per-position alias shuffle.
+- `reveal_policy` is `per_position` (default) or `strict_blind` (anything else returns `HTTP 422`); `seed` is optional and fixes the per-position alias shuffle.
 - `run_ids` (optional) limits the session to responses from those experiment runs, so errored, cancelled or obsolete runs stay out of review. Omit it (or send `null`) to review every run of the benchmark.
 - `HTTP 422` when `run_ids` is an empty list, or when none of the listed runs has a response for this benchmark (for example IDs from another benchmark). Nothing is created in either case.
 

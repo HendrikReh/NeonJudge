@@ -20,6 +20,7 @@ from app.db.models import (
     LLMResponse,
     Match,
     Position,
+    InlineAnnotation,
     ResponseReview,
     ReviewSession,
 )
@@ -28,7 +29,11 @@ from app.engine.board import BoardState
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "backend" / "scripts"))
 
-from export_databricks_capstone import export_databricks_capstone, sanitize_json_obj  # noqa: E402
+from export_databricks_capstone import (  # noqa: E402
+    PlayerAnonymizer,
+    export_databricks_capstone,
+    sanitize_json_obj,
+)
 
 
 def _build_fixture_db(db_path: Path) -> None:
@@ -71,7 +76,7 @@ def _build_fixture_db(db_path: Path) -> None:
         db.add(pos)
         db.flush()
 
-        bm = Benchmark(name="Test Benchmark", description="Capstone test")
+        bm = Benchmark(name="Test Benchmark", description="From AliceReal")
         db.add(bm)
         db.flush()
 
@@ -82,6 +87,9 @@ def _build_fixture_db(db_path: Path) -> None:
             dataset_split="train",
             target_move="8/5 6/5",
             contrast_move="24/23 13/10",
+            # Quotes a file whose match is no longer in the database.
+            expert_reference_note="Blunder from Zoë - CarolReal 13pt Backgammon Studio 2025.xg: on roll",
+            gold_checklist_json=json.dumps([{"id": "c1", "text": "Zoë missed the 5-point"}]),
         )
         db.add(item)
         db.flush()
@@ -162,6 +170,11 @@ def _build_fixture_db(db_path: Path) -> None:
         )
         db.add_all([rev1, rev2])
         db.flush()
+        db.add(
+            InlineAnnotation(
+                review_id=rev1.id, selected_text="BobReal", category="Clear Coaching", comment="alicereal's plan"
+            )
+        )
 
         jr1 = LLMJudgeRun(
             session_id=sess1.id,
@@ -254,3 +267,62 @@ def test_export_databricks_capstone_batches_and_anonymization(tmp_path: Path):
     ).read_text(encoding="utf-8")
     assert "/Users/secret" not in resp_line
     assert "/Volumes/workspace/neonjudge_raw/board_renders/" in resp_line
+
+
+HANDLES = ("AliceReal", "BobReal", "CarolReal", "Zoë", "DaveReal", "ErinReal")
+
+
+def _files_naming_a_player(out_dir: Path) -> list[str]:
+    hits = []
+    for path in out_dir.rglob("*"):
+        blob = path.name.lower().encode() + (path.read_bytes().lower() if path.is_file() else b"")
+        # Also look for the \\uXXXX form that JSON uses for non-ASCII letters.
+        if any(h.lower().encode() in blob or json.dumps(h.lower())[1:-1].encode() in blob for h in HANDLES):
+            hits.append(path.name)
+    return hits
+
+
+def _sample_dir(tmp_path: Path) -> Path:
+    sample_dir = tmp_path / "samples"
+    sample_dir.mkdir()
+    (sample_dir / "DaveReal - ErinReal 13pt Backgammon Studio 2025.xg").write_bytes(b"xg DaveReal")
+    return sample_dir
+
+
+def test_anonymized_export_names_no_player_anywhere(tmp_path: Path):
+    _build_fixture_db(tmp_path / "test.db")
+    out_dir, sample_dir = tmp_path / "export", _sample_dir(tmp_path)
+
+    # An earlier export with names leaves .xg copies behind; the anonymized one must clear them.
+    export_databricks_capstone(
+        tmp_path / "test.db", out_dir, anonymize_players=False, render_boards=False, sample_dir=sample_dir
+    )
+    assert _files_naming_a_player(out_dir)
+    own_file = out_dir / "volumes/xg_matches/notes.txt"
+    own_file.write_text("mine")
+
+    manifest = export_databricks_capstone(tmp_path / "test.db", out_dir, render_boards=False, sample_dir=sample_dir)
+    assert _files_naming_a_player(out_dir) == []
+    assert manifest["xg_files_with_player_names"] == 0
+    assert own_file.exists()
+
+
+def test_xg_files_in_an_anonymized_export_are_declared(tmp_path: Path):
+    _build_fixture_db(tmp_path / "test.db")
+    manifest = export_databricks_capstone(
+        tmp_path / "test.db",
+        tmp_path / "export",
+        render_boards=False,
+        copy_sample_xg=True,
+        sample_dir=_sample_dir(tmp_path),
+    )
+    assert manifest["xg_files_with_player_names"] == 1
+
+
+def test_redaction_leaves_ordinary_words_alone():
+    names = PlayerAnonymizer()
+    names.alias("Al")
+    names.alias("On Roll")  # placeholder used by the seeded benchmarks
+    assert names.redact_text("Also, Al is on roll.") == "Also, Player_01 is on roll."
+    row = {"model_id": "al-7b", "response_text": "al"}
+    assert names.redact_row(row) == {"model_id": "al-7b", "response_text": "Player_01"}

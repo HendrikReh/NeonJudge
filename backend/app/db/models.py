@@ -109,6 +109,16 @@ class BenchmarkItem(Base):
         """The move an experiment prompts and scores: curated target, else engine best, else the recorded play."""
         return self.target_move or self.position.best_move or self.position.recorded_move
 
+    @property
+    def resolved_contrast(self) -> Optional[str]:
+        """The move the target is compared with: curated contrast, else the first other engine candidate."""
+        if self.contrast_move:
+            return self.contrast_move
+        candidates = json.loads(self.position.candidates_json or "[]")
+        if len(candidates) < 2:
+            return None
+        return next((c["move"] for c in candidates if c["move"] != self.resolved_target), None)
+
 
 class FailureMode(Base):
     """Emergent failure taxonomy categories discovered during Axial Coding."""

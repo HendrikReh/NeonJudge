@@ -181,7 +181,7 @@ def create_review_session(req: ReviewSessionCreate, db: Session = Depends(get_db
         benchmark_id=req.benchmark_id,
         name=req.name,
         blind_mode=req.blind_mode,
-        reveal_policy=req.reveal_policy if req.reveal_policy in ("per_position", "strict_blind") else "per_position",
+        reveal_policy=req.reveal_policy,
         seed=seed,
     )
     db.add(session)
@@ -306,6 +306,12 @@ def update_review(review_id: int, req: ReviewUpdateRequest, db: Session = Depend
     if req.non_model_issue is not None:
         rev.non_model_issue = req.non_model_issue
     if req.failure_mode_ids is not None:
+        known = {
+            fid for (fid,) in db.query(FailureMode.id).filter(FailureMode.benchmark_id == rev.session.benchmark_id)
+        }
+        unknown = sorted(set(req.failure_mode_ids) - known)
+        if unknown:
+            raise HTTPException(status_code=422, detail=f"Failure modes not in this benchmark: {unknown}")
         rev.failure_mode_ids_json = json.dumps(req.failure_mode_ids)
     if req.checked_concepts is not None:
         rev.checked_concepts_json = json.dumps(req.checked_concepts)

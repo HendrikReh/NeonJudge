@@ -189,7 +189,7 @@ def build_checkerplay_prompt(
             diff_str = f" ({c['diff']:+.3f})" if c.get("diff") is not None and c.get("rank", 1) > 1 else " (Best)"
             wgb = ""
             if c.get("win_pct") is not None:
-                wgb = f" | Win {c['win_pct']:.1f}%, Gammon {c.get('gammon_pct', 0.0):.1f}%, BG {c.get('bg_pct', 0.0):.1f}%"
+                wgb = f" | Win {c['win_pct']:.1f}%, Gammon {c.get('gammon_pct') or 0.0:.1f}%, BG {c.get('bg_pct') or 0.0:.1f}%"
             engine_lines.append(f"{c.get('rank', 1)}. {c['move']:16s} Eq: {eq_str}{diff_str}{wgb}")
         sections.extend(engine_lines)
 
