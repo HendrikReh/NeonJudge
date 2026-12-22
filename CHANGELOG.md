@@ -6,8 +6,23 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-22
+
+Reworked interface, three new deterministic code checks, OpenAI reasoning-model support, an MLX LoRA distillation pipeline, and fixes from a full codebase review, including the oMLX key leak and blind-review leaks.
+
+> **Comparing with v0.3.0 results:** Code checks and the LLM-as-Judge prompt changed. Stored responses keep the checks they were saved with, so Pass-All and judge rates of older runs are not directly comparable with new ones. Repeat the runs, and the judge runs, you want to compare.
+
+### Upgrade Notes
+- Unknown values for closed settings such as `reveal_policy`, `dataset_split` or `severity` now return `HTTP 422` (`NeonJudge-azw.8`).
+- Requests from other web origins are refused with `HTTP 403`; add your frontend's origin to `cors_origins` if it is not served from a default one (`#38`).
+- Scripts that import names from the `app.db`, `app.engine`, `app.evals`, `app.prompts` or `app.runners` packages must import from their modules (`NeonJudge-azw.31`).
+- Run `npm install` and `pip install -e ".[dev]"` again after updating.
+
 ### Added
-- **Choose Runs for a Review Session (`#43`):** `POST /api/reviews/sessions` accepts `run_ids` (added in `#35`) to review only those runs' responses; it is now documented (API reference and review guide, including both `HTTP 422` cases), and **Start Blinded Open Coding Session** has a **Runs to review** list with completed runs ticked by default. Failed session creation now shows its error instead of doing nothing.
+- **Bar Entry, Hit and Dance Checks (`#65`):** `CODE_BAR_ENTRY_OK`, `CODE_HIT_ROLLS_OK` and `CODE_DANCE_ROLLS_OK` compare explicit counts for the opponent's next roll with the legal replies. They run on generated and imported responses and in the LoRA training filter, which brings the total to 9 checks. Claims that cannot be assessed are named in the check details.
+- **OpenAI GPT-5, GPT-6 and o-Series Models (`#57`):** These models now get the request they accept: `max_completion_tokens` instead of `max_tokens`, no `temperature`, and `reasoning_effort` when set. LLM-as-Judge runs accept `effort` too.
+- **MLX LoRA Distillation Pipeline (`NeonJudge-3t7`, `#58`):** `backend/scripts/lora_distill.py` extracts training positions from `.xg` matches, filters teacher responses and writes `mlx-lm` training files. An offline audit excludes complete holdout matches, and every example is checked against the token limit before anything is written.
+- **Choose Runs for a Review Session (`#35`, `#43`):** `POST /api/reviews/sessions` accepts `run_ids` to review only those runs' responses, documented in the API reference and review guide. On **Experiments**, tick the runs to review before starting a session. Failed session creation now shows its error instead of doing nothing.
 - **Reason for Failed Runs (`NeonJudge-azw.12`):** A run that stopped on an internal error only said `failed`. The error is now logged and shown in the Experiment Runs table with API keys redacted. It is hidden while a blind session covers the run, and cleared on resume.
 - **Linters in CI (`NeonJudge-azw.27`):** `ruff check` for the backend and ESLint with the React hook rules for the frontend run in CI.
 
@@ -26,8 +41,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Smaller Pages (`NeonJudge-azw.25`, `.26`):** The Analytics and Experiment Runner pages are split into section components, and unused code and the unused `lucide-react` package are gone. A failed oMLX discovery or provider save now shows its error.
 - **Counts in SQL (`NeonJudge-azw.29`):** The match, benchmark and session lists no longer load every row to count it, and creating a review session reads only response ids.
 - **Leaner Packages and Docs (`NeonJudge-azw.31`, `.32`):** `app.db`, `app.engine`, `app.evals`, `app.prompts` and `app.runners` no longer re-export names; import from their modules. The finished implementation plan and hardcoded test counts are removed from the handbook.
+- **Current Model Prices (`#54`):** Added GPT-6, GPT-5.4 mini, Gemini 3.1, 3.8 and 4, and Claude Opus 5.6 prices, checked on 2026-12-22. Gemini thinking tokens are now billed at the output rate. Stored costs are unchanged.
+- **Higher Judge Token Limit (`#37`):** The default `max_tokens` for judge calls rises from 1,024 to 4,096.
 
 ### Fixed
+- **Judge Misreading the Cube and Match Score (`#53`):** The judge prompt now states what a single game, gammon and backgammon are worth to each side, and when a gammon is impossible, instead of only the cube value.
+- **Unplayable Steps in `MOVE:` Lines (`#40`):** In blind move selection, steps that could not be played were skipped, so `MOVE: 8/5 6/5 4/3` on a 3-1 scored as the best play. Any unplayable or unreadable step now makes the choice illegal.
+- **Correct Explanations Failing Code Checks (`#34`, `#37`):** Escaped hit markers (`6/2\*`), `6/6` home-board fractions, point pairs such as "12/11 checkers", moves described as blocked, rolls such as "5-2 plays 4/off", and pips lost to a hit no longer count as errors.
 - **Half-Written Board Images (`NeonJudge-azw.6`):** Parallel calls could read a vision PNG while it was still being written. Images now appear only when complete.
 - **Duplicate Failure-Mode Suggestions (`NeonJudge-azw.10`):** Cluster suggestions used other codes than the seeded taxonomy for the same error. They now point at the benchmark's existing mode; shot-counting errors became their own suggestion, `SHOT_MATH`. Stored codes are unchanged.
 - **Wrong Crawford and Match Length in `.bgf` Imports (`NeonJudge-azw.11`):** Both now come from the move's XGID when it has one.
@@ -106,7 +126,8 @@ First feature-complete release of the local-first Backgammon LLM Checkerplay Eva
 - Blinded Open Coding review workflow (`PASS`/`FAIL`, Open Coding journal, inline span annotations, keyboard shortcuts), Axial Coding taxonomy studio, deterministic code checks, Pass-All leaderboard, TPR/TNR validation, and Narrative Markdown / JSON / CSV exports.
 - Zensical GitHub Pages handbook and GitHub Actions CI (`ci.yml`, `docs.yml`).
 
-[Unreleased]: https://github.com/HendrikReh/NeonJudge/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/HendrikReh/NeonJudge/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/HendrikReh/NeonJudge/releases/tag/v0.4.0
 [0.3.0]: https://github.com/HendrikReh/NeonJudge/releases/tag/v0.3.0
 [0.2.0]: https://github.com/HendrikReh/NeonJudge/releases/tag/v0.2.0
 [0.1.0]: https://github.com/HendrikReh/NeonJudge/commits/main
