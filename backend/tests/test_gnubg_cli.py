@@ -18,6 +18,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
 from app.db.database import Base, get_db
+from app.db.models import Match, Position
 from app.engine.board import BoardState
 from app.engine.gnubg_cli import (
     analyze_position_with_gnubg,
@@ -85,6 +86,19 @@ MIXED_PLY_AND_CUBELESS_STDOUT = """\
 DANCING_STDOUT = """\
 GNU Backgammon 1.08.003 20261117
 There are no legal moves.
+"""
+
+
+# `hint` answers with a cube analysis instead of a move list when no dice are set
+CUBE_ANALYSIS_STDOUT = """\
+Cube analysis
+2-ply cubeless equity +0.076
+  0.525 0.149 0.007 - 0.475 0.125 0.005
+Cubeful equities:
+1. No double           +0.105
+2. Double, pass        +1.000  (+0.895)
+3. Double, take        -0.171  (-0.276)
+Proper cube action: No double, take (23.6%)
 """
 
 
@@ -172,6 +186,20 @@ def test_parse_forced_bar_entry_mixed_formats_and_dancing():
     assert dance[0]["move"] == "Cannot move"
     assert dance[0]["equity"] is None
     assert dance[0]["resulting_board"]["points"] == b_dance.points
+
+
+@pytest.mark.parametrize(
+    ("stdout", "detail"),
+    [
+        ("", "the output was empty"),
+        ("GNU Backgammon 1.08.003\n1. 13/10 13/9 equity 0.006\n\n", "1. 13/10 13/9 equity 0.006"),
+        (CUBE_ANALYSIS_STDOUT, "Proper cube action"),
+    ],
+)
+def test_parse_unreadable_output_raises_instead_of_inventing_moves(stdout, detail):
+    with pytest.raises(RuntimeError, match="Could not read any moves") as exc_info:
+        parse_gnubg_hint_output(stdout, BoardState.opening(), (4, 3))
+    assert detail in str(exc_info.value)
 
 
 def test_normalize_xgid_for_gnubg_handles_turn_dice_and_prefix():
@@ -334,3 +362,73 @@ def test_analyze_gnubg_endpoint_matches_equivalent_move_notation(tmp_path):
                 assert body["equity_loss"] == 0.006
     finally:
         app.dependency_overrides.pop(get_db, None)
+
+
+def test_analyze_gnubg_endpoint_keeps_stored_analysis_when_output_is_unreadable(tmp_path):
+    """Unreadable gnubg output answers 503 and leaves the earlier analysis alone; dancing is still stored."""
+    b_dance = BoardState.from_point_maps(
+        you={6: 14},
+        opp={19: 2, 20: 2, 21: 2, 22: 2, 23: 2, 24: 2, 1: 3},
+        you_bar=1,
+    )
+    eng = create_engine(f"sqlite:///{tmp_path / 'test_gnubg_unreadable.db'}", connect_args={"check_same_thread": False})
+    Base.metadata.create_all(bind=eng)
+    TestSession = sessionmaker(autocommit=False, autoflush=False, bind=eng)
+
+    def make_position(board: BoardState, dice: tuple[int, int], **analysis) -> Position:
+        return Position(
+            xgid=encode_xgid(board, dice=dice),
+            board_json=json.dumps(board.to_dict()),
+            dice=f"{dice[0]}-{dice[1]}",
+            **analysis,
+        )
+
+    xg_analysis = {
+        "recorded_move": "24/20 13/10",
+        "best_move": "24/21 13/9",
+        "equity_loss": 0.012,
+        "candidates_json": json.dumps([{"rank": 1, "move": "24/21 13/9", "equity": 0.021, "diff": 0.0}]),
+        "analysis_source": "xg_rollout",
+    }
+    with TestSession() as db:
+        match = Match(filename="m.xg", format="xg")
+        match.positions = [
+            make_position(BoardState.opening(), (4, 3), **xg_analysis),
+            make_position(b_dance, (6, 1), recorded_move="Cannot move"),
+        ]
+        db.add(match)
+        db.commit()
+        analyzed_id, dance_id = (p.id for p in match.positions)
+
+    def override_get_db():
+        with TestSession() as db:
+            yield db
+
+    def analyze(client: TestClient, position_id: int, stdout: str):
+        proc = subprocess.CompletedProcess(args=["gnubg"], returncode=0, stdout=stdout, stderr="")
+        with patch("app.engine.gnubg_cli.is_gnubg_available", return_value=True), patch(
+            "app.engine.gnubg_cli.subprocess.run", return_value=proc
+        ):
+            return client.post(f"/api/matches/positions/{position_id}/analyze-gnubg?ply=2")
+
+    app.dependency_overrides[get_db] = override_get_db
+    try:
+        with TestClient(app) as client:
+            res = analyze(client, analyzed_id, "GNU Backgammon 1.08.003\nsomething unexpected\n")
+            assert res.status_code == 503
+            assert "Could not read any moves" in res.json()["detail"]
+            with TestSession() as db:
+                stored = db.get(Position, analyzed_id)
+                assert {field: getattr(stored, field) for field in xg_analysis} == xg_analysis
+
+            res = analyze(client, analyzed_id, OPENING_43_PLY2_STDOUT)
+            assert res.status_code == 200
+            assert res.json()["best_move"] == "13/10 13/9"
+            assert res.json()["analysis_source"] == "gnubg_2ply"
+
+            res = analyze(client, dance_id, DANCING_STDOUT)
+            assert res.status_code == 200
+            assert res.json()["best_move"] == "Cannot move"
+    finally:
+        app.dependency_overrides.pop(get_db, None)
+        eng.dispose()
