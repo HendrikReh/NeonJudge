@@ -2,7 +2,7 @@ import React, { useEffect, useRef } from 'react';
 import type { ResponseReviewData, ReviewSessionDetail } from '../../types';
 import { plural } from '../../utils/labels';
 import { Badge, Button, Card, Checkbox, FIELD, ProgressBar, SegmentedControl, cx } from '../ui/primitives';
-import { type PositionStatus, positionStatus, type ReviewSort } from './reviewState';
+import { gradingHint, type PositionStatus, positionStatus, type ReviewSort } from './reviewState';
 
 export type ReviewLayout = 'focus' | 'stack' | 'two-up';
 export type ProseRenderMode = 'rendered' | 'raw';
@@ -28,7 +28,8 @@ export const ReviewHeader: React.FC<{
   onOpenRank: () => void;
 }> = ({ session, itemIdx, onPosition, onOpenRank }) => {
   const block = session.items[itemIdx];
-  const { labeled_traces: graded, total_traces: total, open_coding_target: target } = session;
+  const { labeled_traces: graded, total_traces: total } = session;
+  const hint = gradingHint(session);
   const strip = useRef<HTMLOListElement>(null);
   useEffect(() => {
     strip.current?.children[itemIdx]?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
@@ -42,9 +43,9 @@ export const ReviewHeader: React.FC<{
             {graded} of {total} graded
           </span>
           <ProgressBar value={graded} max={total} label="Responses graded" className="flex-1 max-w-72" />
-          {graded < target && (
+          {hint && (
             <span className="text-muted whitespace-nowrap" title="Reading this many responses is usually enough to see which failures recur.">
-              {total < target ? 'Grade them all to see patterns' : `Aim for at least ${target}`}
+              {hint}
             </span>
           )}
         </div>
