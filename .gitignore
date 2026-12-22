@@ -11,6 +11,7 @@ backend/data/*.db-shm
 backend/data/renders/*.png
 backend/data/lora_pilot/
 backend/data/lora_distill/
+backend/data/databricks_export/
 .env
 
 # Node / Frontend

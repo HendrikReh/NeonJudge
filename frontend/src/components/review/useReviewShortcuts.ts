@@ -14,6 +14,13 @@ interface Handlers {
   focusNote: (reviewId: number) => void;
 }
 
+/** True for a plain key press outside form fields; Cmd/Ctrl/Alt combinations (Cmd+F, Cmd+P) belong to the browser. */
+export function isShortcutEvent(e: Pick<KeyboardEvent, 'target' | 'metaKey' | 'ctrlKey' | 'altKey'>): boolean {
+  if (e.metaKey || e.ctrlKey || e.altKey) return false;
+  const tag = (e.target as HTMLElement | null)?.tagName || '';
+  return tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT';
+}
+
 /**
  * Keyboard-first grading flow (Hamel: P/F/N/E keep the reviewer in flow).
  * P/F verdict · N/→ next · ← previous · E journal · B/A board view · V arrows · O orientation · R rank · Esc close.
@@ -28,8 +35,7 @@ export function useReviewShortcuts(h: Handlers) {
       h.onActivate(h.queue[(idx + delta + h.queue.length) % h.queue.length].review_id);
     };
     const onKey = (e: KeyboardEvent) => {
-      const tag = (e.target as HTMLElement)?.tagName || '';
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (!isShortcutEvent(e)) return;
       const k = e.key.toLowerCase();
       if (k === 'p' && h.activeReview) h.onVerdict(h.activeReview, 'pass');
       else if (k === 'f' && h.activeReview) h.onVerdict(h.activeReview, 'fail');
