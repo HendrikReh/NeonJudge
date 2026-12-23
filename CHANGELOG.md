@@ -6,6 +6,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Documentation
+- **Stop, Restart and Update (`NeonJudge-qcm`):** The user guide now explains how to stop, restart and update NeonJudge and what stopping the backend affects. The README and handbook link to it, and all of them give `http://localhost:5173` as the frontend address, because `127.0.0.1` does not open on some Macs.
+
 ## [0.4.1] - 2026-12-22
 
 Two fixes: code checks no longer fail three kinds of correct text, and Review drops its grading hint once there is nothing left to grade.

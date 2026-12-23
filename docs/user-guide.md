@@ -13,18 +13,49 @@ python3 -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
 python -m app.main
 
-# Terminal 2 — Frontend Studio (http://127.0.0.1:5173)
+# Terminal 2 — Frontend Studio (http://localhost:5173)
 cd frontend
 npm install
 npm run dev
 ```
 
-Open `http://127.0.0.1:5173` in your browser. If you just want to try the full workflow in 60 seconds without configuring any model API key, click **Load demo workspace** on the empty **Positions** page (or under **Help**).
+Open `http://localhost:5173` in your browser. (Use `localhost`: on some Macs the frontend does not answer on `127.0.0.1`.) If you just want to try the full workflow in 60 seconds without configuring any model API key, click **Load demo workspace** on the empty **Positions** page (or under **Help**).
 
 The six pages in the top bar follow the workflow from left to right. Pick the **Eval set** and **Review session** in the bar below it; the choice is kept in the address, so a reload or a bookmark brings you back to the same place.
 
 !!! tip "Port configuration"
     NeonJudge defaults to backend port `8001` so it will not collide with a local oMLX server on `8000` (while `backend/app/config.py`'s fallback `OMLX_BASE_URL` is `http://127.0.0.1:8080/v1`, override `OMLX_BASE_URL=http://127.0.0.1:8000/v1` in `backend/.env` or on the **Experiments** page for `:8000` oMLX setups). Override backend/frontend ports via `BACKEND_PORT` in `backend/.env` and `VITE_BACKEND_PORT` (or `VITE_API_TARGET`) when running Vite.
+
+### Stop, restart and update
+
+**Stop:** Press `Ctrl+C` in each of the two terminals. Your matches, grades and results stay in `backend/data/neonjudge.db`. Three things do not survive stopping the backend:
+
+- Experiment runs in progress stop. They show as **Interrupted** after the next start, and **Resume run** generates only the missing responses.
+- LLM judge runs in progress are lost, because they are saved only when complete. Start them again.
+- API keys and server addresses entered on the **Experiments** page are forgotten. Put them in `backend/.env` to keep them.
+
+**Start again:** The installation steps are not needed a second time.
+
+```bash
+# Terminal 1 — Backend
+cd backend
+source .venv/bin/activate
+python -m app.main
+
+# Terminal 2 — Frontend
+cd frontend
+npm run dev
+```
+
+**Update:** Stop both servers and read the upgrade notes in the [changelog](https://github.com/HendrikReh/NeonJudge/blob/main/CHANGELOG.md). To keep a backup, copy the `backend/data/` folder. Then run this from the `NeonJudge` folder and start both servers again:
+
+```bash
+git pull
+backend/.venv/bin/pip install -e "backend[dev]"
+npm --prefix frontend install
+```
+
+The backend adds new database columns by itself when it starts. To see which version is running, open `http://127.0.0.1:8001/docs`; the number is next to the title.
 
 ---
 
