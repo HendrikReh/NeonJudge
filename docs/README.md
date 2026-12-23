@@ -53,6 +53,8 @@ npm run dev
 
 Open `http://localhost:5173` and click **Load demo workspace** — or load **Real tournament blunders** under **Sample sets…** on the **Positions** page — to walk through the complete blinded **Open Coding → Axial Coding → Pass-All & TPR/TNR** loop.
 
+Press `Ctrl+C` in each terminal to stop. See [Stop, restart and update](user-guide.md#stop-restart-and-update) for starting again and installing a new version.
+
 ## Run automated verification
 
 ```sh

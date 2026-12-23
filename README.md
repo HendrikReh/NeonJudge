@@ -97,7 +97,9 @@ npm install
 npm run dev
 ```
 
-Defaults to `http://127.0.0.1:5173` proxying `/api` to `http://127.0.0.1:8001` (override via `VITE_PORT`, `VITE_BACKEND_PORT`, or `VITE_API_TARGET`). Open `http://localhost:5173` and click **Load demo workspace** (or load **Real tournament blunders** under **Sample sets…** on the **Positions** page) to walk through the complete blinded **Open Coding → Axial Coding → Pass-All & TPR/TNR** loop immediately.
+Defaults to `http://localhost:5173` proxying `/api` to `http://127.0.0.1:8001` (override via `VITE_PORT`, `VITE_BACKEND_PORT`, or `VITE_API_TARGET`). Open `http://localhost:5173` and click **Load demo workspace** (or load **Real tournament blunders** under **Sample sets…** on the **Positions** page) to walk through the complete blinded **Open Coding → Axial Coding → Pass-All & TPR/TNR** loop immediately.
+
+Press `Ctrl+C` in each terminal to stop. See [Stop, restart and update](docs/user-guide.md#stop-restart-and-update) for starting again and installing a new version.
 
 ### 3. Connect Local oMLX (Apple Silicon) or Hyperscalers
 
