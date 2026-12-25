@@ -80,8 +80,17 @@ _SKIP = re.compile(
     r"\b(?:if|would|could|might|hypothetically|not|never|instead of|rather than|before|"
     r"cannot hit|about|roughly|approximately|at most|at least \d+|wenn|nicht|etwa|ungefähr)\b"
 )
-_COMPARISON = re.compile(r"\b(?:versus|vs|compared (?:to|with)|rather than|instead of|whereas|while|against the other play)\b")
+_COMPARISON = re.compile(
+    r"\b(?:versus|vs|compared (?:to|with)|rather than|instead of|whereas|while|"
+    r"than (?:after|with)|against the other play)\b"
+)
 _SPECIFIC = re.compile(r"^\s*(?:rolls?\s+)?(?:from the bar alone|against (?:the|your) \d|on (?:the|your) \d|that hit the)\b")
+
+
+def _without_asides(text: str) -> str:
+    # Preserve move repetitions such as 13/7(2) and the clause containing
+    # the number itself (its parentheses straddle the split).
+    return re.sub(r"\([^()]*\b(?:compared (?:to|with)|versus|vs)\b[^()]*\)", " ", text)
 
 
 def _event(m: re.Match, before: str, after: str) -> str | None:
@@ -125,7 +134,7 @@ def _plain(text: str) -> str:
     return re.sub(r"[\\*_'\x60]", "", text.lower().replace("’", "'")).replace("cant ", "cannot ")
 
 
-def _plays(
+def legal_reply_boards(
     board: BoardState, dice: tuple[int, int], target: str, contrast: str | None,
 ) -> Iterator[tuple[str, tuple[int, ...]]]:
     """Do not derive facts from partial, malformed or illegal candidate moves."""
@@ -139,7 +148,7 @@ def _plays(
             continue
         if not after.you_on_board or not after.opp_on_board:
             continue
-        yield _plain(play), points
+        yield play, points
 
 
 _CHECK = {"entry": ENTRY, "both": ENTRY, "hit": HIT, "double_hit": HIT, "dance": DANCE}
@@ -155,7 +164,7 @@ def reply_checks(
     text = _plain(text)
     if not _COUNT.search(text) and not _FALSE_BLOCK.search(text):
         return checked
-    plays = dict(_plays(board, dice, target, contrast))
+    plays = {_plain(p): pts for p, pts in legal_reply_boards(board, dice, target, contrast)}
     if _plain(target) not in plays:
         return checked
     patterns = {p: re.compile(r"(?<![\w/])" + re.escape(p) + r"(?![\w/])") for p in plays}
@@ -173,9 +182,14 @@ def reply_checks(
             last = m.end()
             if not kind:
                 continue
-            # A trailing "versus ... after <play>" belongs to the second
-            # count. Ignore other moves named beyond the comparison.
-            clause = _COMPARISON.split(sentence[:m.start()])[-1] + " " + _COMPARISON.split(after)[0]
+            # A parenthetical comparison modifies the aside, not the following
+            # count. A play named beyond the next count belongs to that count.
+            prefix = _without_asides(sentence[:m.start()])
+            suffix = _without_asides(after)
+            next_count = _COUNT.search(suffix)
+            if next_count:
+                suffix = suffix[:next_count.start()]
+            clause = _COMPARISON.split(prefix)[-1] + " " + _COMPARISON.split(suffix)[0]
             scoped = [p for p, pat in patterns.items() if pat.search(clause)]
             scope = scoped or ([parent] if parent and not _COMPARISON.search(sentence) else list(plays))
             # With no clear referent require a contradiction for every plausible move.

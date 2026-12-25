@@ -36,12 +36,14 @@ from ..db.schemas import LLMJudgeRunRequest
 from ..db.serializers import utc_iso
 from ..engine.board import BoardState
 from ..prompts.representations import format_point_list
-from ..prompts.templates import format_match_label
+from ..prompts.templates import CHOOSE_MOVE, format_match_label
 from ..runners.base import LLMCallResult
 from ..runners.orchestrator import call_with_retry
 from ..runners.registry import call_provider
 from .failure_modes import canonical_code
 from .metrics import ConfusionMatrices, normalize_split
+from .reply_rolls import legal_reply_boards, reply_counts
+from .scoring import score_response
 
 _JUDGE_PROMPT_DIR = Path(__file__).resolve().parent.parent / "prompts" / "judge"
 
@@ -185,21 +187,59 @@ def format_cube_stakes(
     return " | ".join(parts)
 
 
+def _race(board: BoardState) -> str:
+    if board.pip_diff == 0:
+        return "race tied"
+    direction = "lead" if board.pip_diff < 0 else "trail"
+    return f"you {direction} by {abs(board.pip_diff)} pips"
+
+
+def format_reply_facts(
+    board: BoardState, dice: tuple[int, int], target: str, contrast: str | None, *, overall: bool = True,
+) -> str:
+    """Ground both plays in the same legal replies used by the numeric checks."""
+    lines = []
+    for move, points in legal_reply_boards(board, dice, target, contrast):
+        after = BoardState(list(points))
+        counts = reply_counts(points)
+        blots = [i for i in range(1, 25) if points[i] == 1]
+        role = "target" if move == target else "contrast"
+        lines.append(f"After {role} {move} ({_race(after)}, your blots {blots})")
+        lines.append(format_point_list(after))
+        events = []
+        if counts.entry is not None:
+            faces = [i for i in range(1, 7) if points[i] < 2]
+            events.extend([f"open entry faces {faces}", f"enter {counts.entry}/36", f"dance {counts.dance}/36"])
+            if counts.both is not None:
+                events.append(f"enter at least two {counts.both}/36")
+        events.extend([f"hit any blot {counts.hit}/36", f"hit at least two {counts.double_hit}/36"])
+        lines.append("- Opponent next roll: " + ", ".join(events))
+    if not lines:
+        return ""
+    guidance = (
+        "Authoritative legal replies (36 ordered rolls, counted once per event). "
+        "Entry means at least one enters. Dance means none enters. "
+        "Hits cover all your blots together, including indirect hits. "
+        "Do not apply these totals to a single blot or add overlapping events. "
+        "Use the supplied race margins and counts for the corresponding move. "
+        "Do not invent missing counts."
+    )
+    if overall:
+        guidance += " " + _judge_template("grounding").template
+    return "\n".join([guidance, *lines])
+
+
 def build_judge_user_prompt(
     rev: ResponseReview,
     few_shot_examples: list[dict],
+    *,
+    overall: bool = True,
 ) -> str:
     """Build the per-trace user prompt for the LLM judge including train-only few-shot examples."""
     resp = rev.response
     item = resp.benchmark_item
     pos = item.position
     board_dict = json.loads(pos.board_json)
-    code_eval = json.loads(resp.code_eval_json or "{}")
-    failed_checks = [
-        f"{c['id']}: {c['details']}"
-        for c in code_eval.get("checks", [])
-        if not c.get("passed")
-    ]
     checklist = json.loads(item.gold_checklist_json or "[]")
     target = item.resolved_target
     match_ctx = format_match_label(pos.match_length, pos.away_player, pos.away_opp, pos.crawford)
@@ -246,10 +286,25 @@ def build_judge_user_prompt(
     sections.append(f"- Archetype Tags: {', '.join(json.loads(item.archetype_tags_json or '[]')) or 'None'}")
     if checklist:
         sections.append("- Gold Key Concepts: " + " | ".join(c.get("text", "") for c in checklist))
-    sections.append(
-        "- Deterministic Code Checks: "
-        + ("ALL PASSED" if resp.code_eval_passed else "; ".join(failed_checks) or "FAILED")
-    )
+    dice = pos.dice_pair
+    if board is not None and dice and all(1 <= die <= 6 for die in dice) and target:
+        sections.append(f"- Before the roll: {_race(board)}")
+        facts = format_reply_facts(board, dice, target, item.resolved_contrast, overall=overall)
+        if facts:
+            sections.append(facts)
+        # Re-evaluation must not echo archived false alarms or change the trace.
+        checks = score_response(
+            board=board,
+            dice=dice,
+            candidates=json.loads(pos.candidates_json or "[]"),
+            target_move=target,
+            contrast_move=item.resolved_contrast,
+            framing=CHOOSE_MOVE if resp.move_choice_json else item.framing_mode,
+            text=resp.response_text,
+        ).code_eval
+        warnings = [f"{c['id']}: {c['details']}" for c in checks["checks"] if not c["passed"]]
+        if warnings:
+            sections.append("- Automated flags (verify in context before grading): " + "; ".join(warnings))
     sections.append("")
     sections.append("### Candidate LLM Explanation:")
     sections.append(resp.response_text.strip() or "(Empty response)")
@@ -412,7 +467,7 @@ async def execute_llm_judge_run(db: Session, req: LLMJudgeRunRequest) -> LLMJudg
             continue
         if req.labeled_only and rev.verdict is None:
             continue
-        targets.append((rev, build_judge_user_prompt(rev, few_shot)))
+        targets.append((rev, build_judge_user_prompt(rev, few_shot, overall=failure_mode is None)))
 
     # Calls run side by side under the provider's concurrency limit, with the experiment runner's retries.
     results = await asyncio.gather(

@@ -16,7 +16,7 @@ from ..engine.moves import (
     parse_move_notation,
     validate_move_step,
 )
-from .reply_rolls import REPLY_CHECKS, reply_checks
+from .reply_rolls import REPLY_CHECKS, legal_reply_boards, reply_checks
 
 # Every deterministic check, in report order: (id, display name).
 CODE_CHECKS: tuple[tuple[str, str], ...] = (
@@ -49,6 +49,7 @@ def _summary(checks: list[dict]) -> dict:
     }
 
 
+_PIP_SPEND_RE = re.compile(r"(?i)\b(?:invest(?:ing|s|ed)?|spend(?:ing|s)?|spent|us(?:e|ing))\s+$")
 PIP_CLAIM_RE = re.compile(r"(?i)\b(\d{2,3})\s*pips?\b")
 
 # Pip-race direction claims (used by CODE_PIP_DIRECTION_OK to catch PIP_RACE_FLIP errors)
@@ -514,6 +515,13 @@ def run_code_checks(
     for pm in PIP_CLAIM_RE.finditer(text):
         claimed = int(pm.group(1))
         if claimed >= 20 and claimed not in valid_pips:
+            # Movement cost is not a race total. Require the exact distance
+            # actually used on a complete play (oversize bear-offs can differ).
+            if target_move and _PIP_SPEND_RE.search(text[:pm.start()]) and any(
+                board.you_pips - BoardState(list(points)).you_pips == claimed
+                for _, points in legal_reply_boards(board, dice, target_move, contrast_move)
+            ):
+                continue
             # Allow single-checker bar-hit penalty distances ("costs you 24 pips" from the 1-pt)
             if claimed <= 25 and _HIT_PIP_LOSS_BEFORE_RE.search(text[max(0, pm.start() - 40):pm.start()]):
                 continue

@@ -12,6 +12,7 @@ from app.engine.board import BoardState
 from app.evals.llm_judge import (
     build_judge_user_prompt,
     format_cube_stakes,
+    format_reply_facts,
     parse_judge_json,
     select_train_few_shot_examples,
 )
@@ -367,5 +368,54 @@ def test_judge_user_prompt_includes_authoritative_cube_stakes(tmp_path):
             assert "- Cube & Match Stakes (authoritative):" in prompt
             assert "single (8 pts < 12-away) does NOT win match" in prompt
             assert "gammon (16 pts >= 12-away) WINS match" in prompt
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_judge_grounding_keeps_plays_and_events_separate():
+    board = BoardState.from_point_maps({p: 2 for p in range(1, 7)}, {23: 2}, opp_bar=1)
+    facts = format_reply_facts(board, (6, 5), "6/off 6/1", "6/off 5/off")
+    first, second = facts.split("After contrast")
+    assert "After target" in first and "open entry faces [6]" in first
+    assert "enter 11/36" in first and "dance 25/36" in first and "hit any blot 0/36" in first
+    assert "open entry faces [5, 6]" in second and "your blots [5, 6]" in second
+    assert "hit any blot 20/36" in second and "hit at least two 2/36" in second
+    assert "you trail by 2 pips" in first
+
+
+def test_judge_pip_lead_after_hit_and_no_speculation_on_incomplete_play():
+    board = BoardState.from_point_maps({11: 1}, {6: 1, 24: 1})
+    facts = format_reply_facts(board, (5, 4), "11/6* 6/2", "11/6*")
+    assert "you lead by 24 pips" in facts
+    assert "After contrast" not in facts
+    assert not format_reply_facts(board, (5, 4), "11/6*", None)
+
+def test_judge_rechecks_archives_without_mutating_or_retargeting_a_blind_choice(tmp_path):
+    import json
+
+    client, TestSession = _make_test_client(tmp_path)
+    try:
+        sess_id = client.post("/api/seed-demo").json()["session_id"]
+        with TestSession() as db:
+            rev = db.get(ReviewSession, sess_id).reviews[0]
+            resp = rev.response
+            item = resp.benchmark_item
+            board = BoardState.from_point_maps({p: 2 for p in range(1, 7)}, {23: 2}, opp_bar=1)
+            item.position.board_json = json.dumps({"points": board.points})
+            item.position.candidates_json = "[]"
+            item.position.dice = "6-5"
+            item.target_move, item.contrast_move = "6/off 6/1", "6/off 5/off"
+            archived = '{"checks":[{"id":"CODE_PIP_MATH_OK","passed":false,"details":"old flag"}]}'
+            resp.code_eval_json, resp.code_eval_passed = archived, False
+            resp.move_choice_json = '{"chosen":"6/off 5/off"}'
+            resp.response_text = "MOVE: 6/off 5/off\nThe opponent dances on 25/36."
+            prompt = build_judge_user_prompt(rev, [])
+            assert "old flag" not in prompt and "CODE_TARGET_MENTIONED" not in prompt
+            assert "CODE_DANCE_ROLLS_OK" in prompt and "expected 16/36" in prompt
+            assert "After target" in prompt and "After contrast" in prompt
+            assert "A legal hit need not be the best reply" in prompt
+            targeted = build_judge_user_prompt(rev, [], overall=False)
+            assert "After target" in targeted and "central coaching argument" not in targeted
+            assert resp.code_eval_json == archived and not resp.code_eval_passed
     finally:
         app.dependency_overrides.clear()

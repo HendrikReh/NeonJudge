@@ -31,7 +31,7 @@ Before spending time aligning an LLM-as-a-Judge, objective backgammon rules are 
 | `CODE_NO_ILLEGAL_MOVE` | Every player move token (`24/21`, `8/5*`, `bar/22`) obeys opponent blocking, bar entry, bear-off rules, and dice distances (ignoring opponent-perspective and hypothetical-roll clauses). |
 | `CODE_NO_GHOST_CHECKER` | No move starts from a point with zero player checkers. |
 | `CODE_TARGET_MENTIONED` | The explanation explicitly addresses the target checkerplay (token-level check). |
-| `CODE_PIP_MATH_OK` | Any explicit whole-board pip count claim matches canonical before/after pip values. |
+| `CODE_PIP_MATH_OK` | Checks explicit race totals against canonical before/after values. A stated pip investment can describe the distance actually moved in a complete play. |
 | `CODE_PIP_DIRECTION_OK` | Catches `PIP_RACE_FLIP` inversions (e.g., claiming you are behind/in a deficit when canonical pips are strictly lower both before and after the move, with opponent-subject and conditional guards). |
 | `CODE_BAR_ENTRY_OK` | Opponent rolls entering at least one checker, or two when explicitly claimed. Only points 1–6 can block entry. |
 | `CODE_HIT_ROLLS_OK` | Rolls with at least one legal hit, or hits on both blots when explicitly claimed. |
@@ -41,7 +41,7 @@ The reply checks in `backend/app/evals/reply_rolls.py` inspect explicit counts s
 
 For each legal target or alternative, NeonJudge flips the board to the opponent’s perspective and tests full legal replies. The 21 dice pairs count as 36 outcomes. Each double has weight one and each other pair has weight two. A roll counts once per event even if several plays hit. Entry uses the number of open faces. With two checkers on the bar, both enter only when both dice are open.
 
-A number that can refer to either play fails only if it contradicts every applicable count. The checks skip uncertain wording such as hypothetical rolls and odds for a specific blot. The details distinguish verified counts from cases with no recognized claim. A pass means no detected contradiction. Historical traces retain their stored checks. For comparisons, re-evaluate archived text separately with the same check version and inspect the original input facts before attributing an error to a model.
+When matching a roll count to a play, the checks skip comparisons in parentheses and stop at the next count or comparison. A number that can refer to either play fails only if it contradicts every applicable count. The checks skip uncertain wording such as hypothetical rolls and odds for a specific blot. The details distinguish verified counts from cases with no recognized claim. A pass means no detected contradiction. Historical traces retain their stored checks. For comparisons, re-evaluate archived text separately with the same check version and inspect the original input facts before attributing an error to a model.
 
 Failed code checks automatically float likely-failing traces to the top of the review queue (**Sort: Code-Eval Failed First**).
 
@@ -73,5 +73,6 @@ For semantic or coaching failure modes that deterministic code checks cannot det
 
 - **Strictly binary JSON verdicts (`PASS` / `FAIL`)** targeting either a specific emergent `FailureMode` or overall coaching quality — never 1–5 Likert scores.
 - **Anti-leakage calibration:** Few-shot examples are drawn exclusively from human-labeled `train` traces so `dev` and `test` TPR/TNR measurements remain unbiased. The example reviews themselves are left out of the judged set, so `train` and `all` exclude them too.
-- **Canonical board grounding:** Every judge prompt includes the point-by-point board state, canonical pips, match score, Gold Key Concepts, and code-check outcomes.
+- **Canonical board grounding:** The judge sees the starting position, race and match stakes. For each verifiable, nonterminal target and contrast play, the prompt shows the resulting checker distribution, race margin, blots, legal hitting rolls and, when applicable, open entry faces, entries and dances. Hitting rolls cover every exposed checker together. A claim about a specific blot needs separate evidence. For overall quality, the judge distinguishes the probability of a legal hit from its strategic cost and checks whether a factual error undermines the central explanation. Targeted failure-mode grading keeps the same computed facts and uses its own rubric.
+- **Regrading archives:** Given a board, roll and target, the judge prompt flags contradictions using the current scoring logic, including the model’s own choice for blind move selection. The judge must verify each flag in context. This leaves historical code results and previous verdicts intact. Compare models under the same prompt and check revision.
 - **Combined validation & exports:** Tracks both standalone **Judge TPR/TNR** and **Combined (Code + Judge) TPR/TNR**, plus FP/FN disagreements, persisted in SQLite and included in Narrative Markdown, JSON, and CSV exports.

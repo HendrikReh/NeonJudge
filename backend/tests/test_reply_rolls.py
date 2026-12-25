@@ -202,3 +202,31 @@ def test_unrelated_negation_in_prefix_does_not_hide_claim():
         "6/off 6/1. Consider the risk, not the race: the opponent has 19 hitting rolls out of 36."
     ) == {HIT}
     assert not failures("6/off 6/1. The opponent does not have 19 hitting rolls out of 36.")
+
+
+@pytest.mark.parametrize("statement", [
+    "While 6/off 6/1 leaves no blots (compared to two with 6/off 5/off), the opponent has 0 hitting rolls out of 36.",
+    "They can hit on 0 of 36 rolls, fewer than after 6/off 5/off.",
+    "It gives the opponent 0 hitting rolls out of 36, a reduction from the 20 out of 36 after 6/off 5/off.",
+])
+def test_comparison_does_not_transfer_another_plays_count(statement):
+    assert checks(statement)[HIT]["passed"]
+    assert HIT in failures(statement.replace(" 0 ", " 19 "))
+
+
+def test_comparison_does_not_hide_explicitly_swapped_counts():
+    assert HIT in failures(
+        "6/off 6/1 leaves a gap (compared to two with 6/off 5/off) and gives the opponent 20 hitting rolls out of 36."
+    )
+    assert HIT in failures("They can hit on 0 of 36 rolls after 6/off 5/off.")
+
+
+def test_pip_investment_is_not_a_pip_total():
+    board = BoardState.from_point_maps({15: 4, 6: 3}, {21: 4})
+    def agrees(claim):
+        summary = run_code_checks(board, (5, 5), "15/10(4)", f"15/10(4). {claim}")
+        return next(c["passed"] for c in summary["checks"] if c["id"] == "CODE_PIP_MATH_OK")
+
+    assert agrees("Investing 20 pips into the outfield.")
+    assert not agrees("Investing 21 pips into the outfield.")
+    assert not agrees("You have 20 pips left.")
