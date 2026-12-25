@@ -332,8 +332,9 @@ def render_mlx_lora_config(
     """Render a conservative MLX LoRA YAML config sized for a 64 GB Apple Silicon Mac.
 
     MLX's Adam skips bias correction by default, which makes the first 100 updates 3-6x
-    larger than ``learning_rate``. The first Gemma pilot ran that way without warmup and
-    wrote gibberish after three updates. Schedules count optimizer updates, not iterations.
+    larger than ``learning_rate``. Correcting this delayed the first Gemma pilot's early
+    collapse into gibberish but did not prevent it. Schedules count optimizer updates, not
+    iterations.
     """
     updates = max(iters // GRAD_ACCUMULATION_STEPS, 1)
     warmup = max(updates // 10, 1)
