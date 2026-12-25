@@ -232,7 +232,9 @@ python backend/scripts/lora_distill.py audit \
   --xg-dir sample_data --out backend/data/lora_pilot/manifest.json
 ```
 
-In the bundled corpus, eight of nine matches contribute dev/test positions. Of the 16 remaining candidates, two overlap known benchmark items. The other 14 come from a single match. This audit is for review only. The formatter refuses it. Collect independent matches and freeze disjoint train, validation and test sources before generating labels. Check external suite archives separately. The legacy extraction filter checks only position identity, and the formatter's random validation fraction cannot ensure match separation.
+In the bundled corpus, eight of nine matches contribute dev/test positions. Of the 16 remaining candidates, two overlap known benchmark items. The other 14 come from a single match. This audit is for review only. The formatter refuses it. Collect independent matches and freeze disjoint train, validation and test sources before generating labels. Check external suite archives separately. The legacy extraction filter checks only position identity. Use a frozen manifest for match-level evaluation.
+
+A frozen manifest stores a top-level `match_splits` object mapping each pseudonymous match ID to `train` or `valid`. Set each item's `source_match` to that ID and its `dataset_split` to the corresponding group. Include both partitions. Keep test matches in the separate benchmark. The formatter validates the full mapping before filtering, rejects conflicting IDs and shared board layouts, and ignores `--valid-ratio` for frozen data. A failed answer is dropped from its original group. Only the legacy single-pool format uses a position-level validation fraction.
 
 1. **Extract positions from independently screened matches.** The five displayed engine candidates include the played contrast move even when it ranked lower. The manifest retains its original rank.
    ```bash
@@ -247,11 +249,14 @@ In the bundled corpus, eight of nine matches contribute dev/test positions. Of t
    ```bash
    python backend/scripts/lora_distill.py format \
      --model "/path/to/gemma-4-31B-it-MLX-4bit" \
+     --gemma-direct \
      --manifest /tmp/lora_distill_inputs.json \
      --traces /tmp/lora_teacher_traces.json \
      --max-seq-length 4096 \
      --out-dir backend/data/lora_distill
    ```
+
+   For direct Gemma 4 replies, `--gemma-direct` creates an isolated model directory under the output directory. It links the original weights and tokenizer and writes a local chat template for both preflight and training. The empty thought channel belongs to the masked generation prefix. The checker compares that prefix against the original tokenizer with thinking disabled and verifies the start of the supervised text. Keep the original model and links in place. Omit the flag for other models.
 
    MLX tokenizes every retained training and validation chat with `mask_prompt: true`, including the assistant reply and template tokens. This uses the local tokenizer only. The default limit of 4,096 tokens also sets `max_seq_length` in the generated YAML. The command reports the maximum prompt and full sequence lengths for each split.
 

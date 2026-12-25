@@ -44,6 +44,7 @@ from app.evals.lora_distill import (  # noqa: E402
     validate_mlx_sequences,
 )
 from app.evals.lora_pilot import prepare_pilot  # noqa: E402
+from app.evals.gemma_direct import direct_model  # noqa: E402
 
 DEFAULT_BENCHMARKS = [
     ROOT / "sample_data" / "stratified_xg_blunders_v2.json",
@@ -102,7 +103,7 @@ def check_chat_prefix(process: ChatProcessor, tokenizer) -> ChatProcessor:
     return checked
 
 
-def load_mlx_chat_processor(model: Path) -> ChatProcessor:
+def load_mlx_chat_processor(model: Path, *, original: Path | None = None) -> ChatProcessor:
     """Use the trainer's chat template and mask logic without loading model weights."""
     if not model.is_dir():
         raise ValueError(f"--model must point to a local MLX model directory: {model}")
@@ -113,7 +114,23 @@ def load_mlx_chat_processor(model: Path) -> ChatProcessor:
         raise ValueError(f"Run format in the MLX-LM training environment: {exc}") from exc
 
     tokenizer = load_tokenizer(model, tokenizer_config_extra={"local_files_only": True})
-    return check_chat_prefix(ChatDataset([], tokenizer, mask_prompt=True).process, tokenizer)
+    process = check_chat_prefix(ChatDataset([], tokenizer, mask_prompt=True).process, tokenizer)
+    if original is None:
+        return process
+    stock = load_tokenizer(original, tokenizer_config_extra={"local_files_only": True})
+
+    def checked(record):
+        tokens, offset = process(record)
+        messages = record["messages"]
+        prefix = stock.apply_chat_template(
+            messages[:-1], enable_thinking=False, add_generation_prompt=True, return_dict=False
+        )
+        answer = messages[-1]["content"]
+        if tokens[:offset] != prefix or not answer or not stock.decode(tokens[offset:]).startswith(answer):
+            raise ValueError("Direct Gemma prompt or supervised answer differs from generation")
+        return tokens, offset
+
+    return checked
 
 
 def cmd_format(args: argparse.Namespace) -> int:
@@ -139,10 +156,16 @@ def cmd_format(args: argparse.Namespace) -> int:
     if not result["train"]:
         raise ValueError("No training examples remain after filtering")
     model = args.model.expanduser().resolve()
-    result["stats"]["tokens"] = validate_mlx_sequences(
-        result, load_mlx_chat_processor(model), args.max_seq_length
-    )
     out_dir = Path(args.out_dir)
+    if manifest.get("match_splits") and not result["valid"]:
+        raise ValueError("No frozen validation examples remain")
+    if args.gemma_direct:
+        original = model
+        model = direct_model(original, out_dir / "gemma-direct")
+        process = load_mlx_chat_processor(model, original=original)
+    else:
+        process = load_mlx_chat_processor(model)
+    result["stats"]["tokens"] = validate_mlx_sequences(result, process, args.max_seq_length)
     out_dir.mkdir(parents=True, exist_ok=True)
     for split_name in ("train", "valid"):
         path = out_dir / f"{split_name}.jsonl"
@@ -187,6 +210,7 @@ def main() -> int:
     p_fmt.add_argument("--out-dir", required=True)
     p_fmt.add_argument("--judge-pass-ids", default=None, help="Optional JSON array of judge-passing benchmark_item_ids.")
     p_fmt.add_argument("--model", required=True, type=Path, help="Local MLX model directory including tokenizer.")
+    p_fmt.add_argument("--gemma-direct", action="store_true", help="Use the same budget-zero Gemma 4 template for validation and MLX training.")
     p_fmt.add_argument(
         "--max-seq-length", type=int, default=DEFAULT_MAX_SEQ_LENGTH,
         help="Full templated token limit for preflight and MLX training (default: %(default)s).",

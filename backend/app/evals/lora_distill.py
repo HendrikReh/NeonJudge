@@ -208,6 +208,33 @@ def split_rendered_prompt(rendered_prompt_text: str) -> Tuple[str, str]:
     )
 
 
+def frozen_assignments(manifest: Dict) -> Dict[int, str]:
+    """Validate the entire assignment before quality gates can hide conflicts."""
+    groups = manifest.get("match_splits")
+    items = manifest.get("items", [])
+    if groups is None:
+        if any(i.get("dataset_split", "train") != "train" for i in items):
+            raise ValueError("Explicit partitions require frozen match_splits")
+        return {}
+    if not groups or set(groups.values()) != {"train", "valid"}:
+        raise ValueError("Expected frozen train and valid matches")
+    assignments = {}
+    roots = {}
+    for item in items:
+        ident = int(item["benchmark_item_id"])
+        match = item.get("source_match")
+        split = groups.get(match)
+        if not match or not split or split != item.get("dataset_split") or ident in assignments:
+            raise ValueError("Unknown, conflicting or duplicate frozen assignment")
+        _, board = canonical_xgid_and_board_key(item["xgid"])
+        if roots.setdefault(board, split) != split:
+            raise ValueError("Board crosses frozen match partitions")
+        assignments[ident] = split
+    if {i["source_match"] for i in items} != set(groups):
+        raise ValueError("Incomplete frozen match manifest")
+    return assignments
+
+
 def filter_and_format_mlx_lora(
     manifest: Dict,
     traces_payload: Dict,
@@ -222,8 +249,10 @@ def filter_and_format_mlx_lora(
     """Filter teacher traces through holdout, code-check, and optional judge gates into MLX chat JSONL."""
     if manifest.get("audit_only"):
         raise ValueError("A candidate audit is not a frozen training split")
+    frozen = frozen_assignments(manifest)
     items_by_id = {int(it["benchmark_item_id"]): it for it in manifest.get("items", [])}
-    kept: List[Tuple[str, Dict]] = []
+    kept = []
+    seen = set()
     stats = {
         "total_traces": 0,
         "kept": 0,
@@ -248,6 +277,11 @@ def filter_and_format_mlx_lora(
             continue
 
         xgid = tr.get("xgid") or item.get("xgid", "")
+        if frozen:
+            ident = int(item_id)
+            if ident in seen or xgid != item["xgid"]:
+                raise ValueError("Duplicate or mismatched frozen trace")
+            seen.add(ident)
         if is_holdout_position(xgid, holdout_xgids, holdout_board_keys):
             stats["rejected_holdout"] += 1
             continue
@@ -283,17 +317,23 @@ def filter_and_format_mlx_lora(
             ]
         }
         sort_key = hashlib.sha256(f"{xgid}:{tr.get('sample_index', 0)}".encode("utf-8")).hexdigest()
-        kept.append((sort_key, record))
+        kept.append((sort_key, record, frozen.get(int(item_id))))
 
     kept.sort(key=lambda pair: pair[0])
     stats["kept"] = len(kept)
+    if frozen:
+        return {
+            "train": [rec for _, rec, split in kept if split == "train"],
+            "valid": [rec for _, rec, split in kept if split == "valid"],
+            "stats": stats,
+        }
 
     if len(kept) >= 2 and valid_ratio > 0:
         n_valid = max(1, int(round(len(kept) * valid_ratio)))
     else:
         n_valid = 0
-    valid_records = [rec for _, rec in kept[:n_valid]]
-    train_records = [rec for _, rec in kept[n_valid:]]
+    valid_records = [rec for _, rec, _ in kept[:n_valid]]
+    train_records = [rec for _, rec, _ in kept[n_valid:]]
     return {
         "train": train_records,
         "valid": valid_records,

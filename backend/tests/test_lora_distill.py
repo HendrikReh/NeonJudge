@@ -252,3 +252,55 @@ def test_generation_only_marker_cannot_mask_the_start_of_an_answer():
     bad = cli.check_chat_prefix(lambda rec: ([1, 2, 5, 6, 7], 4), Tokenizer())
     with pytest.raises(ValueError, match="prefix"):
         bad(record)
+
+
+def _frozen_pair():
+    items = [
+        dict(benchmark_item_id=1, source_match="a", dataset_split="train",
+             target_move="8/5 6/5", xgid="XGID=-b----E-C---eE---c-e----B-:0:0:1:31:0:0:0:7:10"),
+        dict(benchmark_item_id=2, source_match="b", dataset_split="valid",
+             target_move="8/5 6/5", xgid=json.loads(BM5_JSON.read_text())["items"][0]["xgid"]),
+    ]
+    return dict(items=items, match_splits={"a": "train", "b": "valid"})
+
+
+def test_frozen_split_survives_filtering_and_ignores_ratio(monkeypatch):
+    monkeypatch.setattr("app.evals.lora_distill.run_code_checks", lambda **kw: {"passed": True})
+    traces = [{"benchmark_item_id": i, "response_text": f"Answer {i}"} for i in [2, 1]]
+    for ids in [{1, 2}, {2}]:
+        result = filter_and_format_mlx_lora(
+            _frozen_pair(), {"traces": traces}, set(), set(),
+            min_words=1, valid_ratio=0, judge_pass_item_ids=ids,
+        )
+        assert len(result["train"]) == int(1 in ids)
+        assert [x["messages"][-1]["content"] for x in result["valid"]] == ["Answer 2"]
+
+
+@pytest.mark.parametrize("key", ["source_match", "dataset_split", "benchmark_item_id", "xgid"])
+def test_conflicting_match_split_fails_before_filters(key):
+    manifest = _frozen_pair()
+    manifest["items"][1][key] = manifest["items"][0][key]
+    with pytest.raises(ValueError):
+        filter_and_format_mlx_lora(manifest, {"traces": []}, set(), set())
+
+
+def test_direct_profile_isolated_and_reusable(tmp_path):
+    from app.evals.gemma_direct import direct_model
+
+    source = tmp_path / "source"
+    source.mkdir()
+    (source / "config.json").write_text('{"model_type":"gemma4"}')
+    (source / "tokenizer.json").write_text("{}")
+    (source / "model.safetensors").touch()
+    template = source / "chat_template.jinja"
+    original = ("enable_thinking | default(false)\n"
+                "{%- set thinking_text = message.get('reasoning') or message.get('reasoning_content') -%}")
+    template.write_text(original)
+    view = direct_model(source, tmp_path / "view")
+    assert direct_model(source, view) == view
+    assert (view / "model.safetensors").samefile(source / "model.safetensors")
+    assert "<|channel>thought" in (view / template.name).read_text()
+    assert template.read_text() == original
+    template.write_text("changed")
+    with pytest.raises(ValueError, match="Unsupported"):
+        direct_model(source, tmp_path / "another")
