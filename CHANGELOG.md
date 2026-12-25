@@ -6,6 +6,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Fixed
+- **LoRA Training Config (`NeonJudge-3t7.16`):** The generated MLX config corrects oversized early updates (Adam bias correction, warmup, cosine decay) and saves a checkpoint every 20 iterations instead of 100. In a short Gemma 4 31B run, corrected updates delayed the pilot's collapse into unreadable text but did not prevent it, so check a few free answers from early checkpoints.
+
 ### Documentation
 - **Stop, Restart and Update (`NeonJudge-qcm`):** The user guide now explains how to stop, restart and update NeonJudge and what stopping the backend affects. The README and handbook link to it, and all of them give `http://localhost:5173` as the frontend address, because `127.0.0.1` does not open on some Macs.
 

@@ -27,6 +27,7 @@ from ..parsers import SUPPORTED_EXTENSIONS, parse_match_file
 from .code_checks import run_code_checks
 
 DEFAULT_MAX_SEQ_LENGTH = 4096
+GRAD_ACCUMULATION_STEPS = 4
 ChatProcessor = Callable[[dict], tuple[Sequence[int], int]]
 
 _SYSTEM_USER_RE = re.compile(
@@ -328,7 +329,15 @@ def render_mlx_lora_config(
     iters: int = 400,
     max_seq_length: int = DEFAULT_MAX_SEQ_LENGTH,
 ) -> str:
-    """Render a conservative MLX LoRA YAML config sized for a 64 GB Apple Silicon Mac."""
+    """Render a conservative MLX LoRA YAML config sized for a 64 GB Apple Silicon Mac.
+
+    MLX's Adam skips bias correction by default, which makes the first 100 updates 3-6x
+    larger than ``learning_rate``. Correcting this delayed the first Gemma pilot's early
+    collapse into gibberish but did not prevent it. Schedules count optimizer updates, not
+    iterations.
+    """
+    updates = max(iters // GRAD_ACCUMULATION_STEPS, 1)
+    warmup = max(updates // 10, 1)
     return (
         f"# MLX LoRA Distillation Config for NeonDojo Checkerplay Coaching\n"
         f"# Target hardware: 64 GB Apple Silicon (Mac mini M4 Pro)\n"
@@ -338,14 +347,23 @@ def render_mlx_lora_config(
         f"data: {json.dumps(data_dir)}\n"
         f"adapter_path: {json.dumps(adapter_path)}\n"
         f"batch_size: 1\n"
-        f"grad_accumulation_steps: 4\n"
+        f"grad_accumulation_steps: {GRAD_ACCUMULATION_STEPS}\n"
         f"grad_checkpoint: true\n"
         f"iters: {iters}\n"
         f"val_batches: 10\n"
         f"learning_rate: 1.0e-5\n"
+        f"optimizer: adam\n"
+        f"optimizer_config:\n"
+        f"  adam:\n"
+        f"    bias_correction: true\n"
+        f"lr_schedule:\n"
+        f"  name: cosine_decay\n"
+        f"  warmup: {warmup}\n"
+        f"  warmup_init: 1.0e-6\n"
+        f"  arguments: [1.0e-5, {max(updates - warmup, 1)}, 1.0e-6]\n"
         f"steps_per_report: 10\n"
         f"steps_per_eval: 50\n"
-        f"save_every: 100\n"
+        f"save_every: 20\n"
         f"max_seq_length: {max_seq_length}\n"
         f"mask_prompt: true\n"
         f"num_layers: 16\n"

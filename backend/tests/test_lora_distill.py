@@ -144,6 +144,19 @@ def test_filter_and_format_mlx_lora_enforces_holdout_code_checks_and_judge_gate(
     assert "max_seq_length: 4096\n" in cfg
 
 
+def test_config_limits_early_updates_and_saves_early_checkpoints():
+    # Without bias correction and warmup the first Gemma pilot collapsed by iteration 12.
+    cfg = render_mlx_lora_config(iters=400)
+    assert "optimizer_config:\n  adam:\n    bias_correction: true\n" in cfg
+    # 400 iterations at 4 accumulation steps are 100 updates: 10 warmup + 90 decay.
+    assert "grad_accumulation_steps: 4\n" in cfg
+    assert "  warmup: 10\n" in cfg and "  arguments: [1.0e-5, 90, 1.0e-6]\n" in cfg
+    assert "save_every: 20\n" in cfg
+    # Short runs still need at least one warmup and one decay update.
+    short = render_mlx_lora_config(iters=4)
+    assert "  warmup: 1\n" in short and "  arguments: [1.0e-5, 1, 1.0e-6]\n" in short
+
+
 @pytest.mark.parametrize("offset", [0, 10, 11])
 def test_masked_chat_requires_a_prompt_and_supervised_tokens(offset):
     with pytest.raises(ValueError, match="train.*1"):
